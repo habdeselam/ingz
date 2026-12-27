@@ -134,12 +134,12 @@ export function ListeningStudio() {
 
   return (
     <div className="space-y-6">
-      {/* Studio Switcher Pills */}
+      {/* Persistent 4-Skill Studio Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="group"
           aria-label="Practice studio switcher"
-          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] p-1.5"
+          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-hairline)] p-1"
         >
           {STUDIO_SWITCH.map((item) => {
             const Icon = item.icon;
@@ -151,9 +151,9 @@ export function ListeningStudio() {
                 aria-pressed={active}
                 onClick={() => setPracticeTab(item.id)}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer transition-colors whitespace-nowrap',
+                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap',
                   active
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                    ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                 )}
               >
@@ -181,7 +181,12 @@ export function ListeningStudio() {
       </div>
 
       <header className="space-y-1.5">
-        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Listening studio</h1>
+        <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+          Listening cinema · Target {learnerCefr}
+        </p>
+        <h1 className="font-display text-[2.15rem] sm:text-[2.6rem] font-semibold tracking-[-0.032em] leading-[1.06]">
+          Listening studio
+        </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
           Real 45–90s human clips with captions locked off. Answer implicit checks before unlocking
           the transcript.
@@ -244,68 +249,31 @@ export function ListeningStudio() {
             {cacheHit ? <Badge variant="positive">Questions cached</Badge> : null}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.32fr_0.98fr] items-start">
-            <div className="space-y-5 min-w-0">
-              <YouTubeClipPlayer
-                videoId={clip.youtubeVideoId}
-                title={clip.title}
-                startSec={clip.startSec}
-                endSec={clip.endSec}
-                speakerLabel={clip.speakerLabel}
-                accentRegion={clip.accentRegion}
-                offlineMode={isOfflineMode}
-              />
+          <YouTubeClipPlayer
+            videoId={clip.youtubeVideoId}
+            title={clip.title}
+            startSec={clip.startSec}
+            endSec={clip.endSec}
+            speakerLabel={clip.speakerLabel}
+            accentRegion={clip.accentRegion}
+            offlineMode={isOfflineMode}
+          />
 
-              <Card>
-                <CardContent className="p-5 sm:p-6 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-base font-bold">Transcript</h2>
-                    {submitted ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setTranscriptOpen((prev) => !prev)}
-                      >
-                        <Eye size={14} strokeWidth={2} aria-hidden="true" />
-                        <span>{transcriptOpen ? 'Hide transcript' : 'Reveal transcript'}</span>
-                      </Button>
-                    ) : (
-                      <Badge variant="outline">Locked until submit</Badge>
-                    )}
-                  </div>
-
-                  {submitted && transcriptOpen ? (
-                    <div className="surface-inset p-4 text-sm leading-relaxed space-y-1.5">
-                      <p className="font-mono-metric text-xs font-semibold text-[var(--ink-tertiary)]">
-                        Transcript ({clip.transcriptSource})
-                      </p>
-                      <p className="text-[var(--ink-primary)]">{clip.transcriptText}</p>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-[var(--ink-tertiary)]">
-                      {submitted
-                        ? 'Select Reveal transcript to inspect the exact speaker wording.'
-                        : 'Transcript unlocks automatically after you submit your comprehension answers.'}
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
+          <div className="grid gap-6 lg:grid-cols-[1.22fr_0.78fr] items-start">
             <Card className="min-w-0">
               <CardContent className="p-6 space-y-5">
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-[var(--on-accent-soft)]">
-                    Implicit comprehension
-                  </p>
-                  <h2 className="text-lg font-extrabold tracking-[-0.02em]">
-                    {questionSet.questions.length} checks from tone &amp; implication
+                  <h2 className="font-display text-[1.5rem] font-semibold tracking-[-0.025em]">
+                    Implicit meaning check
                   </h2>
+                  <p className="text-xs text-[var(--ink-secondary)]">
+                    {questionSet.questions.length} checks from tone, pacing, and implication
+                  </p>
                 </div>
 
                 {questionSet.questions.map((q) => (
                   <fieldset key={q.id} className="space-y-2.5">
-                    <legend className="text-sm font-bold leading-snug text-[var(--ink-primary)]">
+                    <legend className="text-sm font-semibold leading-snug text-[var(--ink-primary)]">
                       {q.prompt}
                     </legend>
                     <div className="space-y-2">
@@ -327,7 +295,7 @@ export function ListeningStudio() {
                                 : isWrong
                                   ? 'bg-[var(--status-danger-bg)] border-[var(--status-danger)] text-[var(--ink-primary)]'
                                   : selected
-                                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--on-accent-soft)] font-semibold'
+                                    ? 'bg-[var(--bg-inset)] border-[var(--ink-primary)] text-[var(--ink-primary)] font-semibold'
                                     : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
                             )}
                           >
@@ -348,7 +316,7 @@ export function ListeningStudio() {
 
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold text-[var(--ink-secondary)]">
+                    <h3 className="text-xs font-semibold text-[var(--ink-secondary)]">
                       Summary follow-up
                     </h3>
                     <div className="inline-flex p-1 rounded-full bg-[var(--bg-inset)]">
@@ -357,9 +325,9 @@ export function ListeningStudio() {
                         aria-pressed={summaryMode === 'written'}
                         onClick={() => setSummaryMode('written')}
                         className={cn(
-                          'min-h-[32px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
+                          'min-h-[32px] px-3.5 rounded-full text-xs font-semibold cursor-pointer transition-colors',
                           summaryMode === 'written'
-                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                            ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                             : 'text-[var(--ink-secondary)]',
                         )}
                       >
@@ -370,9 +338,9 @@ export function ListeningStudio() {
                         aria-pressed={summaryMode === 'spoken'}
                         onClick={() => setSummaryMode('spoken')}
                         className={cn(
-                          'inline-flex items-center gap-1 min-h-[32px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
+                          'inline-flex items-center gap-1 min-h-[32px] px-3.5 rounded-full text-xs font-semibold cursor-pointer transition-colors',
                           summaryMode === 'spoken'
-                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                            ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                             : 'text-[var(--ink-secondary)]',
                         )}
                       >
@@ -418,6 +386,65 @@ export function ListeningStudio() {
                     Submit answers &amp; reveal transcript
                   </Button>
                 )}
+              </CardContent>
+            </Card>
+
+            {/* Transcript Gate Card */}
+            <Card className="min-w-0">
+              <CardContent className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge variant={submitted ? 'positive' : 'vermilion'}>
+                    {submitted ? 'Transcript unlocked' : 'Transcript gate locked'}
+                  </Badge>
+                  {!submitted ? (
+                    <span className="font-mono-metric text-[11px] text-[var(--ink-tertiary)]">
+                      0% crutch
+                    </span>
+                  ) : null}
+                </div>
+
+                <h2 className="font-display text-[1.35rem] font-semibold tracking-[-0.02em] leading-snug">
+                  {submitted ? 'Speaker transcript' : 'Answer the implicit check first.'}
+                </h2>
+
+                {submitted && transcriptOpen ? (
+                  <div className="surface-inset p-4 text-sm leading-relaxed space-y-2">
+                    <p className="font-mono-metric text-[11px] font-medium text-[var(--ink-tertiary)]">
+                      Source: {clip.transcriptSource}
+                    </p>
+                    <p className="text-[var(--ink-primary)]">{clip.transcriptText}</p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      {submitted
+                        ? 'Select Reveal transcript below to inspect the exact speaker wording and connected speech.'
+                        : 'Listening without text trains your ear to parse natural pacing and dropped syllables before reading.'}
+                    </p>
+                    {!submitted ? (
+                      <div
+                        className="rounded-[14px] bg-[var(--bg-inset)] p-4 space-y-2.5"
+                        aria-hidden="true"
+                      >
+                        <span className="block h-2 w-full rounded-full bg-[var(--border-strong)]/60" />
+                        <span className="block h-2 w-5/6 rounded-full bg-[var(--border-strong)]/50" />
+                        <span className="block h-2 w-4/6 rounded-full bg-[var(--border-strong)]/40" />
+                      </div>
+                    ) : null}
+                  </>
+                )}
+
+                {submitted ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setTranscriptOpen((prev) => !prev)}
+                  >
+                    <Eye size={14} strokeWidth={2} aria-hidden="true" />
+                    <span>{transcriptOpen ? 'Hide transcript' : 'Reveal transcript'}</span>
+                  </Button>
+                ) : null}
               </CardContent>
             </Card>
           </div>

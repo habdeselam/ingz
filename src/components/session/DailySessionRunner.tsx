@@ -104,11 +104,11 @@ export function DailySessionRunner({
       ) : null}
 
       {activeRetestSkill ? (
-        <Card className="border-[var(--accent-border)]">
+        <Card className="border-[var(--vermilion-border)]">
           <CardContent className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-lg font-bold tracking-[-0.02em]">
+                <h2 className="font-display text-xl font-semibold tracking-[-0.02em]">
                   {SKILL_LABELS[activeRetestSkill]} level-up re-test
                 </h2>
                 <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
@@ -136,7 +136,11 @@ export function DailySessionRunner({
                   aria-label="Level-up re-test response"
                   placeholder="Respond directly in English — weigh a trade-off and recommend one action..."
                 />
-                <Button disabled={gradingRetest} onClick={() => void handleRunRetest()}>
+                <Button
+                  variant="vermilion"
+                  disabled={gradingRetest}
+                  onClick={() => void handleRunRetest()}
+                >
                   {gradingRetest ? 'Evaluating...' : 'Submit re-test'}
                 </Button>
               </>
@@ -168,7 +172,7 @@ export function DailySessionRunner({
         <CardContent className="p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-0.5">
-              <h2 className="text-lg font-extrabold tracking-[-0.02em]">
+              <h2 className="font-display text-xl font-semibold tracking-[-0.02em]">
                 Today&apos;s adaptive session
               </h2>
               <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
@@ -181,7 +185,7 @@ export function DailySessionRunner({
               onClick={() => void handleGenerateDaily()}
               className="w-full sm:w-auto shrink-0"
             >
-              <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
+              <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
               <span>
                 {loadingPlan ? 'Building...' : plan ? 'Regenerate unseen' : 'Build daily session'}
               </span>
@@ -201,7 +205,7 @@ export function DailySessionRunner({
                       setPracticeTab(item.skill as PracticeTab);
                       setRoute('practice');
                     }}
-                    className="group text-left rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all duration-150 hover:-translate-y-[2px]"
+                    className="group text-left rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all duration-150 hover:-translate-y-[2px]"
                   >
                     <div className="space-y-2.5 w-full">
                       <div className="flex items-center justify-between gap-2">
@@ -214,12 +218,9 @@ export function DailySessionRunner({
                           }}
                           aria-hidden="true"
                         >
-                          <Icon size={15} strokeWidth={2} />
+                          <Icon size={14} strokeWidth={2} />
                         </span>
-                        <span
-                          className="font-mono-metric text-[11px] font-bold px-2 py-0.5 rounded-full"
-                          style={{ color: meta.color, backgroundColor: meta.bg }}
-                        >
+                        <span className="font-mono-metric text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]">
                           {item.targetCefr}
                         </span>
                       </div>

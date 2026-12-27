@@ -25,16 +25,14 @@ export function CefrBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full font-mono-metric font-bold leading-none bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border border-[var(--accent-border)]',
+        'inline-flex items-center gap-1.5 rounded-full font-mono-metric font-semibold leading-none bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f] border border-transparent',
         sizeClass,
         className,
       )}
     >
       <span>{level}</span>
       {showDescription ? (
-        <span className="font-sans text-xs font-medium text-[var(--ink-secondary)]">
-          {CEFR_DESCRIPTIONS[level]}
-        </span>
+        <span className="font-sans text-xs font-medium opacity-80">{CEFR_DESCRIPTIONS[level]}</span>
       ) : null}
     </span>
   );

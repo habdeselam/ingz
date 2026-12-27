@@ -6,6 +6,7 @@ import { ListeningStudio } from './components/listening/ListeningStudio';
 import { PlacementFlow } from './components/placement/PlacementFlow';
 import { SpeakingThinkingStudio } from './components/practice/SpeakingThinkingStudio';
 import { Badge } from './components/ui/badge';
+import { BrandMark } from './components/ui/brand-mark';
 import { Button } from './components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { WeaknessDrillQueue } from './components/weaknesses/WeaknessDrillQueue';
@@ -17,7 +18,12 @@ function ProfileView() {
   return (
     <div className="space-y-6 max-w-xl mx-auto">
       <header className="space-y-1.5">
-        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Learner profile</h1>
+        <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+          Account &amp; language track
+        </p>
+        <h1 className="font-display text-[2.15rem] sm:text-[2.6rem] font-semibold tracking-[-0.032em] leading-[1.06]">
+          Learner profile
+        </h1>
         <p className="text-sm text-[var(--ink-secondary)]">
           Manage your display name, transfer languages, and prompt interests.
         </p>
@@ -26,10 +32,10 @@ function ProfileView() {
       <Card>
         <CardHeader className="pb-4">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-xl font-extrabold">
+            <CardTitle className="font-display text-2xl font-semibold">
               {profile?.displayName ?? 'Learner'}
             </CardTitle>
-            <Badge variant={isOfflineMode ? 'outline' : 'accent'}>
+            <Badge variant={isOfflineMode ? 'vermilion' : 'positive'}>
               {isOfflineMode ? 'Offline demo' : 'Connected'}
             </Badge>
           </div>
@@ -42,13 +48,15 @@ function ProfileView() {
         <CardContent className="space-y-4">
           <dl className="grid gap-3 text-sm">
             <div className="surface-inset p-4">
-              <dt className="text-xs font-bold text-[var(--ink-tertiary)]">
+              <dt className="text-xs font-medium text-[var(--ink-tertiary)]">
                 Native / transfer languages
               </dt>
-              <dd className="font-bold capitalize mt-1">{profile?.nativeLanguages.join(', ')}</dd>
+              <dd className="font-semibold capitalize mt-1">
+                {profile?.nativeLanguages.join(', ')}
+              </dd>
             </div>
             <div className="surface-inset p-4">
-              <dt className="text-xs font-bold text-[var(--ink-tertiary)]">Active interests</dt>
+              <dt className="text-xs font-medium text-[var(--ink-tertiary)]">Active interests</dt>
               <dd className="flex flex-wrap gap-1.5 mt-2">
                 {(profile?.interests ?? []).map((topic) => (
                   <Badge key={topic} variant="secondary" className="capitalize">
@@ -73,8 +81,14 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-sm font-semibold bg-[var(--bg-canvas)] text-[var(--ink-secondary)]">
-        Loading Cadence...
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] text-[var(--ink-secondary)]">
+        <div className="flex items-center gap-2.5">
+          <BrandMark />
+          <span className="font-display text-2xl font-semibold tracking-[-0.03em] text-[var(--ink-primary)]">
+            Cadence
+          </span>
+        </div>
+        <p className="text-xs font-medium">Loading Cadence...</p>
       </div>
     );
   }

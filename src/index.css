@@ -3,166 +3,197 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   Cadence v4 Tokens — Crisp Consumer Flagship (Speak x Preply)
-   Single source of truth: ./DESIGN.md
+   Cadence v5 Design Tokens — Gallery Chalk x Pitch Obsidian x Signal Vermilion
+   Single source of truth: ./DESIGN.md (Stitch v5 Project 11773276717866352811)
    ========================================================================== */
 
 :root {
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Light Mode — Crisp Ice & Pure White Bento */
-  --bg-canvas: #f4f7fc;
+  /* Light Mode — Gallery Chalk Editorial Canvas */
+  --bg-canvas: #fbfbf9;
   --bg-surface: #ffffff;
-  --bg-surface-glass: rgba(255, 255, 255, 0.86);
-  --bg-elevated: #f8fafd;
-  --bg-inset: #edf2fa;
-  --border-subtle: #e8eef7;
-  --border-hairline: #dce5f2;
-  --border-strong: #c2d1e8;
+  --bg-surface-glass: rgba(251, 251, 249, 0.88);
+  --bg-elevated: #f7f6f2;
+  --bg-inset: #f3f2ee;
+  --border-subtle: #eceae4;
+  --border-hairline: #e6e4de;
+  --border-strong: #d1cec5;
 
-  --ink-primary: #0b132b;
-  --ink-secondary: #475569;
-  --ink-tertiary: #64748b;
+  --ink-primary: #0d0e12;
+  --ink-secondary: #4a4b4e;
+  --ink-tertiary: #66676b;
 
-  /* Electric Cobalt Blue Primary Accent */
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-deep: #1e3a8a;
-  --accent-soft: #eff6ff;
-  --on-accent-soft: #1d4ed8;
-  --accent-border: #bfdbfe;
-  --ring-accent: rgba(37, 99, 235, 0.22);
+  /* Pitch Obsidian Contrast Surfaces (always dark — bands, hero stage, cinema, REC deck) */
+  --obsidian-canvas: #090a0f;
+  --obsidian-card: #12141c;
+  --obsidian-elevated: #1a1d28;
+  --obsidian-border: #232632;
+  --obsidian-ink: #f7f7f5;
+  --obsidian-muted: #a4a6b0;
+
+  /* Primary Pill — Obsidian Ink in light mode */
+  --accent: #0d0e12;
+  --accent-hover: #21232b;
+  --accent-deep: #090a0f;
+  --accent-soft: #f3f2ee;
+  --on-accent-soft: #0d0e12;
+  --accent-border: #d8d5cc;
+  --ring-accent: rgba(255, 77, 45, 0.25);
   --on-accent: #ffffff;
-  --nav-active-bg: #0b132b;
+  --nav-active-bg: #0d0e12;
   --nav-active-ink: #ffffff;
 
-  /* Skill-Coded Semantic Accents */
-  --skill-listening: #2563eb;
-  --skill-listening-bg: #eff6ff;
-  --skill-listening-border: #bfdbfe;
+  /* Signal Vermilion Signature Accent (WCAG AA: #090A0F ink on #FF4D2D = 5.53:1) */
+  --vermilion: #ff4d2d;
+  --vermilion-hover: #e03a1b;
+  --vermilion-soft: #ffede9;
+  --vermilion-border: #fec8be;
+  --on-vermilion: #090a0f;
+  --on-vermilion-soft: #ba1d00;
 
-  --skill-speaking: #e11d48;
-  --skill-speaking-bg: #fff1f2;
-  --skill-speaking-border: #fecdd3;
+  /* Refined Editorial Skill Accents (quiet ink + vermilion hierarchy) */
+  --skill-listening: #ff4d2d;
+  --skill-listening-bg: #ffede9;
+  --skill-listening-border: #fec8be;
 
-  --skill-thinking: #d97706;
+  --skill-speaking: #c2410c;
+  --skill-speaking-bg: #fff1eb;
+  --skill-speaking-border: #fed7aa;
+
+  --skill-thinking: #b45309;
   --skill-thinking-bg: #fffbeb;
   --skill-thinking-border: #fde68a;
 
-  --skill-writing: #0891b2;
-  --skill-writing-bg: #ecfeff;
-  --skill-writing-border: #a5f3fc;
+  --skill-writing: #15803d;
+  --skill-writing-bg: #ecfdf3;
+  --skill-writing-border: #bbf7d0;
 
   /* Functional Status Colors (WCAG AA) */
-  --status-positive: #059669;
-  --status-positive-bg: #ecfdf5;
-  --on-positive-soft: #047857;
-  --status-positive-border: #a7f3d0;
+  --status-positive: #15803d;
+  --status-positive-bg: #ecfdf3;
+  --on-positive-soft: #14532d;
+  --status-positive-border: #bbf7d0;
 
-  --status-warning: #d97706;
+  --status-warning: #b45309;
   --status-warning-bg: #fffbeb;
   --on-warning-soft: #92400e;
   --status-warning-border: #fde68a;
 
-  --status-danger: #dc2626;
-  --status-danger-bg: #fef2f2;
-  --on-danger-soft: #b91c1c;
-  --status-danger-border: #fecaca;
+  --status-danger: #b91c1c;
+  --status-danger-bg: #ffedea;
+  --on-danger-soft: #991b1b;
+  --status-danger-border: #fec8be;
 
   /* Cinema Media Monitor Frame */
-  --media-surface: #080e1e;
-  --media-surface-elevated: #10192e;
-  --media-border: #1e2d4f;
-  --media-ink: #f8fafc;
-  --media-ink-muted: #94a3b8;
+  --media-surface: #090a0f;
+  --media-surface-elevated: #12141c;
+  --media-border: #232632;
+  --media-ink: #f7f7f5;
+  --media-ink-muted: #a4a6b0;
 
-  /* Soft Consumer Bento Elevation */
-  --surface-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
-  --surface-shadow-lg:
-    0 24px 60px -20px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
-  --button-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.48);
-  --hero-stage-bg: linear-gradient(135deg, #e8f1ff 0%, #f1f6ff 55%, #eaf4fb 100%);
+  /* Quiet Editorial Elevation */
+  --surface-shadow: 0 1px 2px rgba(9, 10, 15, 0.03), 0 8px 24px -16px rgba(9, 10, 15, 0.08);
+  --surface-shadow-lg: 0 24px 60px -24px rgba(9, 10, 15, 0.16), 0 2px 8px rgba(9, 10, 15, 0.04);
+  --button-shadow: 0 6px 18px -8px rgba(9, 10, 15, 0.35);
+  --vermilion-shadow: 0 10px 26px -10px rgba(255, 77, 45, 0.55);
 
   --radius-thumb: 9999px;
-  --radius-control: 14px;
+  --radius-control: 12px;
   --radius-pill: 9999px;
-  --radius-card: 24px;
-  --radius-frame: 28px;
+  --radius-card: 20px;
+  --radius-frame: 24px;
 }
 
 .dark {
-  /* Dark Mode — Deep Midnight Navy Flagship */
-  --bg-canvas: #080e1e;
-  --bg-surface: #10192e;
-  --bg-surface-glass: rgba(16, 25, 46, 0.86);
-  --bg-elevated: #15213c;
-  --bg-inset: #192746;
-  --border-subtle: #1e2d4f;
-  --border-hairline: #25365c;
-  --border-strong: #364c7d;
+  /* Dark Mode — Velvet Broadcast Obsidian */
+  --bg-canvas: #090a0f;
+  --bg-surface: #12141c;
+  --bg-surface-glass: rgba(18, 20, 28, 0.88);
+  --bg-elevated: #1a1d28;
+  --bg-inset: #202432;
+  --border-subtle: #1c1f2b;
+  --border-hairline: #262a38;
+  --border-strong: #3a3f52;
 
-  --ink-primary: #f8fafc;
-  --ink-secondary: #94a3b8;
-  --ink-tertiary: #7c8ea8;
+  --ink-primary: #f7f7f5;
+  --ink-secondary: #abaab0;
+  --ink-tertiary: #8a8d99;
 
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-deep: #1e40af;
-  --accent-soft: #13284d;
-  --on-accent-soft: #93c5fd;
-  --accent-border: #1e4280;
-  --ring-accent: rgba(59, 130, 246, 0.3);
-  --on-accent: #ffffff;
-  --nav-active-bg: #3b82f6;
-  --nav-active-ink: #ffffff;
+  --obsidian-canvas: #06070b;
+  --obsidian-card: #12141c;
+  --obsidian-elevated: #1a1d28;
+  --obsidian-border: #262a38;
+  --obsidian-ink: #f7f7f5;
+  --obsidian-muted: #a4a6b0;
 
-  --skill-listening: #60a5fa;
-  --skill-listening-bg: #13284d;
-  --skill-listening-border: #1e4280;
+  /* Primary Pill — Crisp Chalk Ink on Dark */
+  --accent: #f7f7f5;
+  --accent-hover: #e5e5e0;
+  --accent-deep: #ffffff;
+  --accent-soft: #1d212d;
+  --on-accent-soft: #f7f7f5;
+  --accent-border: #34394b;
+  --ring-accent: rgba(255, 90, 60, 0.34);
+  --on-accent: #090a0f;
+  --nav-active-bg: #f7f7f5;
+  --nav-active-ink: #090a0f;
 
-  --skill-speaking: #fb7185;
-  --skill-speaking-bg: #331424;
-  --skill-speaking-border: #61203d;
+  --vermilion: #ff5a3c;
+  --vermilion-hover: #ff7157;
+  --vermilion-soft: #311510;
+  --vermilion-border: #5c251c;
+  --on-vermilion: #090a0f;
+  --on-vermilion-soft: #ff9d8a;
+
+  --skill-listening: #ff6b50;
+  --skill-listening-bg: #2e1511;
+  --skill-listening-border: #59261e;
+
+  --skill-speaking: #fb923c;
+  --skill-speaking-bg: #2c1a0e;
+  --skill-speaking-border: #563218;
 
   --skill-thinking: #fbbf24;
-  --skill-thinking-bg: #2f210b;
-  --skill-thinking-border: #593e12;
+  --skill-thinking-bg: #29200b;
+  --skill-thinking-border: #523d13;
 
-  --skill-writing: #22d3ee;
-  --skill-writing-bg: #0e2c36;
-  --skill-writing-border: #185163;
+  --skill-writing: #34d399;
+  --skill-writing-bg: #0c2a1f;
+  --skill-writing-border: #18513c;
 
   --status-positive: #34d399;
-  --status-positive-bg: #0b2c22;
+  --status-positive-bg: #0c2a1f;
   --on-positive-soft: #6ee7b7;
-  --status-positive-border: #15513f;
+  --status-positive-border: #18513c;
 
   --status-warning: #fbbf24;
-  --status-warning-bg: #2f210b;
+  --status-warning-bg: #29200b;
   --on-warning-soft: #fcd34d;
-  --status-warning-border: #593e12;
+  --status-warning-border: #523d13;
 
   --status-danger: #f87171;
-  --status-danger-bg: #35151a;
+  --status-danger-bg: #321619;
   --on-danger-soft: #fca5a5;
-  --status-danger-border: #64252f;
+  --status-danger-border: #63272c;
 
-  --media-surface: #050914;
-  --media-surface-elevated: #10192e;
-  --media-border: #25365c;
-  --media-ink: #f8fafc;
-  --media-ink-muted: #94a3b8;
+  --media-surface: #05060a;
+  --media-surface-elevated: #12141c;
+  --media-border: #262a38;
+  --media-ink: #f7f7f5;
+  --media-ink-muted: #a4a6b0;
 
-  --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -14px rgba(0, 0, 0, 0.55);
+  --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 32px -16px rgba(0, 0, 0, 0.55);
   --surface-shadow-lg:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -20px rgba(0, 0, 0, 0.72);
-  --button-shadow: 0 10px 26px -8px rgba(59, 130, 246, 0.55);
-  --hero-stage-bg: linear-gradient(135deg, #0f1f40 0%, #111d38 55%, #0d2238 100%);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 28px 64px -24px rgba(0, 0, 0, 0.75);
+  --button-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.6);
+  --vermilion-shadow: 0 10px 26px -10px rgba(255, 90, 60, 0.45);
 }
 
 /* ==========================================================================
-   Base, Bento Surfaces & Instant Theme Switching Contract
+   Base, Editorial Surfaces & Instant Theme Switching Contract
    ========================================================================== */
 
 @layer base {
@@ -173,27 +204,15 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
     background-color: var(--bg-canvas);
-    background-image: radial-gradient(
-      900px 420px at 8% -6%,
-      rgba(37, 99, 235, 0.06),
-      transparent 60%
-    );
     color: var(--ink-primary);
     overflow-x: hidden;
-  }
-
-  .dark body {
-    background-image: radial-gradient(
-      900px 420px at 12% -8%,
-      rgba(59, 130, 246, 0.14),
-      transparent 62%
-    );
   }
 
   button,
@@ -201,7 +220,7 @@
   input,
   textarea,
   select {
-    outline-color: var(--accent);
+    outline-color: var(--vermilion);
   }
 
   button:focus-visible,
@@ -209,9 +228,14 @@
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--vermilion);
     outline-offset: 2px;
   }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
 }
 
 .font-mono-metric {
@@ -246,10 +270,12 @@
   border-radius: var(--radius-control);
 }
 
-.hero-stage {
-  background: var(--hero-stage-bg);
-  border: 1px solid var(--accent-border);
+.obsidian-stage {
+  background-color: var(--obsidian-canvas);
+  color: var(--obsidian-ink);
+  border: 1px solid var(--obsidian-border);
   border-radius: var(--radius-frame);
+  box-shadow: var(--surface-shadow-lg);
 }
 
 .media-monitor {
@@ -258,6 +284,21 @@
   border-radius: var(--radius-frame);
   color: var(--media-ink);
   box-shadow: var(--surface-shadow-lg);
+}
+
+.fanned-card {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 180ms ease-out;
+}
+
+@media (hover: hover) {
+  .fanned-card:hover {
+    transform: translateY(-10px) rotate(0deg) scale(1.02) !important;
+    box-shadow: 0 28px 54px -22px rgba(9, 10, 15, 0.28);
+    z-index: 20 !important;
+  }
 }
 
 .btn-primary {
@@ -308,7 +349,6 @@
   font-size: 0.875rem;
   font-weight: 600;
   border: 1px solid var(--border-hairline);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
   cursor: pointer;
   transition:
     background-color 140ms ease-out,
@@ -333,7 +373,7 @@
 @keyframes cadence-pulse {
   0%,
   100% {
-    transform: scaleY(0.35);
+    transform: scaleY(0.32);
     opacity: 0.72;
   }
   50% {
@@ -345,6 +385,22 @@
 .waveform-bar {
   animation: cadence-pulse 900ms ease-in-out infinite;
   transform-origin: center;
+}
+
+@keyframes rec-lamp {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(255, 77, 45, 0.55);
+  }
+  50% {
+    opacity: 0.78;
+    box-shadow: 0 0 0 7px rgba(255, 77, 45, 0);
+  }
+}
+
+.rec-lamp-live {
+  animation: rec-lamp 1.3s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

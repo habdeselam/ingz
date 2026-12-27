@@ -14,10 +14,12 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
   return (
     <section
       aria-label="Level-up re-test ready"
-      className="p-5 sm:p-6 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--surface-shadow)]"
+      className="p-5 sm:p-6 rounded-[20px] border border-[var(--vermilion-border)] bg-[var(--vermilion-soft)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
     >
       <div className="space-y-1">
-        <p className="text-sm font-bold text-[var(--on-accent-soft)]">Level-up re-test unlocked</p>
+        <p className="text-sm font-bold text-[var(--on-vermilion-soft)]">
+          Level-up re-test unlocked
+        </p>
         <p className="text-xs leading-relaxed text-[var(--ink-primary)]">
           Threshold reached for{' '}
           {dueSkills.map((s) => `${SKILL_LABELS[s.skill]} (${s.cefrLevel})`).join(', ')}. Complete a
@@ -26,7 +28,12 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
       </div>
       <div className="flex flex-wrap gap-2 shrink-0">
         {dueSkills.map((row) => (
-          <Button key={row.skill} size="sm" onClick={() => onStartRetest(row.skill)}>
+          <Button
+            key={row.skill}
+            variant="vermilion"
+            size="sm"
+            onClick={() => onStartRetest(row.skill)}
+          >
             <span>Test {SKILL_LABELS[row.skill]}</span>
             <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden="true" />
           </Button>

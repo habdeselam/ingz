@@ -77,12 +77,12 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
   };
 
   return (
-    <div className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 flex flex-wrap items-center justify-between gap-2">
-      <Button size="sm" onClick={() => void handleTogglePlay()} className="min-h-[38px]">
+    <div className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1.5 flex flex-wrap items-center justify-between gap-2">
+      <Button size="sm" onClick={() => void handleTogglePlay()} className="min-h-[36px]">
         {playing ? (
           <Pause size={13} strokeWidth={2.25} aria-hidden="true" />
         ) : (
-          <Play size={13} strokeWidth={2.25} aria-hidden="true" />
+          <Play size={13} strokeWidth={2.25} fill="currentColor" aria-hidden="true" />
         )}
         <span>{playing ? 'Pause' : 'Play rewrite'}</span>
       </Button>
@@ -93,9 +93,9 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           aria-pressed={rate === 0.85}
           onClick={() => setRate(0.85)}
           className={cn(
-            'min-h-[34px] px-3 rounded-full font-mono-metric text-[11px] font-bold cursor-pointer transition-colors',
+            'min-h-[32px] px-3 rounded-full font-mono-metric text-[11px] font-semibold cursor-pointer transition-colors',
             rate === 0.85
-              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >
@@ -106,9 +106,9 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           aria-pressed={rate === 1}
           onClick={() => setRate(1)}
           className={cn(
-            'min-h-[34px] px-3 rounded-full font-mono-metric text-[11px] font-bold cursor-pointer transition-colors',
+            'min-h-[32px] px-3 rounded-full font-mono-metric text-[11px] font-semibold cursor-pointer transition-colors',
             rate === 1
-              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >
@@ -119,9 +119,9 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           aria-pressed={loop}
           onClick={() => setLoop((prev) => !prev)}
           className={cn(
-            'inline-flex items-center gap-1 min-h-[34px] px-3 rounded-full text-[11px] font-bold cursor-pointer transition-colors',
+            'inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-[11px] font-semibold cursor-pointer transition-colors',
             loop
-              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
               : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >

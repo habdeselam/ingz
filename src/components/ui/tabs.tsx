@@ -11,7 +11,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center gap-1 rounded-full bg-[var(--bg-inset)] p-1.5 text-[var(--ink-secondary)]',
+      'inline-flex items-center justify-center gap-1 rounded-full bg-[var(--bg-inset)] p-1 text-[var(--ink-secondary)]',
       className,
     )}
     {...props}
@@ -26,7 +26,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex flex-1 min-h-[38px] items-center justify-center whitespace-nowrap rounded-full border border-transparent px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-[var(--bg-surface)] data-[state=active]:text-[var(--ink-primary)] data-[state=active]:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)] hover:text-[var(--ink-primary)]',
+      'inline-flex flex-1 min-h-[36px] items-center justify-center whitespace-nowrap rounded-full border border-transparent px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-[var(--obsidian-canvas)] data-[state=active]:text-[var(--obsidian-ink)] dark:data-[state=active]:bg-[#f7f7f5] dark:data-[state=active]:text-[#090a0f] hover:text-[var(--ink-primary)]',
       className,
     )}
     {...props}
@@ -41,7 +41,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+      'mt-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)]',
       className,
     )}
     {...props}

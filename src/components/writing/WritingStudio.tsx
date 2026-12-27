@@ -79,11 +79,12 @@ export function WritingStudio() {
 
   return (
     <div className="space-y-6">
+      {/* Persistent 4-Skill Studio Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="group"
           aria-label="Practice studio switcher"
-          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] p-1.5"
+          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-hairline)] p-1"
         >
           {STUDIO_SWITCH.map((item) => {
             const Icon = item.icon;
@@ -95,9 +96,9 @@ export function WritingStudio() {
                 aria-pressed={active}
                 onClick={() => setPracticeTab(item.id)}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer transition-colors whitespace-nowrap',
+                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap',
                   active
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                    ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                 )}
               >
@@ -113,13 +114,18 @@ export function WritingStudio() {
           })}
         </div>
 
-        <Badge variant="accent" className="font-mono-metric">
+        <Badge variant="outline" className="font-mono-metric">
           Target {targetCefr} · FAST_MODEL
         </Badge>
       </div>
 
       <header className="space-y-1.5">
-        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Writing studio</h1>
+        <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+          Editorial diff desk · 3 native tones
+        </p>
+        <h1 className="font-display text-[2.15rem] sm:text-[2.6rem] font-semibold tracking-[-0.032em] leading-[1.06]">
+          Writing studio
+        </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
           Draft freely, switch between three native tones, and catch French, Arabic, and Darja
           transfers automatically.
@@ -137,7 +143,10 @@ export function WritingStudio() {
 
       <Card>
         <CardContent className="p-5 sm:p-6">
-          <p className="text-[15px] font-bold leading-snug text-[var(--ink-primary)]">
+          <p className="font-mono-metric text-[11px] font-medium text-[var(--on-vermilion-soft)] mb-1.5">
+            Prompt
+          </p>
+          <p className="font-display text-[1.15rem] sm:text-[1.28rem] font-semibold leading-snug text-[var(--ink-primary)]">
             {DEFAULT_PROMPT}
           </p>
         </CardContent>
@@ -151,14 +160,14 @@ export function WritingStudio() {
       >
         <Card className="min-w-0">
           <CardContent className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Label
                 htmlFor="writing-draft-editor"
-                className="text-base font-extrabold text-[var(--ink-primary)]"
+                className="font-display text-xl font-semibold text-[var(--ink-primary)]"
               >
                 Raw draft
               </Label>
-              <Badge variant="secondary" className="font-mono-metric">
+              <Badge variant="outline" className="font-mono-metric">
                 {wordCount} words
               </Badge>
             </div>
@@ -171,6 +180,7 @@ export function WritingStudio() {
             />
 
             <Button
+              variant="vermilion"
               size="lg"
               className="w-full"
               disabled={loading || draft.trim().length < 5}
@@ -190,22 +200,24 @@ export function WritingStudio() {
                     value={result.rubric.overallScore}
                     size={58}
                     strokeWidth={6}
-                    color="var(--skill-writing)"
+                    color="var(--vermilion)"
                   >
-                    <span className="font-mono-metric text-sm font-extrabold">
+                    <span className="font-mono-metric text-sm font-semibold">
                       {Math.round(result.rubric.overallScore)}
                     </span>
                   </SkillProgressRing>
                   <div className="space-y-1">
                     <CefrBadge level={result.rubric.assignedCefr} size="sm" />
-                    <p className="text-xs font-medium text-[var(--ink-tertiary)]">Revision score</p>
+                    <p className="text-xs font-medium text-[var(--ink-tertiary)]">
+                      Editorial diff output
+                    </p>
                   </div>
                 </div>
 
                 <div
                   role="group"
                   aria-label="Rewrite tone"
-                  className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-[var(--bg-inset)]"
+                  className="inline-flex flex-wrap gap-1 p-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-hairline)]"
                 >
                   {TONE_OPTIONS.map((option) => {
                     const active = tone === option.id;
@@ -216,9 +228,9 @@ export function WritingStudio() {
                         aria-pressed={active}
                         onClick={() => setTone(option.id)}
                         className={cn(
-                          'min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
+                          'min-h-[34px] px-3.5 rounded-full text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap',
                           active
-                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                            ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                             : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                         )}
                       >
@@ -229,11 +241,11 @@ export function WritingStudio() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-[var(--ink-tertiary)]">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[var(--ink-tertiary)]">
                   {activeToneOutput.summary}
                 </p>
-                <p className="text-[15px] font-semibold leading-relaxed text-[var(--ink-primary)]">
+                <p className="font-display text-[1.15rem] sm:text-[1.25rem] font-medium leading-relaxed text-[var(--ink-primary)]">
                   {activeToneOutput.rewrite}
                 </p>
               </div>
@@ -245,7 +257,7 @@ export function WritingStudio() {
               />
 
               {savedCount > 0 ? (
-                <p className="flex items-center gap-2 px-4 py-3 rounded-full border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-xs font-bold text-[var(--on-positive-soft)]">
+                <p className="flex items-center gap-2 px-4 py-3 rounded-full border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-xs font-semibold text-[var(--on-positive-soft)]">
                   <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
                   <span>
                     Saved {savedCount} recurring pattern(s) to your Weaknesses queue for targeted

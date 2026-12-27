@@ -1,12 +1,10 @@
-import { ArrowRight, Headphones, Mic, PenLine, SlidersHorizontal, Zap } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { SkillType } from '../../domain/types';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { DailySessionRunner } from '../session/DailySessionRunner';
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Card, CardContent } from '../ui/card';
 import { FluencyArcGauge, SkillProgressRing } from '../ui/gauges';
 import { Progress } from '../ui/progress';
 import { LevelUpBanner } from './LevelUpBanner';
@@ -14,42 +12,126 @@ import { LevelUpBanner } from './LevelUpBanner';
 const SKILL_META: Record<
   SkillType,
   {
-    icon: typeof Headphones;
     subtitle: string;
+    ctaLabel: string;
     color: string;
-    bg: string;
-    border: string;
+    ladderColor: string;
   }
 > = {
   listening: {
-    icon: Headphones,
-    subtitle: 'Real 45–90s YouTube clips with captions locked off until submit.',
-    color: 'var(--skill-listening)',
-    bg: 'var(--skill-listening-bg)',
-    border: 'var(--skill-listening-border)',
+    subtitle: 'Real 45–90s YouTube clips with subtitles locked off until submit.',
+    ctaLabel: 'Open theater',
+    color: 'var(--vermilion)',
+    ladderColor: '#F7F7F5',
   },
   speaking: {
-    icon: Mic,
-    subtitle: 'Accent-neutral feedback, filler highlights, and shadow audio.',
-    color: 'var(--skill-speaking)',
-    bg: 'var(--skill-speaking-bg)',
-    border: 'var(--skill-speaking-border)',
+    subtitle: 'Filler highlights, pause telemetry, and shadowable native rewrites.',
+    ctaLabel: 'Open console',
+    color: 'var(--ink-primary)',
+    ladderColor: '#FF4D2D',
   },
   thinking: {
-    icon: Zap,
     subtitle: 'Timed anti-translation sprints measuring your instant reflexes.',
-    color: 'var(--skill-thinking)',
-    bg: 'var(--skill-thinking-bg)',
-    border: 'var(--skill-thinking-border)',
+    ctaLabel: 'Start sprint',
+    color: 'var(--vermilion)',
+    ladderColor: '#FF4D2D',
   },
   writing: {
-    icon: PenLine,
-    subtitle: 'Three native tones with inline diffs and L1 transfer notes.',
-    color: 'var(--skill-writing)',
-    bg: 'var(--skill-writing-bg)',
-    border: 'var(--skill-writing-border)',
+    subtitle: 'Conversational, Concise, and Professional tones with L1 diffs.',
+    ctaLabel: 'Open diff desk',
+    color: 'var(--status-positive)',
+    ladderColor: '#F7F7F5',
   },
 };
+
+function StudioCardArt({ skill }: { skill: SkillType }) {
+  if (skill === 'listening') {
+    return (
+      <div className="h-[88px] rounded-[14px] bg-[var(--obsidian-canvas)] px-4 flex items-center justify-center overflow-hidden">
+        <svg viewBox="0 0 180 56" className="w-full h-12" aria-hidden="true">
+          <path
+            d="M4 28 C 28 8, 52 48, 78 28 S 132 8, 176 28"
+            fill="none"
+            stroke="rgba(247,247,245,0.22)"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M4 28 C 30 46, 56 10, 82 28 S 136 46, 176 28"
+            fill="none"
+            stroke="#FF4D2D"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <circle cx="90" cy="28" r="10" fill="#FF4D2D" />
+          <polygon points="88,24 88,32 95,28" fill="#090A0F" />
+        </svg>
+      </div>
+    );
+  }
+  if (skill === 'speaking') {
+    return (
+      <div className="h-[88px] rounded-[14px] bg-[var(--bg-inset)] px-4 flex items-center justify-center gap-2">
+        {[28, 54, 86, 46, 92, 60, 74, 38, 24].map((h, i) => (
+          <span
+            key={i}
+            className="w-1.5 rounded-full"
+            style={{
+              height: `${Math.round(h * 0.56)}px`,
+              backgroundColor:
+                i === 2 || i === 4
+                  ? 'var(--vermilion)'
+                  : i > 6
+                    ? 'var(--border-strong)'
+                    : 'var(--ink-primary)',
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+  if (skill === 'thinking') {
+    return (
+      <div className="h-[88px] rounded-[14px] bg-[var(--obsidian-canvas)] flex items-center justify-center">
+        <svg viewBox="0 0 68 68" className="h-14 w-14" aria-hidden="true">
+          <circle cx="34" cy="34" r="24" fill="none" stroke="#252936" strokeWidth="5" />
+          <circle
+            cx="34"
+            cy="34"
+            r="24"
+            fill="none"
+            stroke="#FF4D2D"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray="150.8"
+            strokeDashoffset="36"
+            transform="rotate(-90 34 34)"
+          />
+          <text
+            x="34"
+            y="38"
+            textAnchor="middle"
+            fill="#F7F7F5"
+            fontSize="11"
+            fontWeight="600"
+            fontFamily="JetBrains Mono, monospace"
+          >
+            20s
+          </text>
+        </svg>
+      </div>
+    );
+  }
+  return (
+    <div className="h-[88px] rounded-[14px] bg-[var(--bg-inset)] px-4 flex flex-col justify-center gap-2.5">
+      <div className="flex items-center gap-2">
+        <span className="h-1.5 w-14 rounded-full bg-[#DC2626]/75" />
+        <span className="h-1.5 w-16 rounded-full bg-[#15803D]/70" />
+      </div>
+      <span className="h-1.5 w-full rounded-full bg-[var(--ink-primary)]" />
+      <span className="h-1.5 w-3/4 rounded-full bg-[var(--border-strong)]" />
+    </div>
+  );
+}
 
 export function SkillDashboard() {
   const { profile, skills, setRoute, setPracticeTab } = useApp();
@@ -75,15 +157,8 @@ export function SkillDashboard() {
         ).skill
       : null;
 
-  const tierSummary = (() => {
-    const counts = new Map<string, number>();
-    for (const s of skills) {
-      counts.set(s.cefrLevel, (counts.get(s.cefrLevel) ?? 0) + 1);
-    }
-    return Array.from(counts.entries())
-      .map(([lvl, cnt]) => `${cnt} ${lvl}`)
-      .join(' · ');
-  })();
+  const focusRow = focusSkill ? (skills.find((s) => s.skill === focusSkill) ?? null) : null;
+  const secondarySkills = skills.filter((s) => s.skill !== focusSkill);
 
   const handleOpenSkill = (skill: SkillType) => {
     setPracticeTab(skill as PracticeTab);
@@ -91,54 +166,123 @@ export function SkillDashboard() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Bento Command Row: Greeting + Ratio Bars | Preply Fluency Arc Gauge */}
-      <section className="grid grid-cols-1 lg:grid-cols-[1.48fr_0.52fr] gap-5">
-        <Card className="overflow-hidden">
-          <CardContent className="p-6 sm:p-7 h-full flex flex-col justify-between gap-6">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div className="space-y-1.5">
-                <h1 className="text-[1.9rem] sm:text-[2.25rem] font-extrabold tracking-[-0.035em] leading-[1.08]">
-                  {profile?.displayName
-                    ? `${profile.displayName}'s output profile`
-                    : 'Output profile'}
-                </h1>
-                <p className="text-sm text-[var(--ink-secondary)] max-w-[46ch]">
-                  Every skill is graded independently from A1 to C2. Re-tests unlock every 10–15
-                  sessions to lock in real gains.
-                </p>
-              </div>
+    <div className="space-y-8">
+      {/* Full-Width Pitch Obsidian Hero Command Stage with Acoustic Contour SVG */}
+      <section className="relative overflow-hidden rounded-[26px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] shadow-[var(--surface-shadow-lg)] p-6 sm:p-8 lg:p-10">
+        {/* Architectural Acoustic Contour Wave Art */}
+        <svg
+          viewBox="0 0 1200 180"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-90"
+          aria-hidden="true"
+        >
+          <path
+            d="M0 130 C 180 70, 340 165, 560 110 S 940 50, 1200 118"
+            fill="none"
+            stroke="rgba(247,247,245,0.08)"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M0 148 C 210 92, 390 176, 620 124 S 980 68, 1200 136"
+            fill="none"
+            stroke="rgba(247,247,245,0.05)"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M0 118 C 190 158, 410 74, 650 118 S 960 148, 1200 92"
+            fill="none"
+            stroke="rgba(255,77,45,0.42)"
+            strokeWidth="1.6"
+          />
+        </svg>
 
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.2fr_0.62fr_0.96fr] gap-6 lg:gap-7 items-center">
+          {/* Greeting & Primary CTA */}
+          <div className="space-y-4">
+            <p className="font-mono-metric text-[11px] font-medium text-[var(--obsidian-muted)]">
+              {(profile?.nativeLanguages ?? ['french', 'arabic'])
+                .map((l) => l.slice(0, 2).toUpperCase())
+                .join(' / ')}{' '}
+              track ·{' '}
+              {dueSkills.length > 0 ? 'Re-test ready' : `${minSessionsRemaining} until re-test`}
+            </p>
+            <h1 className="font-display text-[2.1rem] sm:text-[2.7rem] lg:text-[2.85rem] font-semibold tracking-[-0.032em] leading-[1.05] text-[var(--obsidian-ink)]">
+              {profile?.displayName
+                ? `Ready, ${profile.displayName}. Keep your output pace steady.`
+                : 'Your output pace is steady.'}
+            </h1>
+            <p className="text-[13px] sm:text-sm leading-relaxed text-[var(--obsidian-muted)] max-w-[44ch]">
+              Each skill is graded independently from A1 to C2 with accent-neutral rubrics and live
+              transfer tracking.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <Button
-                variant={placementDone ? 'secondary' : 'default'}
-                onClick={() => setRoute('placement')}
-                className="w-full sm:w-auto shrink-0"
+                variant="vermilion"
+                onClick={() =>
+                  placementDone && focusSkill ? handleOpenSkill(focusSkill) : setRoute('placement')
+                }
               >
-                <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
-                <span>{placementDone ? 'Retake placement test' : 'Start placement test'}</span>
+                {placementDone && focusSkill
+                  ? `Open ${SKILL_LABELS[focusSkill]}`
+                  : 'Start placement test'}
               </Button>
+              {placementDone ? (
+                <Button variant="dark" size="sm" onClick={() => setRoute('placement')}>
+                  <SlidersHorizontal size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>Retake placement test</span>
+                </Button>
+              ) : null}
             </div>
+          </div>
 
-            {/* Preply-Style Horizontal Output Ratio Bars */}
-            <div className="grid gap-3 sm:grid-cols-2 pt-1">
+          {/* Nested Obsidian Output Ratio Arc Gauge */}
+          <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] p-5 flex flex-col items-center justify-center gap-3">
+            <FluencyArcGauge
+              value={avgScore}
+              label="Output ratio"
+              size={156}
+              accentColor="#FF4D2D"
+              trackColor="#252936"
+              valueColor="#F7F7F5"
+              labelColor="#A4A6B0"
+              showPercent
+            />
+            <div className="w-full flex items-center justify-between text-[11px] font-mono-metric text-[var(--obsidian-muted)] pt-2 border-t border-[var(--obsidian-border)]">
+              <span>{skills.length} skills</span>
+              <span>{dueSkills.length > 0 ? 'Test due' : `${minSessionsRemaining} left`}</span>
+            </div>
+          </div>
+
+          {/* Nested Obsidian Unified CEFR A1–C2 Multi-Skill Ladder */}
+          <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--obsidian-ink)]">CEFR A1–C2 Ladder</p>
+              <span className="font-mono-metric text-[10px] text-[var(--obsidian-muted)]">
+                Independent
+              </span>
+            </div>
+            <div className="space-y-3">
               {skills.map((item) => {
                 const meta = SKILL_META[item.skill];
                 return (
-                  <div key={item.skill} className="space-y-1.5">
+                  <div key={item.skill} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[var(--ink-primary)]">
+                      <span className="font-medium text-[var(--obsidian-ink)]">
                         {SKILL_LABELS[item.skill]}
                       </span>
-                      <span className="font-mono-metric font-bold text-[var(--ink-secondary)]">
-                        {Math.round(item.numericScore)}% · {item.cefrLevel}
+                      <span
+                        className="font-mono-metric font-semibold"
+                        style={{ color: meta.ladderColor === '#FF4D2D' ? '#FF7A61' : '#F7F7F5' }}
+                      >
+                        {item.cefrLevel} · {Math.round(item.numericScore)}%
                       </span>
                     </div>
-                    <div className="h-2.5 w-full rounded-full bg-[var(--bg-inset)] overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[#242836] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.max(8, Math.round(item.numericScore))}%`,
-                          backgroundColor: meta.color,
+                          backgroundColor: meta.ladderColor,
                         }}
                       />
                     </div>
@@ -146,166 +290,132 @@ export function SkillDashboard() {
                 );
               })}
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="flex flex-col justify-between">
-          <CardContent className="p-6 h-full flex flex-col items-center justify-between gap-4 text-center">
-            <p className="text-xs font-bold text-[var(--ink-secondary)]">Overall output score</p>
-            <FluencyArcGauge value={avgScore} label="Avg / 100" size={184} />
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {tierSummary ? (
-                <Badge variant="secondary" className="font-mono-metric">
-                  {tierSummary}
-                </Badge>
-              ) : null}
-              <Badge variant={dueSkills.length > 0 ? 'solidAccent' : 'accent'}>
-                {dueSkills.length > 0 ? 'Re-test ready' : `${minSessionsRemaining} left`}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </section>
 
       <LevelUpBanner dueSkills={dueSkills} onStartRetest={(skill) => setRetestSkill(skill)} />
+
+      {/* Today's Training Floor — Asymmetric Pitch Obsidian Focus Next + 3 Illustrated Chalk Cards */}
+      <section aria-label="Independent skill CEFR levels" className="space-y-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-[1.75rem] sm:text-[2.1rem] font-semibold tracking-[-0.03em]">
+            Today&apos;s training floor
+          </h2>
+          <span className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+            4 Studios · 1 Focus next
+          </span>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[1.35fr_0.9fr_0.9fr_0.9fr]">
+          {focusRow ? (
+            <button
+              key={focusRow.skill}
+              type="button"
+              onClick={() => handleOpenSkill(focusRow.skill)}
+              className="group w-full h-full text-left rounded-[22px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] shadow-[var(--surface-shadow-lg)] p-6 flex flex-col justify-between gap-6 cursor-pointer transition-transform duration-150 hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)]"
+            >
+              <div className="w-full flex items-start justify-between gap-3">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#2A1512] border border-[#54241C] text-[#FF8F7A] font-mono-metric text-[11px] font-semibold">
+                  Focus next · {SKILL_LABELS[focusRow.skill]}
+                </span>
+                <span className="font-mono-metric text-[11px] text-[var(--obsidian-muted)]">
+                  {focusRow.sessionsSinceRetest}/{focusRow.retestThreshold}
+                </span>
+              </div>
+
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-2">
+                  <h3 className="font-display text-[1.6rem] sm:text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.025em]">
+                    Sharpen your {SKILL_LABELS[focusRow.skill].toLowerCase()} output.
+                  </h3>
+                  <p className="text-[13px] leading-relaxed text-[var(--obsidian-muted)] max-w-[32ch]">
+                    {SKILL_META[focusRow.skill].subtitle}
+                  </p>
+                </div>
+
+                <SkillProgressRing
+                  value={focusRow.numericScore}
+                  size={66}
+                  strokeWidth={6}
+                  color="#FF4D2D"
+                  trackColor="#252936"
+                >
+                  <span className="font-mono-metric text-xs font-semibold text-[#F7F7F5]">
+                    {focusRow.cefrLevel}
+                  </span>
+                </SkillProgressRing>
+              </div>
+
+              <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-2">
+                <span className="font-mono-metric text-xs text-[var(--obsidian-muted)]">
+                  Score {Math.round(focusRow.numericScore)}/100 · Accent-neutral
+                </span>
+                <span className="inline-flex items-center min-h-[38px] px-4 rounded-full bg-[#FF4D2D] text-[#090A0F] text-xs font-bold group-hover:bg-[#FF6347] transition-colors">
+                  Open studio
+                </span>
+              </div>
+            </button>
+          ) : null}
+
+          {secondarySkills.map((item) => {
+            const meta = SKILL_META[item.skill];
+            return (
+              <button
+                key={item.skill}
+                type="button"
+                onClick={() => handleOpenSkill(item.skill)}
+                className="group w-full h-full text-left rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-5 flex flex-col justify-between gap-4 cursor-pointer transition-all duration-150 hover:border-[var(--border-strong)] hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)]"
+              >
+                <div className="w-full space-y-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono-metric">
+                    <span className="font-semibold text-[var(--ink-secondary)]">
+                      {SKILL_LABELS[item.skill]}
+                    </span>
+                    <span className="font-semibold text-[var(--ink-primary)]">
+                      {item.cefrLevel} · {Math.round(item.numericScore)}
+                    </span>
+                  </div>
+
+                  <StudioCardArt skill={item.skill} />
+
+                  <div className="space-y-1">
+                    <h3 className="text-[16px] font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+                      {SKILL_LABELS[item.skill]} studio
+                    </h3>
+                    <p className="text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                      {meta.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="w-full space-y-2 pt-1">
+                  <Progress
+                    value={item.sessionsSinceRetest}
+                    max={item.retestThreshold}
+                    indicatorColor={meta.color}
+                    aria-label={`${SKILL_LABELS[item.skill]} sessions until re-test`}
+                  />
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono-metric text-[11px] text-[var(--ink-tertiary)]">
+                      {item.sessionsSinceRetest}/{item.retestThreshold}
+                    </span>
+                    <span className="font-semibold text-[var(--ink-primary)] group-hover:text-[var(--on-vermilion-soft)] transition-colors">
+                      {meta.ctaLabel}
+                    </span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <DailySessionRunner
         activeRetestSkill={retestSkill}
         onClearRetest={() => setRetestSkill(null)}
         isPrimary={placementDone}
       />
-
-      {/* Asymmetric Spotlight + 3 Skill Bento Cards */}
-      <section aria-label="Independent skill CEFR levels" className="grid gap-5 md:grid-cols-2">
-        {skills.map((item) => {
-          const meta = SKILL_META[item.skill];
-          const Icon = meta.icon;
-          const isFocus = focusSkill === item.skill;
-
-          if (isFocus) {
-            return (
-              <button
-                key={item.skill}
-                type="button"
-                onClick={() => handleOpenSkill(item.skill)}
-                className="group w-full h-full text-left rounded-[var(--radius-card)] bg-[#1d4ed8] dark:bg-[#1e40af] text-white border border-transparent shadow-[0_20px_42px_-16px_rgba(29,78,216,0.58)] p-6 flex flex-col justify-between gap-6 cursor-pointer transition-transform duration-150 hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                <div className="w-full flex items-start justify-between gap-4">
-                  <div className="space-y-2.5 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white text-[#1d4ed8] text-[11px] font-extrabold">
-                      Focus next
-                    </span>
-                    <h2 className="text-2xl font-extrabold tracking-[-0.025em] leading-tight">
-                      {SKILL_LABELS[item.skill]}
-                    </h2>
-                    <p className="text-sm text-white/85 leading-relaxed max-w-[34ch]">
-                      {meta.subtitle}
-                    </p>
-                  </div>
-
-                  <SkillProgressRing
-                    value={item.numericScore}
-                    size={76}
-                    strokeWidth={7}
-                    color="#ffffff"
-                    trackColor="rgba(255,255,255,0.22)"
-                  >
-                    <span className="font-mono-metric text-base font-extrabold text-white">
-                      {item.cefrLevel}
-                    </span>
-                  </SkillProgressRing>
-                </div>
-
-                <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <div className="space-y-1">
-                    <p className="font-mono-metric text-2xl font-extrabold leading-none">
-                      {Math.round(item.numericScore)}
-                      <span className="text-xs font-medium text-white/75">/100</span>
-                    </p>
-                    <p className="font-mono-metric text-[11px] text-white/80">
-                      Re-test {item.sessionsSinceRetest}/{item.retestThreshold}
-                    </p>
-                  </div>
-
-                  <span className="inline-flex items-center gap-1.5 min-h-[42px] px-5 rounded-full bg-white text-[#0b132b] text-sm font-bold shadow-sm group-hover:scale-[1.02] transition-transform">
-                    <span>Open studio</span>
-                    <ArrowRight size={15} strokeWidth={2.25} aria-hidden="true" />
-                  </span>
-                </div>
-              </button>
-            );
-          }
-
-          return (
-            <button
-              key={item.skill}
-              type="button"
-              onClick={() => handleOpenSkill(item.skill)}
-              className="group w-full h-full text-left rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-6 flex flex-col justify-between gap-5 cursor-pointer transition-all duration-150 hover:border-[var(--border-strong)] hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-            >
-              <div className="w-full flex items-start justify-between gap-4">
-                <div className="space-y-2.5 min-w-0">
-                  <span
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border"
-                    style={{
-                      color: meta.color,
-                      backgroundColor: meta.bg,
-                      borderColor: meta.border,
-                    }}
-                    aria-hidden="true"
-                  >
-                    <Icon size={19} strokeWidth={2} />
-                  </span>
-                  <div>
-                    <h2 className="text-xl font-extrabold tracking-[-0.025em] leading-tight">
-                      {SKILL_LABELS[item.skill]}
-                    </h2>
-                    <p className="text-sm text-[var(--ink-secondary)] leading-relaxed mt-1">
-                      {meta.subtitle}
-                    </p>
-                  </div>
-                </div>
-
-                <SkillProgressRing
-                  value={item.numericScore}
-                  size={70}
-                  strokeWidth={6}
-                  color={meta.color}
-                  trackColor="var(--bg-inset)"
-                >
-                  <span className="font-mono-metric text-sm font-extrabold text-[var(--ink-primary)]">
-                    {item.cefrLevel}
-                  </span>
-                </SkillProgressRing>
-              </div>
-
-              <div className="w-full space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono-metric font-bold text-[var(--ink-primary)]">
-                    Score {Math.round(item.numericScore)}/100{' '}
-                    <span className="text-[var(--ink-tertiary)] font-medium">
-                      · Re-test {item.sessionsSinceRetest}/{item.retestThreshold}
-                    </span>
-                  </span>
-                  <span
-                    className="inline-flex items-center gap-1 font-bold transition-transform group-hover:translate-x-0.5"
-                    style={{ color: meta.color }}
-                  >
-                    <span>Open</span>
-                    <ArrowRight size={14} strokeWidth={2.25} aria-hidden="true" />
-                  </span>
-                </div>
-                <Progress
-                  value={item.sessionsSinceRetest}
-                  max={item.retestThreshold}
-                  indicatorColor={meta.color}
-                  aria-label={`${SKILL_LABELS[item.skill]} sessions until re-test`}
-                />
-              </div>
-            </button>
-          );
-        })}
-      </section>
     </div>
   );
 }

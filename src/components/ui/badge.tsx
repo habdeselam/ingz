@@ -11,6 +11,12 @@ const badgeVariants = cva(
         accent:
           'bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border-[var(--accent-border)]',
         solidAccent: 'bg-[var(--accent)] text-[var(--on-accent)] border-transparent font-bold',
+        vermilion:
+          'bg-[var(--vermilion-soft)] text-[var(--on-vermilion-soft)] border-[var(--vermilion-border)]',
+        solidVermilion:
+          'bg-[var(--vermilion)] text-[var(--on-vermilion)] border-transparent font-bold',
+        obsidian:
+          'bg-[var(--obsidian-card)] text-[var(--obsidian-ink)] border-[var(--obsidian-border)]',
         secondary:
           'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-hairline)]',
         outline: 'bg-transparent text-[var(--ink-secondary)] border-[var(--border-hairline)]',

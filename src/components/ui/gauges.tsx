@@ -8,26 +8,32 @@ interface FluencyArcGaugeProps {
   size?: number;
   accentColor?: string;
   trackColor?: string;
+  valueColor?: string;
+  labelColor?: string;
+  showPercent?: boolean;
   className?: string;
 }
 
 /**
- * Preply-inspired 180-degree semi-circular fluency score gauge.
+ * 180-degree semi-circular fluency score gauge tuned for Pitch Obsidian or Gallery Chalk surfaces.
  */
 export function FluencyArcGauge({
   value,
   max = 100,
-  label = 'Fluency',
-  size = 188,
-  accentColor = 'var(--accent)',
+  label = 'Output ratio',
+  size = 180,
+  accentColor = 'var(--vermilion)',
   trackColor = 'var(--bg-inset)',
+  valueColor = 'var(--ink-primary)',
+  labelColor = 'var(--ink-tertiary)',
+  showPercent = false,
   className,
 }: FluencyArcGaugeProps) {
   const safeMax = max > 0 ? max : 100;
   const clamped = Math.max(0, Math.min(safeMax, value));
   const pct = clamped / safeMax;
 
-  const strokeWidth = 14;
+  const strokeWidth = 12;
   const radius = (size - strokeWidth) / 2;
   const cx = size / 2;
   const cy = size / 2 + 4;
@@ -43,8 +49,8 @@ export function FluencyArcGauge({
     >
       <svg
         width={size}
-        height={size / 2 + 16}
-        viewBox={`0 0 ${size} ${size / 2 + 16}`}
+        height={size / 2 + 14}
+        viewBox={`0 0 ${size} ${size / 2 + 14}`}
         className="overflow-visible"
         aria-hidden="true"
       >
@@ -67,10 +73,16 @@ export function FluencyArcGauge({
         />
       </svg>
       <div className="absolute bottom-1 inset-x-0 flex flex-col items-center leading-none">
-        <span className="text-[2.1rem] font-extrabold tracking-[-0.04em] text-[var(--ink-primary)] tabular-nums">
+        <span
+          className="font-mono-metric text-[2rem] font-semibold tracking-[-0.04em] tabular-nums"
+          style={{ color: valueColor }}
+        >
           {Math.round(clamped)}
+          {showPercent ? '%' : ''}
         </span>
-        <span className="text-[11px] font-semibold text-[var(--ink-tertiary)] mt-1">{label}</span>
+        <span className="text-[11px] font-medium mt-1" style={{ color: labelColor }}>
+          {label}
+        </span>
       </div>
     </div>
   );
@@ -95,7 +107,7 @@ export function SkillProgressRing({
   max = 100,
   size = 64,
   strokeWidth = 6,
-  color = 'var(--accent)',
+  color = 'var(--vermilion)',
   trackColor = 'var(--bg-inset)',
   children,
   className,

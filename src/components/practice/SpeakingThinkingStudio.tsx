@@ -128,7 +128,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             <span
               className={
                 word.isFiller
-                  ? 'px-2 py-0.5 rounded-full font-bold bg-[var(--status-warning-bg)] text-[var(--on-warning-soft)] border border-[var(--status-warning-border)]'
+                  ? 'px-2 py-0.5 rounded-full font-semibold bg-[var(--status-warning-bg)] text-[var(--on-warning-soft)] border border-[var(--status-warning-border)]'
                   : undefined
               }
             >
@@ -153,7 +153,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         <div
           role="group"
           aria-label="Practice studio switcher"
-          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] p-1.5"
+          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-hairline)] p-1"
         >
           {STUDIO_SWITCH.map((item) => {
             const Icon = item.icon;
@@ -171,9 +171,9 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                   }
                 }}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer transition-colors whitespace-nowrap',
+                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap',
                   active
-                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                    ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                     : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                 )}
               >
@@ -189,13 +189,16 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
           })}
         </div>
 
-        <Badge variant="accent" className="font-mono-metric">
+        <Badge variant="outline" className="font-mono-metric">
           Target {currentCefr}
         </Badge>
       </div>
 
       <header className="space-y-1.5">
-        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">
+        <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+          {mode === 'speaking' ? 'Broadcast REC console' : '20s anti-translation sprint'}
+        </p>
+        <h1 className="font-display text-[2.15rem] sm:text-[2.6rem] font-semibold tracking-[-0.032em] leading-[1.06]">
           {mode === 'speaking' ? 'Speaking studio' : 'Thinking in English drill'}
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
@@ -217,18 +220,11 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
       <Card>
         <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <span
-              className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold"
-              style={{
-                backgroundColor:
-                  mode === 'speaking' ? 'var(--skill-speaking-bg)' : 'var(--skill-thinking-bg)',
-                color: mode === 'speaking' ? 'var(--skill-speaking)' : 'var(--skill-thinking)',
-              }}
-            >
+            <span className="font-mono-metric text-[11px] font-medium text-[var(--on-vermilion-soft)]">
               {mode === 'speaking' ? 'Free speech prompt' : '20s anti-translation sprint'}
             </span>
-            <h2 className="text-lg sm:text-xl font-extrabold leading-snug tracking-[-0.02em]">
-              {activePrompt}
+            <h2 className="font-display text-[1.3rem] sm:text-[1.5rem] font-semibold leading-snug tracking-[-0.02em]">
+              &ldquo;{activePrompt}&rdquo;
             </h2>
           </div>
           <Button
@@ -256,8 +252,11 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
       />
 
       {runtime.useMocks ? (
-        <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-2 shadow-[var(--surface-shadow)]">
-          <Label htmlFor="stt-mock-input" className="text-xs font-bold text-[var(--ink-secondary)]">
+        <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-2">
+          <Label
+            htmlFor="stt-mock-input"
+            className="text-xs font-semibold text-[var(--ink-secondary)]"
+          >
             Offline STT transcript sample (preserves fillers &amp; <code>...</code> pauses)
           </Label>
           <Textarea
@@ -284,7 +283,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
               <CardContent className="p-6 flex flex-col justify-between h-full gap-4">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-extrabold tracking-[-0.02em]">
+                    <h2 className="font-display text-[1.35rem] font-semibold tracking-[-0.02em]">
                       Annotated transcript
                     </h2>
                     {gradingResult.latencyAssessment ? (
@@ -312,7 +311,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                   ) : null}
                 </div>
 
-                <p className="text-[11px] font-mono-metric font-semibold text-[var(--ink-tertiary)] pt-3 border-t border-[var(--border-subtle)] truncate">
+                <p className="text-[11px] font-mono-metric font-medium text-[var(--ink-tertiary)] pt-3 border-t border-[var(--border-subtle)] truncate">
                   {sttResult.fillerCount} filler · {sttResult.pauseEvents.length} pause (&gt;={' '}
                   {PAUSE_EVENT_THRESHOLD_MS}ms)
                   {storagePath ? ' · Audio saved' : ''}
@@ -324,7 +323,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
               <CardContent className="p-6 flex flex-col justify-between h-full gap-5">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-lg font-extrabold tracking-[-0.02em]">
+                    <h2 className="font-display text-[1.35rem] font-semibold tracking-[-0.02em]">
                       Natural native rewrite
                     </h2>
                     {ttsResult ? (
@@ -337,7 +336,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                       </Badge>
                     ) : null}
                   </div>
-                  <p className="text-[15px] font-medium leading-relaxed text-[var(--ink-primary)]">
+                  <p className="font-display text-[1.2rem] leading-snug text-[var(--ink-primary)]">
                     &ldquo;{gradingResult.nativeRewrite}&rdquo;
                   </p>
                 </div>
@@ -357,14 +356,14 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             <CardContent className="p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <h2 className="text-lg font-extrabold tracking-[-0.02em]">
+                  <h2 className="font-display text-[1.35rem] font-semibold tracking-[-0.02em]">
                     Accent-neutral rubric
                   </h2>
                   <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
                     <ShieldCheck
                       size={14}
                       strokeWidth={2}
-                      className="text-[var(--on-accent-soft)] shrink-0"
+                      className="text-[var(--vermilion)] shrink-0"
                       aria-hidden="true"
                     />
                     <span>{gradingResult.rubric.accentNeutralNote}</span>
@@ -372,7 +371,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
                   <CefrBadge level={gradingResult.rubric.assignedCefr} size="sm" />
-                  <span className="font-mono-metric text-2xl font-extrabold text-[var(--on-accent-soft)]">
+                  <span className="font-mono-metric text-2xl font-semibold text-[var(--ink-primary)]">
                     {Math.round(gradingResult.rubric.overallScore)}
                     <span className="text-xs font-medium text-[var(--ink-tertiary)]">/100</span>
                   </span>
@@ -384,40 +383,40 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                   {
                     label: 'Intelligibility',
                     value: gradingResult.rubric.dimensions.intelligibility,
-                    color: 'var(--skill-listening)',
+                    color: 'var(--ink-primary)',
                   },
                   {
                     label: 'Fluency & pacing',
                     value: gradingResult.rubric.dimensions.fluencyAndPacing,
-                    color: 'var(--skill-speaking)',
+                    color: 'var(--vermilion)',
                   },
                   {
                     label: 'Natural phrasing',
                     value: gradingResult.rubric.dimensions.naturalPhrasing,
-                    color: 'var(--skill-thinking)',
+                    color: 'var(--vermilion)',
                   },
                   {
                     label: 'Lexical range',
                     value: gradingResult.rubric.dimensions.lexicalGrammarRange,
-                    color: 'var(--skill-writing)',
+                    color: 'var(--status-positive)',
                   },
                 ].map((dim) => (
                   <div
                     key={dim.label}
-                    className="rounded-[20px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-4 flex flex-col items-center text-center gap-2.5"
+                    className="rounded-[18px] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-4 flex flex-col items-center text-center gap-2.5"
                   >
                     <SkillProgressRing
                       value={dim.value}
-                      size={74}
-                      strokeWidth={7}
+                      size={70}
+                      strokeWidth={6}
                       color={dim.color}
                       trackColor="var(--bg-inset)"
                     >
-                      <span className="font-mono-metric text-base font-extrabold text-[var(--ink-primary)]">
+                      <span className="font-mono-metric text-sm font-semibold text-[var(--ink-primary)]">
                         {Math.round(dim.value)}
                       </span>
                     </SkillProgressRing>
-                    <span className="text-xs font-bold text-[var(--ink-secondary)]">
+                    <span className="text-xs font-semibold text-[var(--ink-secondary)]">
                       {dim.label}
                     </span>
                   </div>
