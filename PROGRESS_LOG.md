@@ -28,3 +28,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(sprint-2): add placement grading, Zod resilience, and atomic counter tests`
 - **Checks:** typecheck PASS, lint PASS, tests 15/15 PASS, build + PWA PASS (dist/assets 339.35 kB).
 - **Status:** Completed
+
+## Sprint 3 — Speaking, Thinking in English, STT & Cached TTS Shadowing
+- **Branch:** `feat/sprint-3-speaking-thinking` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(audio): add filler-preserving STT adapter, cached TTS shadowing adapter, and storage helper`
+  - `feat(grading): implement accent-neutral gradeAttempt and cached synthesizeRewrite`
+  - `feat(ui): build AudioRecorder, ShadowPlayer, and Speaking/Thinking Studio`
+  - `test(sprint-3): add unit and component tests for Speaking, Thinking, STT, and TTS shadowing`
+- **Checks:** typecheck PASS, lint PASS, tests 20/20 PASS, build + PWA PASS (dist/assets 359.17 kB).
+- **Status:** Completed

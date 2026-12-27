@@ -19,6 +19,7 @@ import { stableId } from '../lib/hash';
 import { mockDb } from '../lib/mockDb';
 import { getSupabaseClient } from '../lib/supabase';
 import { detectL1TransfersInText, type LLMAdapter } from './adapters/llmAdapter';
+import { MockTTSAdapter, type TTSAdapter, type TTSSynthesisResult } from './adapters/ttsAdapter';
 
 export interface PlacementSubmission {
   userId: string;
@@ -109,9 +110,18 @@ function buildFallbackPlacement(submission: PlacementSubmission): PlacementResul
 
 export class AIGradingService {
   private readonly llm: LLMAdapter;
+  private readonly tts: TTSAdapter;
 
-  constructor(llm: LLMAdapter) {
+  constructor(llm: LLMAdapter, tts: TTSAdapter = new MockTTSAdapter()) {
     this.llm = llm;
+    this.tts = tts;
+  }
+
+  public async synthesizeRewrite(
+    nativeRewriteText: string,
+    voiceId?: string,
+  ): Promise<TTSSynthesisResult> {
+    return this.tts.synthesize(nativeRewriteText, voiceId);
   }
 
   public async gradePlacement(
