@@ -65,7 +65,7 @@ export class ThirdPartyTranscriptApiProvider implements TranscriptProvider {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ action: 'transcript', videoId }),
+      body: JSON.stringify({ video_id: videoId }),
     });
     if (!res.ok) {
       throw new Error(`Third-party transcript API failed (HTTP ${res.status})`);
