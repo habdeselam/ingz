@@ -39,7 +39,7 @@ describe('Sprint 4 — Writing Studio, Diff Engine & Mistake Memory', () => {
     expect(res.rewritten).toContain('turn on the light');
   });
 
-  it('transitions mistake mastery active -> improving -> resolved and regresses on recurrence', () => {
+  it('transitions mistake mastery active -> improving -> resolved and regresses on recurrence', async () => {
     const { profile } = mockDb.ensureDemoUser('Amine');
     const engine = new AdaptiveEngineService();
 
@@ -54,25 +54,25 @@ describe('Sprint 4 — Writing Studio, Diff Engine & Mistake Memory', () => {
       explanation: "French 'dépendre de' transfer.",
     };
 
-    engine.recordMistakes(profile.id, 'writing', [sampleMistake]);
+    await engine.recordMistakes(profile.id, 'writing', [sampleMistake]);
     let item = mockDb.getMistakePatterns(profile.id)[0];
     expect(item.masteryStatus).toBe('active');
     expect(item.occurrences).toBe(1);
 
-    engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
-    engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
+    await engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
+    await engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
     item = mockDb.getMistakePatterns(profile.id)[0];
     expect(item.masteryStatus).toBe('improving');
     expect(item.cleanStreak).toBe(2);
 
-    engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
-    engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
+    await engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
+    await engine.recordCleanAttempt(profile.id, 'writing', ['prep_depend_of']);
     item = mockDb.getMistakePatterns(profile.id)[0];
     expect(item.masteryStatus).toBe('resolved');
     expect(item.resolvedAt).not.toBeNull();
 
     // Recurrence resets cleanStreak and reverts status back to active
-    engine.recordMistakes(profile.id, 'writing', [sampleMistake]);
+    await engine.recordMistakes(profile.id, 'writing', [sampleMistake]);
     item = mockDb.getMistakePatterns(profile.id)[0];
     expect(item.masteryStatus).toBe('active');
     expect(item.occurrences).toBe(2);

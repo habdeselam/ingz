@@ -61,4 +61,17 @@ describe('Sprint 6 — Automated Security & Secret Audit', () => {
       expect(sql, `captions.download found in ${file}`).not.toMatch(/captions\.download/i);
     }
   });
+
+  it('prevents direct mockDb imports inside src/components/ and src/state/', () => {
+    const uiDirs = ['src/components', 'src/state'];
+    for (const relDir of uiDirs) {
+      const files = walkFiles(resolve(process.cwd(), relDir), /\.(ts|tsx)$/);
+      for (const file of files) {
+        const content = readFileSync(file, 'utf8');
+        expect(content, `Direct mockDb import forbidden in ${file}`).not.toMatch(
+          /from\s+['"][^'"]*mockDb['"]/,
+        );
+      }
+    }
+  });
 });

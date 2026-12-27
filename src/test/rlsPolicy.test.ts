@@ -65,4 +65,23 @@ describe('PostgreSQL schema & RLS policy assertions', () => {
     expect(migrationSql).toContain('user_seen_items_user_id_idx');
     expect(migrationSql).toContain('user_seen_items_clip_id_idx');
   });
+
+  it('defines hardened handle_new_user onboarding trigger with empty search_path and revoked EXECUTE', () => {
+    const triggerSql = readSql('supabase/migrations/20261227000004_auth_onboarding_trigger.sql');
+    expect(triggerSql).toMatch(/create or replace function public\.handle_new_user\(\)/i);
+    expect(triggerSql).toMatch(/security definer/i);
+    expect(triggerSql).toMatch(/set search_path = ''/i);
+    expect(triggerSql).toMatch(/insert into public\.profiles/i);
+    expect(triggerSql).toMatch(/on conflict \(id\) do nothing/i);
+    expect(triggerSql).toMatch(/insert into public\.skill_levels/i);
+    expect(triggerSql).toMatch(/on conflict \(user_id, skill\) do nothing/i);
+    for (const skill of ['listening', 'speaking', 'thinking', 'writing']) {
+      expect(triggerSql).toContain(`'${skill}'`);
+    }
+    expect(triggerSql).toContain("'A1'");
+    expect(triggerSql).toMatch(
+      /revoke execute on function public\.handle_new_user\(\) from public, anon, authenticated/i,
+    );
+    expect(triggerSql).not.toMatch(/grant execute on function public\.handle_new_user/i);
+  });
 });
