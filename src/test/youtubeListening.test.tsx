@@ -51,8 +51,7 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
       endSec: 60,
       durationSec: 60,
       segments: [],
-      text:
-        'Look, we had to bite the bullet and call a spade a spade because cut corners on launch day leaves the team on the fence. Good leaders keep reading the room so small choices hold water down the stretch.',
+      text: 'Look, we had to bite the bullet and call a spade a spade because cut corners on launch day leaves the team on the fence. Good leaders keep reading the room so small choices hold water down the stretch.',
     };
     const verified = await pipeline.verifyClipDifficulty(slangHeavySlice, {
       youtubeVideoId: 'jNQXAC9IVRw',

@@ -10,7 +10,11 @@ export interface SeededYouTubeSource {
   segments: TranscriptSegment[];
 }
 
-function makeTimedSegments(lines: string[], startOffsetSec = 10, secPerLine = 9): TranscriptSegment[] {
+function makeTimedSegments(
+  lines: string[],
+  startOffsetSec = 10,
+  secPerLine = 9,
+): TranscriptSegment[] {
   return lines.map((text, idx) => ({
     text,
     startSec: startOffsetSec + idx * secPerLine,

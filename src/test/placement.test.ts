@@ -58,10 +58,30 @@ describe('Sprint 2 — Placement grading engine & atomic updates', () => {
     const validRecovery = JSON.stringify({
       overallSummary: 'Recovered cleanly after retry.',
       skills: {
-        listening: { cefrLevel: 'B2', numericScore: 71, confidence: 0.8, rationale: 'Good inference.' },
-        speaking: { cefrLevel: 'B1', numericScore: 55, confidence: 0.8, rationale: 'Clear intent.' },
-        thinking: { cefrLevel: 'B1', numericScore: 58, confidence: 0.8, rationale: 'Fast opening.' },
-        writing: { cefrLevel: 'C1', numericScore: 81, confidence: 0.9, rationale: 'Strong register.' },
+        listening: {
+          cefrLevel: 'B2',
+          numericScore: 71,
+          confidence: 0.8,
+          rationale: 'Good inference.',
+        },
+        speaking: {
+          cefrLevel: 'B1',
+          numericScore: 55,
+          confidence: 0.8,
+          rationale: 'Clear intent.',
+        },
+        thinking: {
+          cefrLevel: 'B1',
+          numericScore: 58,
+          confidence: 0.8,
+          rationale: 'Fast opening.',
+        },
+        writing: {
+          cefrLevel: 'C1',
+          numericScore: 81,
+          confidence: 0.9,
+          rationale: 'Strong register.',
+        },
       },
       detectedMistakes: [],
     });

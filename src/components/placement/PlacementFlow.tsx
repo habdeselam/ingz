@@ -66,7 +66,10 @@ export function PlacementFlow() {
     setThinkingTexts((prev) => {
       const next = [...prev];
       if (prev[idx].length === 0 && value.length > 0 && thinkingLatencies[idx] === 0) {
-        const latency = Math.max(150, Math.round(performance.now() - thinkingStartRef.current[idx]));
+        const latency = Math.max(
+          150,
+          Math.round(performance.now() - thinkingStartRef.current[idx]),
+        );
         setThinkingLatencies((lat) => {
           const copy = [...lat];
           copy[idx] = latency;
@@ -123,8 +126,8 @@ export function PlacementFlow() {
           Performance placement diagnostic
         </h1>
         <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
-          Assigns an independent CEFR tier (A1–C2) to each skill using EVAL_MODEL grading. Accents are
-          never penalized.
+          Assigns an independent CEFR tier (A1–C2) to each skill using EVAL_MODEL grading. Accents
+          are never penalized.
         </p>
       </header>
 
@@ -351,7 +354,10 @@ export function PlacementFlow() {
               <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
                 {result.data.overallSummary}
               </p>
-              <p className="text-xs font-mono-metric mt-1" style={{ color: 'var(--ink-secondary)' }}>
+              <p
+                className="text-xs font-mono-metric mt-1"
+                style={{ color: 'var(--ink-secondary)' }}
+              >
                 Model: {result.modelUsed} {result.usedFallback ? '(fallback)' : '(validated JSON)'}
               </p>
             </div>
@@ -367,7 +373,8 @@ export function PlacementFlow() {
                     <CefrBadge level={grade.cefrLevel} size="sm" />
                   </div>
                   <p className="text-xs font-mono-metric" style={{ color: 'var(--ink-secondary)' }}>
-                    Score {Math.round(grade.numericScore)}/100 · Confidence {Math.round(grade.confidence * 100)}%
+                    Score {Math.round(grade.numericScore)}/100 · Confidence{' '}
+                    {Math.round(grade.confidence * 100)}%
                   </p>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
                     {grade.rationale}

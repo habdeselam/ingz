@@ -5,11 +5,7 @@ import { scoreToCefr } from '../../domain/cefr';
 import type { CefrLevel, DetectedMistake, L1Transfer } from '../../domain/types';
 
 export type LLMTask =
-  | 'placement'
-  | 'attempt'
-  | 'writing'
-  | 'listening_verify'
-  | 'listening_questions';
+  'placement' | 'attempt' | 'writing' | 'listening_verify' | 'listening_questions';
 
 export interface LLMJsonRequest {
   tier: ModelTier;
@@ -177,9 +173,7 @@ export function detectL1TransfersInText(text: string): {
     if (match) {
       const original = match[0];
       const replacement =
-        rule.code === 'tense_since_duration'
-          ? original.replace(/^since/i, 'for')
-          : rule.good;
+        rule.code === 'tense_since_duration' ? original.replace(/^since/i, 'for') : rule.good;
 
       mistakes.push({
         patternCode: rule.code,
@@ -207,12 +201,10 @@ export function detectL1TransfersInText(text: string): {
 }
 
 function estimateTextScore(text: string, penaltyCount = 0): number {
-  const words = text
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const words = text.trim().split(/\s+/).filter(Boolean);
   const wordCount = words.length;
-  const uniqueRatio = wordCount > 0 ? new Set(words.map((w) => w.toLowerCase())).size / wordCount : 0;
+  const uniqueRatio =
+    wordCount > 0 ? new Set(words.map((w) => w.toLowerCase())).size / wordCount : 0;
   const hasDiscourseMarkers =
     /\b(however|although|instead|because|basically|actually|trade-off|meanwhile|therefore|unless)\b/i.test(
       text,
@@ -239,8 +231,7 @@ export class MockLLMAdapter implements LLMAdapter {
 
   public async completeJson(request: LLMJsonRequest): Promise<LLMJsonResponse> {
     this.callHistory.push(request);
-    const modelUsed =
-      request.tier === 'EVAL_MODEL' ? 'mock-eval-model' : 'mock-fast-model';
+    const modelUsed = request.tier === 'EVAL_MODEL' ? 'mock-eval-model' : 'mock-fast-model';
 
     if (this.scriptedResponses.length > 0) {
       return { rawJson: this.scriptedResponses.shift()!, modelUsed };
@@ -256,7 +247,10 @@ export class MockLLMAdapter implements LLMAdapter {
 
       const listeningScore = Math.max(20, Math.min(95, Math.round(payload.listeningScore)));
       const speakingHits = detectL1TransfersInText(payload.speakingTranscript);
-      const speakingScore = estimateTextScore(payload.speakingTranscript, speakingHits.mistakes.length);
+      const speakingScore = estimateTextScore(
+        payload.speakingTranscript,
+        speakingHits.mistakes.length,
+      );
       const avgLatency =
         payload.thinkingAnswers.length > 0
           ? payload.thinkingAnswers.reduce((sum, item) => sum + item.latencyMs, 0) /
@@ -287,7 +281,8 @@ export class MockLLMAdapter implements LLMAdapter {
               cefrLevel: scoreToCefr(speakingScore),
               numericScore: speakingScore,
               confidence: 0.81,
-              rationale: 'Accent-neutral evaluation focused on intelligibility, pacing, and phrasing.',
+              rationale:
+                'Accent-neutral evaluation focused on intelligibility, pacing, and phrasing.',
             },
             thinking: {
               cefrLevel: scoreToCefr(thinkingScore),
@@ -327,7 +322,10 @@ export class MockLLMAdapter implements LLMAdapter {
         transfer.mistakes.length + Math.min(2, Math.floor(payload.fillerCount / 3)),
       );
       const intelligibility = Math.min(96, baseScore + 8);
-      const fluency = Math.max(30, baseScore - Math.min(18, payload.fillerCount * 2 + payload.pauseCount * 3));
+      const fluency = Math.max(
+        30,
+        baseScore - Math.min(18, payload.fillerCount * 2 + payload.pauseCount * 3),
+      );
       const phrasing = Math.max(30, baseScore - transfer.mistakes.length * 4);
       const range = Math.min(94, baseScore + 2);
       const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
@@ -356,12 +354,14 @@ export class MockLLMAdapter implements LLMAdapter {
               : {
                   band: 'l1_bottleneck' as const,
                   label: `Translation bottleneck (${(latencyMs / 1000).toFixed(1)}s)`,
-                  coachingTip: 'Shorten your opening sentence and commit to the first English verb.',
+                  coachingTip:
+                    'Shorten your opening sentence and commit to the first English verb.',
                 };
 
-      const nativeRewrite = cleaned.length > 0
-        ? `Honestly, ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.?$/, '.')} That keeps the trade-off clear.`
-        : "I'd keep the scope focused this week and ship the cleanest version first.";
+      const nativeRewrite =
+        cleaned.length > 0
+          ? `Honestly, ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.?$/, '.')} That keeps the trade-off clear.`
+          : "I'd keep the scope focused this week and ship the cleanest version first.";
 
       return {
         modelUsed,
@@ -414,7 +414,9 @@ export class MockLLMAdapter implements LLMAdapter {
       const range = Math.min(95, score + 3);
       const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
       const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
-      const conciseRewrite = sentences.slice(0, Math.max(1, Math.min(2, sentences.length))).join(' ');
+      const conciseRewrite = sentences
+        .slice(0, Math.max(1, Math.min(2, sentences.length)))
+        .join(' ');
 
       return {
         modelUsed,
@@ -428,7 +430,8 @@ export class MockLLMAdapter implements LLMAdapter {
               naturalPhrasing: phrasing,
               lexicalGrammarRange: range,
             },
-            accentNeutralNote: 'Evaluated on written clarity, natural collocations, and register fit.',
+            accentNeutralNote:
+              'Evaluated on written clarity, natural collocations, and register fit.',
             strengths: ['Direct intent communicated early'],
             priorityFixes:
               transfer.mistakes.length > 0
@@ -441,11 +444,18 @@ export class MockLLMAdapter implements LLMAdapter {
               summary: 'Natural everyday tone with softer lead-in.',
             },
             concise: {
-              rewrite: conciseRewrite.replace(/\b(really|very|actually|basically|in my opinion)\s+/gi, ''),
+              rewrite: conciseRewrite.replace(
+                /\b(really|very|actually|basically|in my opinion)\s+/gi,
+                '',
+              ),
               summary: 'Cuts filler words for rapid scanning.',
             },
             professional: {
-              rewrite: `From my perspective, ${clean.charAt(0).toLowerCase()}${clean.slice(1).replace(/\bcan't\b/gi, 'cannot').replace(/\bdon't\b/gi, 'do not').replace(/\.?$/, '.')}`,
+              rewrite: `From my perspective, ${clean.charAt(0).toLowerCase()}${clean
+                .slice(1)
+                .replace(/\bcan't\b/gi, 'cannot')
+                .replace(/\bdon't\b/gi, 'do not')
+                .replace(/\.?$/, '.')}`,
               summary: 'Composed workplace register without sounding robotic.',
             },
           },
@@ -518,7 +528,8 @@ export class MockLLMAdapter implements LLMAdapter {
             {
               id: 'q3',
               type: 'implied_consequence',
-              prompt: 'If a listener followed the speaker’s implicit advice, what would they do first?',
+              prompt:
+                'If a listener followed the speaker’s implicit advice, what would they do first?',
               options: [
                 'Rush the decision without asking why',
                 'Pause to examine second-order effects before committing',
@@ -526,8 +537,7 @@ export class MockLLMAdapter implements LLMAdapter {
                 'Stop taking action until perfection is guaranteed',
               ],
               correctIndex: 1,
-              explanation:
-                'The clip rewards deliberate judgment over reflexive shortcuts.',
+              explanation: 'The clip rewards deliberate judgment over reflexive shortcuts.',
             },
           ],
           summaryPrompt:

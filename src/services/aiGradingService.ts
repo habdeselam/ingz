@@ -54,7 +54,10 @@ function buildFallbackPlacement(submission: PlacementSubmission): PlacementResul
   );
   const speakingScore = Math.max(
     25,
-    Math.min(90, Math.round(40 + submission.speakingTranscript.split(/\s+/).filter(Boolean).length * 0.9)),
+    Math.min(
+      90,
+      Math.round(40 + submission.speakingTranscript.split(/\s+/).filter(Boolean).length * 0.9),
+    ),
   );
   const avgLatency =
     submission.thinkingAnswers.length > 0
@@ -140,7 +143,11 @@ export class AIGradingService {
         ? submission.listeningCorrectCount / submission.listeningTotalQuestions
         : 0.5;
     const listeningScore = Math.round(
-      ratio * 72 + Math.min(20, submission.listeningSummaryText.trim().split(/\s+/).filter(Boolean).length * 0.8),
+      ratio * 72 +
+        Math.min(
+          20,
+          submission.listeningSummaryText.trim().split(/\s+/).filter(Boolean).length * 0.8,
+        ),
     );
 
     const userPrompt = JSON.stringify({

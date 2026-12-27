@@ -76,7 +76,10 @@ export function WeaknessDrillQueue() {
           ))}
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+        <label
+          className="inline-flex items-center gap-2 text-xs"
+          style={{ color: 'var(--ink-secondary)' }}
+        >
           <span>Transfer:</span>
           <select
             value={l1Filter}
@@ -100,7 +103,12 @@ export function WeaknessDrillQueue() {
       {filtered.length === 0 ? (
         <section className="surface-card p-6 space-y-3">
           <div className="flex items-center gap-2.5">
-            <Target size={18} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <Target
+              size={18}
+              strokeWidth={1.75}
+              style={{ color: 'var(--accent)' }}
+              aria-hidden="true"
+            />
             <h2 className="text-base font-semibold">No patterns queued yet</h2>
           </div>
           <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
@@ -131,7 +139,10 @@ export function WeaknessDrillQueue() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="text-base font-semibold">{item.label}</h2>
-                    <p className="text-xs font-mono-metric mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
+                    <p
+                      className="text-xs font-mono-metric mt-0.5"
+                      style={{ color: 'var(--ink-secondary)' }}
+                    >
                       {SKILL_LABELS[item.skill]} · Seen {item.occurrences}x
                       {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''}
                     </p>

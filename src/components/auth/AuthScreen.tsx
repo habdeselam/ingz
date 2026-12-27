@@ -82,23 +82,43 @@ export function AuthScreen() {
           <h1 className="text-3xl md:text-4xl font-semibold tracking-tight leading-tight">
             Practice English by producing it, not studying flashcards.
           </h1>
-          <p className="text-base leading-relaxed max-w-[54ch]" style={{ color: 'var(--ink-secondary)' }}>
-            Train all four skills independently with real human YouTube clips, accent-neutral speaking
-            feedback, timed anti-translation drills, and writing diffs tuned to French, Arabic, and
-            Darja transfer patterns.
+          <p
+            className="text-base leading-relaxed max-w-[54ch]"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            Train all four skills independently with real human YouTube clips, accent-neutral
+            speaking feedback, timed anti-translation drills, and writing diffs tuned to French,
+            Arabic, and Darja transfer patterns.
           </p>
           <ul className="space-y-2.5 text-sm" style={{ color: 'var(--ink-secondary)' }}>
             <li className="flex items-center gap-2.5">
-              <ShieldCheck size={16} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <ShieldCheck
+                size={16}
+                strokeWidth={1.75}
+                style={{ color: 'var(--accent)' }}
+                aria-hidden="true"
+              />
               <span>Independent A1–C2 grading for Listening, Speaking, Thinking, and Writing.</span>
             </li>
             <li className="flex items-center gap-2.5">
-              <ShieldCheck size={16} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <ShieldCheck
+                size={16}
+                strokeWidth={1.75}
+                style={{ color: 'var(--accent)' }}
+                aria-hidden="true"
+              />
               <span>Offline-ready mock adapters run locally with zero API keys required.</span>
             </li>
             <li className="flex items-center gap-2.5">
-              <ShieldCheck size={16} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              <span>Accents are never penalized — scoring focuses on clarity and natural phrasing.</span>
+              <ShieldCheck
+                size={16}
+                strokeWidth={1.75}
+                style={{ color: 'var(--accent)' }}
+                aria-hidden="true"
+              />
+              <span>
+                Accents are never penalized — scoring focuses on clarity and natural phrasing.
+              </span>
             </li>
           </ul>
         </section>
@@ -157,7 +177,10 @@ export function AuthScreen() {
                 <p
                   role="alert"
                   className="text-sm px-3 py-2 rounded-lg"
-                  style={{ backgroundColor: 'var(--status-danger-bg)', color: 'var(--status-danger)' }}
+                  style={{
+                    backgroundColor: 'var(--status-danger-bg)',
+                    color: 'var(--status-danger)',
+                  }}
                 >
                   {authError}
                 </p>
@@ -189,9 +212,7 @@ export function AuthScreen() {
             </div>
 
             <div>
-              <span className="block text-sm font-medium mb-2">
-                Topics for your daily prompts
-              </span>
+              <span className="block text-sm font-medium mb-2">Topics for your daily prompts</span>
               <div className="flex flex-wrap gap-2">
                 {INTEREST_OPTIONS.map((topic) => {
                   const selected = selectedInterests.includes(topic);
@@ -223,8 +244,12 @@ export function AuthScreen() {
         </section>
       </main>
 
-      <footer className="max-w-4xl w-full mx-auto text-xs" style={{ color: 'var(--ink-secondary)' }}>
-        No external keys are stored in the browser. Live AI calls route through Supabase Edge Functions.
+      <footer
+        className="max-w-4xl w-full mx-auto text-xs"
+        style={{ color: 'var(--ink-secondary)' }}
+      >
+        No external keys are stored in the browser. Live AI calls route through Supabase Edge
+        Functions.
       </footer>
     </div>
   );
