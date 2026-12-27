@@ -91,14 +91,16 @@ describe('PostgreSQL schema & RLS policy assertions', () => {
     expect(slaSql).toContain('create table if not exists public.active_chunks');
     expect(slaSql).toContain('alter table public.active_chunks enable row level security;');
     expect(slaSql).toContain('alter table public.active_chunks force row level security;');
-    expect(slaSql).toContain('grant select, insert, update, delete on public.active_chunks to authenticated;');
+    expect(slaSql).toContain(
+      'grant select, insert, update, delete on public.active_chunks to authenticated;',
+    );
     expect(slaSql).toContain('add column if not exists spm');
     expect(slaSql).toContain('add column if not exists lexical_coverage');
     expect(slaSql).toContain('add column if not exists consecutive_low_retests');
     expect(slaSql).toContain('add column if not exists trailing_avg_score');
     expect(slaSql).toContain('add column if not exists next_probe_at');
     expect(slaSql).toContain('add column if not exists half_life_days');
-    expect(slaSql).toContain('set search_path = \'\'');
+    expect(slaSql).toContain("set search_path = ''");
     const policies = slaSql.match(/create policy[\s\S]*?;/gi) ?? [];
     expect(policies.length).toBeGreaterThanOrEqual(4);
     for (const p of policies) {

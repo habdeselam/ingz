@@ -547,9 +547,7 @@ export function ListeningStudio() {
                           key={`${win.startSec}-${win.endSec}`}
                           variant={activeWindowIdx === idx ? 'default' : 'secondary'}
                           size="sm"
-                          onClick={() =>
-                            setActiveWindowIdx((prev) => (prev === idx ? null : idx))
-                          }
+                          onClick={() => setActiveWindowIdx((prev) => (prev === idx ? null : idx))}
                         >
                           Loop {win.endSec - win.startSec}s window #{idx + 1}
                         </Button>

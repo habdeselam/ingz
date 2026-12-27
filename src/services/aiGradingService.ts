@@ -505,8 +505,7 @@ export class AIGradingService {
       const focusedRepairs = (parsed.explanations ?? []).slice(0, 3).map((exp) => ({
         ...exp,
         why: trimTo20Words(exp.why),
-        feedbackMode:
-          exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
+        feedbackMode: exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
       }));
       return {
         modelUsed,

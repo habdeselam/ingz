@@ -1,8 +1,4 @@
-import {
-  evaluatePromotionDecision,
-  isRetestReady,
-  type PromotionDecision,
-} from '../domain/cefr';
+import { evaluatePromotionDecision, isRetestReady, type PromotionDecision } from '../domain/cefr';
 import { DailySessionPlanSchema } from '../domain/schemas';
 import type {
   CefrLevel,

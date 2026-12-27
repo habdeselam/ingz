@@ -3,10 +3,7 @@ import { useEffect, useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { L1Transfer, MasteryStatus, MistakePattern } from '../../domain/types';
 import { cn } from '../../lib/utils';
-import {
-  computeHlrRecall,
-  RESOLVED_STREAK_THRESHOLD,
-} from '../../services/adaptiveEngineService';
+import { computeHlrRecall, RESOLVED_STREAK_THRESHOLD } from '../../services/adaptiveEngineService';
 import { useApp } from '../../state/AppContext';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';

@@ -26,9 +26,7 @@ export function countSyllables(word: string): number {
   if (!clean) return 0;
   if (clean.length <= 3) return 1;
 
-  const trimmed = clean
-    .replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '')
-    .replace(/^y/, '');
+  const trimmed = clean.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
   const groups = trimmed.match(/[aeiouy]{1,2}/g);
   return Math.max(1, groups ? groups.length : 1);
 }
@@ -97,7 +95,10 @@ export function computeFluencyMetrics(params: {
   const articulationRateSpm = Math.round(syllables / speakingMinutes);
   const runs = annotated.length + 1;
   const meanLengthOfRun = Math.round((syllables / runs) * 10) / 10;
-  const phonationTimeRatio = Math.max(0, Math.min(1, Math.round((speakingMs / totalMs) * 100) / 100));
+  const phonationTimeRatio = Math.max(
+    0,
+    Math.min(1, Math.round((speakingMs / totalMs) * 100) / 100),
+  );
   const midClausePauseRatePerMin = Math.round((midClausePauseCount / totalMinutes) * 10) / 10;
   const fillerRatePerMin = Math.round((params.fillerCount / totalMinutes) * 10) / 10;
 

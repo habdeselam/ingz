@@ -1,6 +1,7 @@
 export type SkillType = 'listening' | 'speaking' | 'thinking' | 'writing';
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
-export type CefrPlusLevel = 'A1' | 'A2.1' | 'A2.2' | 'B1.1' | 'B1.2' | 'B2.1' | 'B2.2' | 'C1' | 'C2';
+export type CefrPlusLevel =
+  'A1' | 'A2.1' | 'A2.2' | 'B1.1' | 'B1.2' | 'B2.1' | 'B2.2' | 'C1' | 'C2';
 export type PauseLocation = 'mid_clause' | 'end_clause';
 export type ActiveChunkStatus = 'queued' | 're_elicited' | 'mastered';
 export type SessionType = 'placement' | 'daily' | 'weakness_drill' | 'level_up_test';

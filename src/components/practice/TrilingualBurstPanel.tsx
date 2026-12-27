@@ -61,14 +61,7 @@ function NonVerbalCue({ trap }: { trap: TrilingualTrap }) {
         ) : (
           <svg viewBox="0 0 180 76" className="w-44 h-16" aria-hidden="true">
             <rect x="34" y="20" width="46" height="36" rx="8" fill="var(--border-strong)" />
-            <line
-              x1="86"
-              y1="38"
-              x2="108"
-              y2="38"
-              stroke="var(--vermilion)"
-              strokeWidth="2.5"
-            />
+            <line x1="86" y1="38" x2="108" y2="38" stroke="var(--vermilion)" strokeWidth="2.5" />
             <circle cx="128" cy="38" r="14" fill="var(--vermilion)" />
           </svg>
         )}
@@ -267,7 +260,8 @@ export function TrilingualBurstPanel({ mode, learnerCefr }: TrilingualBurstPanel
                     </Badge>
                   </div>
                   <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                    Target: <strong className="text-[var(--ink-primary)]">{item.trap.targetExample}</strong>{' '}
+                    Target:{' '}
+                    <strong className="text-[var(--ink-primary)]">{item.trap.targetExample}</strong>{' '}
                     — {item.trap.contrastiveTip}
                   </p>
                   <ShadowPlayer text={item.trap.targetExample} synthesis={null} />

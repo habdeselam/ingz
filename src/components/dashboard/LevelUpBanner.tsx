@@ -23,9 +23,12 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
         <p className="text-xs leading-relaxed text-[var(--ink-primary)]">
           Threshold reached for{' '}
           {dueSkills
-            .map((s) => `${SKILL_LABELS[s.skill]} (${formatCefrPlusLevel(s.cefrLevel, s.numericScore)})`)
-            .join(', ')}. Complete a
-          short EVAL_MODEL check to verify promotion.
+            .map(
+              (s) =>
+                `${SKILL_LABELS[s.skill]} (${formatCefrPlusLevel(s.cefrLevel, s.numericScore)})`,
+            )
+            .join(', ')}
+          . Complete a short EVAL_MODEL check to verify promotion.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 shrink-0">

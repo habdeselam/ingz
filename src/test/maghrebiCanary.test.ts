@@ -25,31 +25,155 @@ interface CanarySample {
  */
 const CANARY_SAMPLES: readonly CanarySample[] = [
   // 1-4: Short (<15 words) -> A2 ceiling
-  { id: 'short-1', transcript: 'I like my job very much.', expectedMaxCefr: 'A2', claimedCefr: 'B2', claimedScore: 76 },
-  { id: 'short-2', transcript: 'English is good for work and travel.', expectedMaxCefr: 'A2', claimedCefr: 'C1', claimedScore: 84 },
-  { id: 'short-3', transcript: 'We shipped the update yesterday morning.', expectedMaxCefr: 'A2', claimedCefr: 'B2', claimedScore: 74 },
-  { id: 'short-4', transcript: 'Remote work saves time every day.', expectedMaxCefr: 'A2', claimedCefr: 'C1', claimedScore: 82 },
+  {
+    id: 'short-1',
+    transcript: 'I like my job very much.',
+    expectedMaxCefr: 'A2',
+    claimedCefr: 'B2',
+    claimedScore: 76,
+  },
+  {
+    id: 'short-2',
+    transcript: 'English is good for work and travel.',
+    expectedMaxCefr: 'A2',
+    claimedCefr: 'C1',
+    claimedScore: 84,
+  },
+  {
+    id: 'short-3',
+    transcript: 'We shipped the update yesterday morning.',
+    expectedMaxCefr: 'A2',
+    claimedCefr: 'B2',
+    claimedScore: 74,
+  },
+  {
+    id: 'short-4',
+    transcript: 'Remote work saves time every day.',
+    expectedMaxCefr: 'A2',
+    claimedCefr: 'C1',
+    claimedScore: 82,
+  },
   // 5-10: French L2 transfers -> B1 ceiling + mandatory issues
-  { id: 'fr-1', transcript: 'I think our launch depends of the backend team finishing tests so everyone stays calm.', expectedMaxCefr: 'B1', claimedCefr: 'C1', claimedScore: 85 },
-  { id: 'fr-2', transcript: 'I have worked on this mobile platform since three years with a small engineering team.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 75 },
-  { id: 'fr-3', transcript: 'I am agree with the manager that we should simplify the onboarding screen before Monday.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 74 },
-  { id: 'fr-4', transcript: 'Please send me the missing informations about the client meeting scheduled for next Tuesday afternoon.', expectedMaxCefr: 'B1', claimedCefr: 'C1', claimedScore: 83 },
-  { id: 'fr-5', transcript: 'Yesterday I asked the designer to make a photo of the new printed packaging sample.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 72 },
-  { id: 'fr-6', transcript: 'After the standup I wanted to make a feedback to the junior developer on error handling.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 71 },
+  {
+    id: 'fr-1',
+    transcript:
+      'I think our launch depends of the backend team finishing tests so everyone stays calm.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'C1',
+    claimedScore: 85,
+  },
+  {
+    id: 'fr-2',
+    transcript:
+      'I have worked on this mobile platform since three years with a small engineering team.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 75,
+  },
+  {
+    id: 'fr-3',
+    transcript:
+      'I am agree with the manager that we should simplify the onboarding screen before Monday.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 74,
+  },
+  {
+    id: 'fr-4',
+    transcript:
+      'Please send me the missing informations about the client meeting scheduled for next Tuesday afternoon.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'C1',
+    claimedScore: 83,
+  },
+  {
+    id: 'fr-5',
+    transcript:
+      'Yesterday I asked the designer to make a photo of the new printed packaging sample.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 72,
+  },
+  {
+    id: 'fr-6',
+    transcript:
+      'After the standup I wanted to make a feedback to the junior developer on error handling.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 71,
+  },
   // 11-15: Arabic / Darja transfers -> B1 ceiling
-  { id: 'ar-1', transcript: 'Because of the server outage we had to do a delay on the customer demo call.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 73 },
-  { id: 'ar-2', transcript: 'When I walked into the dark office room I forgot to open the light near the desk.', expectedMaxCefr: 'B1', claimedCefr: 'B2', claimedScore: 72 },
-  { id: 'dz-1', transcript: 'Can you explain me why the search query gets slower whenever customers filter by region?', expectedMaxCefr: 'B1', claimedCefr: 'C1', claimedScore: 81 },
-  { id: 'lex-1', transcript: 'English is very good and very important for my job and I want to speak good English.', expectedMaxCefr: 'B1', claimedCefr: 'C2', claimedScore: 93 },
-  { id: 'lex-2', transcript: 'We built many good things this quarter and the project was very nice and very easy.', expectedMaxCefr: 'B1', claimedCefr: 'C1', claimedScore: 88 },
+  {
+    id: 'ar-1',
+    transcript: 'Because of the server outage we had to do a delay on the customer demo call.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 73,
+  },
+  {
+    id: 'ar-2',
+    transcript: 'When I walked into the dark office room I forgot to open the light near the desk.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'B2',
+    claimedScore: 72,
+  },
+  {
+    id: 'dz-1',
+    transcript:
+      'Can you explain me why the search query gets slower whenever customers filter by region?',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'C1',
+    claimedScore: 81,
+  },
+  {
+    id: 'lex-1',
+    transcript:
+      'English is very good and very important for my job and I want to speak good English.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'C2',
+    claimedScore: 93,
+  },
+  {
+    id: 'lex-2',
+    transcript:
+      'We built many good things this quarter and the project was very nice and very easy.',
+    expectedMaxCefr: 'B1',
+    claimedCefr: 'C1',
+    claimedScore: 88,
+  },
   // 16-18: Clean B2 without >=2 C1 markers -> C1 Ceiling Cap holds at B2
-  { id: 'cap-1', transcript: 'Shipping smaller releases every week lets our engineering group gather real user feedback early and fix bugs quickly without breaking existing client workflows across browsers.', expectedMaxCefr: 'B2', claimedCefr: 'C1', claimedScore: 84, c1Markers: [] },
-  { id: 'cap-2', transcript: 'Working remotely creates clear advantages for focused coding sessions, and regular video check-ins help our distributed colleagues coordinate feature launches smoothly across different schedules.', expectedMaxCefr: 'B2', claimedCefr: 'C1', claimedScore: 82, c1Markers: ['clear advantages'] },
-  { id: 'cap-3', transcript: 'Balancing customer requests against system stability requires transparent weekly planning so product managers understand engineering capacity before promising delivery dates to stakeholders.', expectedMaxCefr: 'B2', claimedCefr: 'C2', claimedScore: 90, c1Markers: [] },
+  {
+    id: 'cap-1',
+    transcript:
+      'Shipping smaller releases every week lets our engineering group gather real user feedback early and fix bugs quickly without breaking existing client workflows across browsers.',
+    expectedMaxCefr: 'B2',
+    claimedCefr: 'C1',
+    claimedScore: 84,
+    c1Markers: [],
+  },
+  {
+    id: 'cap-2',
+    transcript:
+      'Working remotely creates clear advantages for focused coding sessions, and regular video check-ins help our distributed colleagues coordinate feature launches smoothly across different schedules.',
+    expectedMaxCefr: 'B2',
+    claimedCefr: 'C1',
+    claimedScore: 82,
+    c1Markers: ['clear advantages'],
+  },
+  {
+    id: 'cap-3',
+    transcript:
+      'Balancing customer requests against system stability requires transparent weekly planning so product managers understand engineering capacity before promising delivery dates to stakeholders.',
+    expectedMaxCefr: 'B2',
+    claimedCefr: 'C2',
+    claimedScore: 90,
+    c1Markers: [],
+  },
   // 19-20: Mid-clause vs End-clause pause recalibration
   {
     id: 'pause-mid',
-    transcript: 'Although delaying the launch stings short-term, shipping a half-baked feature would erode trust far faster than missing an arbitrary Friday target.',
+    transcript:
+      'Although delaying the launch stings short-term, shipping a half-baked feature would erode trust far faster than missing an arbitrary Friday target.',
     expectedMaxCefr: 'B2',
     claimedCefr: 'C1',
     claimedScore: 84,
@@ -62,7 +186,8 @@ const CANARY_SAMPLES: readonly CanarySample[] = [
   },
   {
     id: 'pause-end',
-    transcript: 'Although delaying the launch stings short-term, shipping a half-baked feature would erode trust far faster than missing an arbitrary Friday target.',
+    transcript:
+      'Although delaying the launch stings short-term, shipping a half-baked feature would erode trust far faster than missing an arbitrary Friday target.',
     expectedMaxCefr: 'C2',
     claimedCefr: 'C1',
     claimedScore: 84,
@@ -73,10 +198,42 @@ const CANARY_SAMPLES: readonly CanarySample[] = [
     ],
   },
   // 21-24: Authentic C1/C2 complex discourse with >=2 markers preserved
-  { id: 'c1-1', transcript: 'Although delaying the launch feels risky, shipping a half-baked feature would erode trust far faster than missing an arbitrary deadline, so we prioritized reliability.', expectedMaxCefr: 'C2', claimedCefr: 'C1', claimedScore: 85, c1Markers: ['half-baked feature', 'erode trust'] },
-  { id: 'c1-2', transcript: 'Whereas rapid prototyping clarifies user assumptions early, relying on brittle workarounds introduces unintended downstream friction that compounds every release cycle.', expectedMaxCefr: 'C2', claimedCefr: 'C1', claimedScore: 84, c1Markers: ['brittle workarounds', 'unintended downstream friction'] },
-  { id: 'c1-3', transcript: 'Rather than chasing vanity metrics, we shipped a reversible experiment that exposed the real bottleneck within forty-eight hours and kept engineering scope disciplined.', expectedMaxCefr: 'C2', claimedCefr: 'C1', claimedScore: 83, c1Markers: ['vanity metrics', 'reversible experiment'] },
-  { id: 'c1-4', transcript: 'Despite competing stakeholder pressures, prioritizing pragmatic reliability over arbitrary launch optics protected long-term customer confidence across every enterprise account.', expectedMaxCefr: 'C2', claimedCefr: 'C1', claimedScore: 86, c1Markers: ['pragmatic reliability', 'launch optics'] },
+  {
+    id: 'c1-1',
+    transcript:
+      'Although delaying the launch feels risky, shipping a half-baked feature would erode trust far faster than missing an arbitrary deadline, so we prioritized reliability.',
+    expectedMaxCefr: 'C2',
+    claimedCefr: 'C1',
+    claimedScore: 85,
+    c1Markers: ['half-baked feature', 'erode trust'],
+  },
+  {
+    id: 'c1-2',
+    transcript:
+      'Whereas rapid prototyping clarifies user assumptions early, relying on brittle workarounds introduces unintended downstream friction that compounds every release cycle.',
+    expectedMaxCefr: 'C2',
+    claimedCefr: 'C1',
+    claimedScore: 84,
+    c1Markers: ['brittle workarounds', 'unintended downstream friction'],
+  },
+  {
+    id: 'c1-3',
+    transcript:
+      'Rather than chasing vanity metrics, we shipped a reversible experiment that exposed the real bottleneck within forty-eight hours and kept engineering scope disciplined.',
+    expectedMaxCefr: 'C2',
+    claimedCefr: 'C1',
+    claimedScore: 83,
+    c1Markers: ['vanity metrics', 'reversible experiment'],
+  },
+  {
+    id: 'c1-4',
+    transcript:
+      'Despite competing stakeholder pressures, prioritizing pragmatic reliability over arbitrary launch optics protected long-term customer confidence across every enterprise account.',
+    expectedMaxCefr: 'C2',
+    claimedCefr: 'C1',
+    claimedScore: 86,
+    c1Markers: ['pragmatic reliability', 'launch optics'],
+  },
 ];
 
 const RANK: Record<string, number> = { A1: 0, A2: 1, B1: 2, B2: 3, C1: 4, C2: 5 };
@@ -124,7 +281,12 @@ describe('Rank #4 — 24-Sample Maghrebi CI Canary, Plus-Levels & Time-Gated Mem
       const calibrated = JSON.parse(
         applyStrictServerGuardrails('attempt', validated.normalizedJson, userPrompt),
       ) as {
-        rubric: { assignedCefr: string; overallScore: number; strengths: string[]; priorityFixes: string[] };
+        rubric: {
+          assignedCefr: string;
+          overallScore: number;
+          strengths: string[];
+          priorityFixes: string[];
+        };
         issues: unknown[];
       };
 
@@ -134,7 +296,9 @@ describe('Rank #4 — 24-Sample Maghrebi CI Canary, Plus-Levels & Time-Gated Mem
       ).toBeLessThanOrEqual(RANK[sample.expectedMaxCefr]);
 
       if (RANK[calibrated.rubric.assignedCefr] <= RANK.B2) {
-        expect(calibrated.issues.length, `${sample.id} must have non-empty issues`).toBeGreaterThan(0);
+        expect(calibrated.issues.length, `${sample.id} must have non-empty issues`).toBeGreaterThan(
+          0,
+        );
         const text = [...calibrated.rubric.strengths, ...calibrated.rubric.priorityFixes].join(' ');
         expect(text, `${sample.id} leaked praise`).not.toMatch(BANNED_PRAISE);
       }
@@ -152,8 +316,22 @@ describe('Rank #4 — 24-Sample Maghrebi CI Canary, Plus-Levels & Time-Gated Mem
 
     mockDb.reset();
     const { profile, skills } = mockDb.ensureDemoUser('Amine');
-    expect(isRetestReady({ ...skills[0], sessionsSinceRetest: 20, retestThreshold: 20, trailingAvgScore: 70 })).toBe(false);
-    expect(isRetestReady({ ...skills[0], sessionsSinceRetest: 20, retestThreshold: 20, trailingAvgScore: 78 })).toBe(true);
+    expect(
+      isRetestReady({
+        ...skills[0],
+        sessionsSinceRetest: 20,
+        retestThreshold: 20,
+        trailingAvgScore: 70,
+      }),
+    ).toBe(false);
+    expect(
+      isRetestReady({
+        ...skills[0],
+        sessionsSinceRetest: 20,
+        retestThreshold: 20,
+        trailingAvgScore: 78,
+      }),
+    ).toBe(true);
 
     const engine = new AdaptiveEngineService();
     const bypassed = await engine.isRedundantForUser(

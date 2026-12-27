@@ -145,7 +145,10 @@ export function extractReductionWindows(
   if (windows.length === 0 && segments.length > 0) {
     const first = segments[0];
     const start = Math.max(clipStartSec, Math.floor(first.startSec));
-    const end = Math.min(start + 6, Math.max(start + 4, Math.ceil(first.startSec + first.durationSec)));
+    const end = Math.min(
+      start + 6,
+      Math.max(start + 4, Math.ceil(first.startSec + first.durationSec)),
+    );
     windows.push({
       startSec: start,
       endSec: end,

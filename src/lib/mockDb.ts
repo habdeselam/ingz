@@ -365,8 +365,7 @@ class LocalMockDatabase {
   public upsertActiveChunk(chunk: ActiveChunk): ActiveChunk {
     const idx = this.state.activeChunks.findIndex(
       (c) =>
-        c.userId === chunk.userId &&
-        c.chunkText.toLowerCase() === chunk.chunkText.toLowerCase(),
+        c.userId === chunk.userId && c.chunkText.toLowerCase() === chunk.chunkText.toLowerCase(),
     );
     if (idx >= 0) {
       this.state.activeChunks[idx] = chunk;
@@ -378,9 +377,7 @@ class LocalMockDatabase {
   }
 
   public markChunkReused(userId: string, chunkId: string): ActiveChunk | null {
-    const idx = this.state.activeChunks.findIndex(
-      (c) => c.userId === userId && c.id === chunkId,
-    );
+    const idx = this.state.activeChunks.findIndex((c) => c.userId === userId && c.id === chunkId);
     if (idx < 0) return null;
     const current = this.state.activeChunks[idx];
     const nextTimes = current.timesReused + 1;

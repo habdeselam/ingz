@@ -1,12 +1,4 @@
-import {
-  Bookmark,
-  CheckCircle2,
-  Headphones,
-  Lock,
-  Mic,
-  PenLine,
-  Zap,
-} from 'lucide-react';
+import { Bookmark, CheckCircle2, Headphones, Lock, Mic, PenLine, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { WritingGradingResult, WritingTone } from '../../domain/types';
 import { stableId } from '../../lib/hash';
@@ -212,11 +204,7 @@ export function WritingStudio() {
                 {DEFAULT_PROMPT}
               </p>
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setOutlineOpen((prev) => !prev)}
-            >
+            <Button variant="secondary" size="sm" onClick={() => setOutlineOpen((prev) => !prev)}>
               {outlineOpen ? 'Hide 60s outline' : '60s keyword outline'}
             </Button>
           </div>
@@ -304,16 +292,20 @@ export function WritingStudio() {
                       <CefrBadge level={result.rubric.assignedCefr} size="sm" />
                       <p className="text-xs font-medium text-[var(--ink-tertiary)]">
                         Score unlocked
-                        {uptakeHits ? ` · ${uptakeHits.hit}/${uptakeHits.total} repairs applied` : ''}
+                        {uptakeHits
+                          ? ` · ${uptakeHits.hit}/${uptakeHits.total} repairs applied`
+                          : ''}
                       </p>
                     </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--ink-secondary)]">
-                    <Lock size={15} className="text-[var(--vermilion)] shrink-0" aria-hidden="true" />
-                    <span>
-                      CEFR score locked — complete the blind micro-rewrite to unlock
-                    </span>
+                    <Lock
+                      size={15}
+                      className="text-[var(--vermilion)] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>CEFR score locked — complete the blind micro-rewrite to unlock</span>
                   </div>
                 )}
 
@@ -454,7 +446,11 @@ export function WritingStudio() {
               )}
 
               {gateStep === 'inspect' ? (
-                <Button variant="vermilion" className="w-full" onClick={() => setGateStep('rewrite')}>
+                <Button
+                  variant="vermilion"
+                  className="w-full"
+                  onClick={() => setGateStep('rewrite')}
+                >
                   Lock It In (Hide Diff &amp; Rewrite)
                 </Button>
               ) : null}
