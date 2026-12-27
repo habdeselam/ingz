@@ -157,7 +157,7 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ text: normalizedText, voiceId, cacheHash }),
+      body: JSON.stringify({ text: normalizedText, voice: voiceId }),
     });
 
     if (!res.ok) {
@@ -166,7 +166,8 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
 
     const payload = (await res.json()) as {
       audioUrl: string;
-      fromCache: boolean;
+      cache_hit?: boolean;
+      fromCache?: boolean;
       durationMs?: number;
     };
     return {
@@ -175,7 +176,7 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
       normalizedText,
       audioUrl: payload.audioUrl,
       mode: 'audio_url',
-      fromCache: payload.fromCache,
+      fromCache: Boolean(payload.cache_hit ?? payload.fromCache),
       durationMs: payload.durationMs ?? estimateSpeechDurationMs(text),
     };
   }

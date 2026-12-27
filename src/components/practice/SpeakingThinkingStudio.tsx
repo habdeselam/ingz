@@ -49,21 +49,21 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
 
     try {
       const attemptId = stableId('att');
-      const [uploaded, stt] = await Promise.all([
-        capture.blob
-          ? uploadRecordingBlob(profile.id, attemptId, capture.blob)
-          : Promise.resolve({
-              storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
-              mimeType: capture.mimeType,
-              sizeBytes: 0,
-              offlineMock: true,
-            }),
-        runtime.stt.transcribe({
-          audioBlob: capture.blob,
-          rawTranscriptHint: runtime.useMocks ? transcriptHint : undefined,
-          durationMs: capture.durationMs,
-        }),
-      ]);
+      const uploaded = capture.blob
+        ? await uploadRecordingBlob(profile.id, attemptId, capture.blob)
+        : {
+            storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
+            mimeType: capture.mimeType,
+            sizeBytes: 0,
+            offlineMock: true,
+          };
+
+      const stt = await runtime.stt.transcribe({
+        audioBlob: capture.blob,
+        audioStoragePath: uploaded.offlineMock ? undefined : uploaded.storagePath,
+        rawTranscriptHint: runtime.useMocks ? transcriptHint : undefined,
+        durationMs: capture.durationMs,
+      });
 
       setStoragePath(uploaded.storagePath);
       setSttResult(stt);

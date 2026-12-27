@@ -17,6 +17,7 @@ export const PAUSE_THRESHOLD_MS = 700;
 
 export interface STTInput {
   audioBlob?: Blob | null;
+  audioStoragePath?: string;
   rawTranscriptHint?: string;
   durationMs?: number;
 }
@@ -87,19 +88,23 @@ export class EdgeFunctionSTTAdapter implements STTAdapter {
   public async transcribe(input: STTInput): Promise<STTTranscriptResult> {
     const env = getClientEnv();
     const supabase = getSupabaseClient();
-    if (!supabase || !env.edgeFunctionBaseUrl || !input.audioBlob) {
-      throw new Error('Live STT Edge Function unavailable.');
+    if (!supabase || !env.edgeFunctionBaseUrl || !input.audioStoragePath) {
+      throw new Error('Live STT Edge Function requires an uploaded audioStoragePath.');
     }
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new Error('Authentication required for STT transcription.');
 
-    const form = new FormData();
-    form.append('audio', input.audioBlob, 'attempt.mp4');
     const res = await fetch(`${env.edgeFunctionBaseUrl}/stt-transcribe`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        audio_path: input.audioStoragePath,
+        language: 'en',
+      }),
     });
     if (!res.ok) {
       throw new Error(`STT Edge Function failed with HTTP ${res.status}`);
@@ -107,12 +112,14 @@ export class EdgeFunctionSTTAdapter implements STTAdapter {
     const json = (await res.json()) as {
       transcriptText: string;
       words: WordTimestamp[];
+      filler_count?: number;
+      pause_events?: PauseEvent[];
     };
-    const pauseEvents = extractPauseEvents(json.words);
+    const pauseEvents = json.pause_events ?? extractPauseEvents(json.words);
     return {
       transcriptText: json.transcriptText,
       words: json.words,
-      fillerCount: countFillers(json.transcriptText),
+      fillerCount: json.filler_count ?? countFillers(json.transcriptText),
       pauseEvents,
       provider: 'edge_whisper',
     };
