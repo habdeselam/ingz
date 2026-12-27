@@ -3,6 +3,7 @@ import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { SttRequestSchema } from '../_shared/schemas.ts';
 
+// Mirrors shared contract PAUSE_EVENT_THRESHOLD_MS in src/domain/audio.ts.
 const PAUSE_THRESHOLD_MS = 800;
 const FILLER_SET = new Set(['um', 'uh', 'er', 'ah', 'like', 'basically', 'actually', 'literally']);
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety cap

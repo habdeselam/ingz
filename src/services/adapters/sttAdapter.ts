@@ -1,4 +1,5 @@
 import { getClientEnv } from '../../config/env';
+import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import type { PauseEvent, WordTimestamp } from '../../domain/types';
 import { getSupabaseClient } from '../../lib/supabase';
 
@@ -13,7 +14,7 @@ export const FILLER_WORDS = new Set([
   'literally',
 ]);
 
-export const PAUSE_THRESHOLD_MS = 700;
+export const PAUSE_THRESHOLD_MS = PAUSE_EVENT_THRESHOLD_MS;
 
 export interface STTInput {
   audioBlob?: Blob | null;
@@ -158,7 +159,7 @@ export class MockSTTAdapter implements STTAdapter {
         endMs: cursorMs + wordDuration,
         isFiller: filler,
       });
-      cursorMs += wordDuration + (filler ? 760 : 120);
+      cursorMs += wordDuration + (filler ? 860 : 120);
     }
 
     const cleanedTranscript = words.map((w) => w.word).join(' ');
