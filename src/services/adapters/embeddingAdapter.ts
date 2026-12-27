@@ -1,5 +1,6 @@
 import { getClientEnv } from '../../config/env';
 import { getSupabaseClient } from '../../lib/supabase';
+import { AdapterError } from '../../repositories/errors';
 
 export const EMBEDDING_DIMENSION = 384;
 
@@ -110,41 +111,40 @@ export class DeterministicLocalEmbeddingAdapter implements EmbeddingAdapter {
 }
 
 /**
- * Production embedding adapter calling Supabase Edge Function when live keys are configured,
- * falling back cleanly to DeterministicLocalEmbeddingAdapter offline.
+ * Fail-closed production embedding adapter calling Supabase Edge Function `/embed`.
+ * Throws AdapterError on missing config, missing session, HTTP error, or dimension mismatch.
  */
 export class EdgeFunctionEmbeddingAdapter implements EmbeddingAdapter {
-  private readonly fallback = new DeterministicLocalEmbeddingAdapter();
-
   public async embed(text: string): Promise<number[]> {
     const env = getClientEnv();
     const supabase = getSupabaseClient();
     if (!supabase || !env.edgeFunctionBaseUrl) {
-      return this.fallback.embed(text);
+      throw new AdapterError('embedding', 'Live embedding Edge Function is not configured.');
     }
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) {
-      return this.fallback.embed(text);
+      throw new AdapterError('embedding', 'Authenticated session required for embeddings.');
     }
 
-    try {
-      const res = await fetch(`${env.edgeFunctionBaseUrl}/embed`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok) return this.fallback.embed(text);
-      const payload = (await res.json()) as { embedding?: number[] };
-      if (Array.isArray(payload.embedding) && payload.embedding.length === EMBEDDING_DIMENSION) {
-        return payload.embedding;
-      }
-    } catch {
-      // Fallback keeps session builder operational offline.
+    const res = await fetch(`${env.edgeFunctionBaseUrl}/embed`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) {
+      throw new AdapterError('embedding', `Embedding Edge Function failed with HTTP ${res.status}`);
     }
-    return this.fallback.embed(text);
+    const payload = (await res.json()) as { embedding?: number[] };
+    if (!Array.isArray(payload.embedding) || payload.embedding.length !== EMBEDDING_DIMENSION) {
+      throw new AdapterError(
+        'embedding',
+        `Embedding response missing expected ${EMBEDDING_DIMENSION}-dimension vector.`,
+      );
+    }
+    return payload.embedding;
   }
 }
