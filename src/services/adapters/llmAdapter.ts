@@ -506,6 +506,9 @@ export class MockLLMAdapter implements LLMAdapter {
             conversational: {
               rewrite: `Honestly, ${clean.charAt(0).toLowerCase()}${clean.slice(1)}`,
               summary: 'Natural everyday tone with softer lead-in.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'depends on the final timeline'
+                : 'sort it out smoothly',
             },
             concise: {
               rewrite: conciseRewrite.replace(
@@ -513,6 +516,9 @@ export class MockLLMAdapter implements LLMAdapter {
                 '',
               ),
               summary: 'Cuts filler words for rapid scanning.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'contingent on final QA'
+                : 'trim the scope',
             },
             professional: {
               rewrite: `From my perspective, ${clean.charAt(0).toLowerCase()}${clean
@@ -521,6 +527,9 @@ export class MockLLMAdapter implements LLMAdapter {
                 .replace(/\bdon't\b/gi, 'do not')
                 .replace(/\.?$/, '.')}`,
               summary: 'Composed workplace register without sounding robotic.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'hinges on our final QA pass'
+                : 'protect long-term reliability',
             },
           },
           explanations:

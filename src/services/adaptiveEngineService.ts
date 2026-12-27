@@ -347,14 +347,23 @@ export class AdaptiveEngineService {
     userId: string,
     options?: { dayIndex?: number; similarityThreshold?: number },
   ): Promise<DailySessionPlan> {
-    const [profile, skills, activeMistakes] = await Promise.all([
+    const [profile, skills, activeMistakes, allChunks] = await Promise.all([
       this.repository.getProfile(userId),
       this.repository.getSkillLevels(userId),
       this.getWeaknessQueue(userId, false),
+      this.repository.getActiveChunks(userId),
     ]);
     if (!profile || skills.length === 0) {
       throw new Error(`Learner profile ${userId} is not initialized.`);
     }
+
+    const nowMs = Date.now();
+    const dueChunk = allChunks.find(
+      (chunk) =>
+        chunk.status === 'queued' &&
+        nowMs >= Date.parse(chunk.eligibleAfter) &&
+        nowMs <= Date.parse(chunk.expiresAt),
+    );
 
     const threshold = options?.similarityThreshold ?? SIMILARITY_THRESHOLD;
     const dueRetestSkills = skills
@@ -484,6 +493,14 @@ export class AdaptiveEngineService {
 
       if (!accepted) {
         throw new Error(`Unable to generate non-redundant prompt for skill ${skill}`);
+      }
+
+      if (dueChunk && skill === 'writing') {
+        accepted = {
+          ...accepted,
+          promptText: `${accepted.promptText} Naturally weave in the phrase "${dueChunk.chunkText}".`,
+        };
+        await this.repository.markChunkReused(userId, dueChunk.id);
       }
 
       await this.repository.addSeenItem({

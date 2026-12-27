@@ -80,8 +80,8 @@ describe('Sprint 4 — Writing Studio, Diff Engine & Mistake Memory', () => {
     expect(item.resolvedAt).toBeNull();
   });
 
-  it('toggles Conversational, Concise, and Professional rewrites inside WritingStudio', async () => {
-    mockDb.ensureDemoUser('Amine');
+  it('splits Focused Repair Diff (3 cap) from Tone Upgrades, gates score behind Blind Rewrite, and re-elicits pinned chunks in 3-8 days', async () => {
+    const { profile } = mockDb.ensureDemoUser('Amine');
     const user = userEvent.setup();
 
     render(
@@ -91,15 +91,45 @@ describe('Sprint 4 — Writing Studio, Diff Engine & Mistake Memory', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /analyze & compare tones/i }));
-    expect(await screen.findByText(/inline word diff/i)).toBeInTheDocument();
+    expect(await screen.findByText(/focused repair diff \(3 \/ 3 cap\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/cefr score locked/i)).toBeInTheDocument();
 
+    // Switch to Tone Upgrades tab, pin chunk, switch tones
+    await user.click(screen.getByRole('tab', { name: /tone upgrades/i }));
     const profBtn = screen.getByRole('button', { name: /^professional$/i });
     await user.click(profBtn);
     expect(profBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/from my perspective/i)).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: /pin chunk/i }));
+    expect(await screen.findByText(/pinned for 3–8d reuse/i)).toBeInTheDocument();
+
     const conciseBtn = screen.getByRole('button', { name: /^concise$/i });
     await user.click(conciseBtn);
     expect(conciseBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Blind micro-rewrite gate unlocks CEFR score
+    await user.click(screen.getByRole('button', { name: /lock it in/i }));
+    expect(screen.getByText(/diff hidden — rewrite from memory/i)).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText(/blind micro-rewrite/i),
+      'I agree with the team. I have worked here for three years and the release depends on our final QA information.',
+    );
+    await user.click(screen.getByRole('button', { name: /submit & unlock cefr score/i }));
+    expect(await screen.findByText(/score unlocked/i)).toBeInTheDocument();
+
+    // Fast-forward pinned chunk into the 3-8 day window and verify zero-flashcard re-elicitation
+    const saved = mockDb.getActiveChunks(profile.id)[0];
+    expect(saved).toBeDefined();
+    mockDb.upsertActiveChunk({
+      ...saved,
+      eligibleAfter: new Date(Date.now() - 3600_000).toISOString(),
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    const engine = new AdaptiveEngineService();
+    const plan = await engine.buildDailySession(profile.id, { dayIndex: 1 });
+    const writingItem = plan.items.find((i) => i.skill === 'writing');
+    expect(writingItem?.promptText).toContain(saved.chunkText);
+    expect(mockDb.getActiveChunks(profile.id)[0].status).toBe('re_elicited');
   });
 });

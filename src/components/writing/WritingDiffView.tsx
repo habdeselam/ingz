@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'react';
 import { computeWordDiff, summarizeDiffStats } from '../../domain/diff';
-import type { L1Transfer, WritingChangeExplanation } from '../../domain/types';
+import type {
+  FocusedWritingRepair,
+  L1Transfer,
+  WritingChangeExplanation,
+} from '../../domain/types';
 import { cn } from '../../lib/utils';
 
 interface WritingDiffViewProps {
   original: string;
   revised: string;
   explanations: WritingChangeExplanation[];
+  focusedRepairs?: FocusedWritingRepair[];
 }
 
 const L1_LABEL: Record<L1Transfer, string> = {
@@ -16,17 +21,33 @@ const L1_LABEL: Record<L1Transfer, string> = {
   darja: 'Darja transfer',
 };
 
-export function WritingDiffView({ original, revised, explanations }: WritingDiffViewProps) {
+export function WritingDiffView({
+  original,
+  revised,
+  explanations,
+  focusedRepairs,
+}: WritingDiffViewProps) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const tokens = useMemo(() => computeWordDiff(original, revised), [original, revised]);
   const stats = useMemo(() => summarizeDiffStats(tokens), [tokens]);
-  const activeExplanation = explanations[selectedIndex] ?? explanations[0] ?? null;
+  const cappedItems: FocusedWritingRepair[] = useMemo(() => {
+    if (focusedRepairs && focusedRepairs.length > 0) {
+      return focusedRepairs.slice(0, 3);
+    }
+    return explanations.slice(0, 3).map((exp) => ({
+      ...exp,
+      feedbackMode: exp.l1Transfer !== 'none' ? 'direct' : 'indirect',
+    }));
+  }, [explanations, focusedRepairs]);
+  const activeExplanation = cappedItems[selectedIndex] ?? cappedItems[0] ?? null;
 
   return (
     <div className="space-y-4">
       <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[var(--ink-secondary)]">Inline word diff</span>
+          <span className="font-semibold text-[var(--ink-secondary)]">
+            Inline word diff · Focused Repair Diff ({cappedItems.length} / 3 cap)
+          </span>
           <div className="flex items-center gap-3 font-mono-metric text-[11px] font-semibold">
             <span className="text-[var(--on-danger-soft)]">-{stats.removed} removed</span>
             <span className="text-[var(--on-positive-soft)]">+{stats.added} added</span>
@@ -67,10 +88,10 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
         </div>
       </div>
 
-      {explanations.length > 0 ? (
+      {cappedItems.length > 0 ? (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {explanations.map((item, idx) => {
+            {cappedItems.map((item, idx) => {
               const active = idx === selectedIndex;
               const isTransfer = item.l1Transfer !== 'none';
               return (
@@ -106,18 +127,29 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono-metric text-[11px] font-semibold text-[var(--on-vermilion-soft)]">
-                  {L1_LABEL[activeExplanation.l1Transfer]}
-                </span>
-                <p className="font-mono-metric text-xs font-semibold">
-                  <del className="text-[var(--on-danger-soft)] mr-1">
-                    {activeExplanation.original}
-                  </del>
-                  <span className="text-[var(--ink-tertiary)] mr-1">→</span>
-                  <ins className="text-[var(--on-positive-soft)] no-underline">
-                    {activeExplanation.revised}
-                  </ins>
-                </p>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-metric text-[11px] font-semibold text-[var(--on-vermilion-soft)]">
+                    {L1_LABEL[activeExplanation.l1Transfer]}
+                  </span>
+                  <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-full border border-[var(--border-hairline)] text-[var(--ink-tertiary)]">
+                    {activeExplanation.feedbackMode === 'direct' ? 'Direct fix' : 'Indirect cue'}
+                  </span>
+                </div>
+                {activeExplanation.feedbackMode === 'direct' ? (
+                  <p className="font-mono-metric text-xs font-semibold">
+                    <del className="text-[var(--on-danger-soft)] mr-1">
+                      {activeExplanation.original}
+                    </del>
+                    <span className="text-[var(--ink-tertiary)] mr-1">→</span>
+                    <ins className="text-[var(--on-positive-soft)] no-underline">
+                      {activeExplanation.revised}
+                    </ins>
+                  </p>
+                ) : (
+                  <p className="font-mono-metric text-xs font-semibold text-[var(--ink-secondary)]">
+                    Tighten: &ldquo;{activeExplanation.original}&rdquo;
+                  </p>
+                )}
               </div>
               <p className="text-xs font-medium leading-relaxed text-[var(--ink-secondary)]">
                 {activeExplanation.why}

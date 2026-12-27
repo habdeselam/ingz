@@ -498,11 +498,38 @@ export class AIGradingService {
           : finalCefr !== 'C1' && finalCefr !== 'C2'
             ? analysis.issues
             : [];
+      const trimTo20Words = (text: string) => {
+        const words = text.trim().split(/\s+/);
+        return words.length <= 20 ? text.trim() : `${words.slice(0, 20).join(' ')}…`;
+      };
+      const focusedRepairs = (parsed.explanations ?? []).slice(0, 3).map((exp) => ({
+        ...exp,
+        why: trimTo20Words(exp.why),
+        feedbackMode:
+          exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
+      }));
       return {
         modelUsed,
         usedFallback: false,
         result: {
           ...parsed,
+          tones: {
+            conversational: {
+              ...parsed.tones.conversational,
+              suggestedChunk:
+                parsed.tones.conversational.suggestedChunk ?? 'work through the blocker',
+            },
+            concise: {
+              ...parsed.tones.concise,
+              suggestedChunk: parsed.tones.concise.suggestedChunk ?? 'cut the friction',
+            },
+            professional: {
+              ...parsed.tones.professional,
+              suggestedChunk:
+                parsed.tones.professional.suggestedChunk ?? 'align on the release window',
+            },
+          },
+          focusedRepairs,
           rubric: {
             ...parsed.rubric,
             overallScore: overall,
@@ -546,11 +573,27 @@ export class AIGradingService {
               : ['Replace generic phrasing with sharper tone-matched collocations'],
         },
         tones: {
-          conversational: { rewrite: clean, summary: 'Natural everyday phrasing.' },
-          concise: { rewrite: clean, summary: 'Trimmed for fast reading.' },
-          professional: { rewrite: clean, summary: 'Polished workplace register.' },
+          conversational: {
+            rewrite: clean,
+            summary: 'Natural everyday phrasing.',
+            suggestedChunk: 'work through the blocker',
+          },
+          concise: {
+            rewrite: clean,
+            summary: 'Trimmed for fast reading.',
+            suggestedChunk: 'cut the friction',
+          },
+          professional: {
+            rewrite: clean,
+            summary: 'Polished workplace register.',
+            suggestedChunk: 'align on the release window',
+          },
         },
         explanations: transfer.explanations,
+        focusedRepairs: transfer.explanations.slice(0, 3).map((exp) => ({
+          ...exp,
+          feedbackMode: exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
+        })),
         issues: analysis.issues,
         detectedMistakes: transfer.mistakes,
       },
