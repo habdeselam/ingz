@@ -57,7 +57,7 @@
 ### Rank #5 — Thinking in English: Trilingual Maghrebi Interference Engine, Latency CV & Adaptive p75 Timers
 - **Interleaved Trilingual Interference Bursts (6–8 items, ~90s)** with non-verbal visual spatial/timeline cues, English clause stems, and **Taboo-Word Cognate Bypass** (zero MCQ, zero L1->L2 translation) tagging `darija_l1`, `msa_arabic`, `french_l2`, and `co_interference`.
 - **Post-Burst 1-Tap Contrastive Micro-Repair** (never mid-burst), **Latency CV (`SD / Mean`)** direct-access tracking, and **Adaptive p75 Timers** (`8s–22s`, stepping down 10% at `>= 80%` accuracy).
-- **Files:** `src/data/trilingualTraps.ts`, `src/domain/thinkingMetrics.ts`, `src/components/practice/SpeakingThinkingStudio.tsx`, `src/test/thinkingTrilingual.test.tsx`.
+- **Files:** `src/data/trilingualTraps.ts`, `src/domain/thinkingMetrics.ts`, `src/components/practice/TrilingualBurstPanel.tsx`, `src/components/practice/SpeakingThinkingStudio.tsx`, `src/test/thinkingTrilingual.test.tsx`.
 
 ---
 
@@ -73,12 +73,12 @@
 
 ## Verification & Deploy Checklist
 
-- [ ] `npm run format:check`
-- [ ] `npm run typecheck`
-- [ ] `npm run lint`
-- [ ] `npm test` (including `maghrebiCanary.test.ts`, `speakingFluency.test.tsx`, `thinkingTrilingual.test.tsx`, `browserHistory.test.tsx`)
-- [ ] `npm run build` + `securityAudit.test.ts` (`dist/` secret scan)
-- [ ] Push migration `20261227000007_sla_upgrades.sql` to Supabase (`yngvxlssvdlhuwptbngz`)
-- [ ] Redeploy `grade-attempt`, `stt-transcribe`, and `youtube-pipeline` Edge Functions
-- [ ] Run Supabase security advisors (`get_advisors`)
-- [ ] Leave `feat/sla-upgrades-v1` unmerged to `main` for final user review
+- [x] `npm run format:check` (all matched files formatted)
+- [x] `npm run typecheck` (0 errors)
+- [x] `npm run lint` (0 errors/warnings)
+- [x] `npm test` (**18/18 test files, 87/87 tests PASS**, including `maghrebiCanary.test.ts`, `speakingFluency.test.tsx`, `thinkingTrilingual.test.tsx`, `browserHistory.test.tsx`)
+- [x] `npm run build` + `securityAudit.test.ts` (**6/6 PASS**, `dist/` secret scan)
+- [ ] Push migration `20261227000007_sla_upgrades.sql` to Supabase (`yngvxlssvdlhuwptbngz`) *(awaiting go-ahead)*
+- [ ] Redeploy `grade-attempt`, `stt-transcribe`, and `youtube-pipeline` Edge Functions *(awaiting go-ahead)*
+- [ ] Run Supabase security advisors (`get_advisors`) *(post-deploy)*
+- [x] Leave `feat/sla-upgrades-v1` unmerged to `main` for final user review

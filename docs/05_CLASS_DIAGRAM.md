@@ -1,4 +1,4 @@
-# Class Diagram — Cadence Domain & Services
+# Class Diagram — Cadence Domain, Repositories & Services
 
 ```plantuml
 @startuml CadenceClassDiagram
@@ -18,6 +18,29 @@ enum CefrLevel {
   B2
   C1
   C2
+}
+
+enum CefrPlusLevel {
+  A1
+  A2.1
+  A2.2
+  B1.1
+  B1.2
+  B2.1
+  B2.2
+  C1
+  C2
+}
+
+enum PauseLocation {
+  mid_clause
+  end_clause
+}
+
+enum ActiveChunkStatus {
+  queued
+  re_elicited
+  mastered
 }
 
 enum SessionType {
@@ -40,10 +63,26 @@ enum L1Transfer {
   darja
 }
 
+enum GradingIssueTag {
+  style
+  lexical_range
+  naturalness
+  l1_transfer
+  filler_hesitation
+  grammar
+}
+
 enum WritingTone {
   conversational
   concise
   professional
+}
+
+enum TrapSourceEngine {
+  darija_l1
+  msa_arabic
+  french_l2
+  co_interference
 }
 
 class UserProfile {
@@ -54,8 +93,6 @@ class UserProfile {
   +preferredTheme: 'light' | 'dark'
   +placementCompleted: boolean
   +dailyGoalMinutes: number
-  +createdAt: string
-  +updatedAt: string
 }
 
 class SkillLevel {
@@ -67,43 +104,46 @@ class SkillLevel {
   +confidence: number
   +sessionsSinceRetest: number
   +retestThreshold: number
+  +consecutiveLowRetests?: number
+  +trailingAvgScore?: number | null
   +lastGradedAt: string | null
 }
 
-class PracticeSession {
-  +id: string
-  +userId: string
-  +sessionType: SessionType
-  +status: 'in_progress' | 'completed' | 'abandoned'
-  +targetSkills: SkillType[]
-  +planJson: DailySessionPlan | Record<string, unknown>
-  +startedAt: string
-  +completedAt: string | null
+class PauseEvent {
+  +startMs: number
+  +endMs: number
+  +durationMs: number
+  +beforeWord: string
+  +afterWord: string
+  +location?: PauseLocation
+  +source?: 'vad' | 'asr'
 }
 
-class SessionAttempt {
-  +id: string
-  +sessionId: string
-  +userId: string
-  +skill: SkillType
-  +clipId: string | null
-  +promptText: string
-  +promptItemKey: string
-  +userResponseText: string | null
-  +audioStoragePath: string | null
-  +transcriptText: string | null
-  +fillerCount: number
-  +pauseEvents: PauseEvent[]
-  +responseLatencyMs: number | null
-  +durationMs: number | null
-  +selectedTone: WritingTone | null
-  +rubricJson: RubricResult
-  +diffJson: WritingDiffResult | null
-  +nativeRewrite: string | null
-  +assignedCefr: CefrLevel | null
-  +numericScore: number | null
-  +modelUsed: string | null
-  +createdAt: string
+class FluencyMetrics {
+  +speechRateSpm: number
+  +articulationRateSpm: number
+  +meanLengthOfRun: number
+  +phonationTimeRatio: number
+  +midClausePauseCount: number
+  +endClausePauseCount: number
+  +midClausePauseRatePerMin: number
+  +fillerRatePerMin: number
+}
+
+class GradingIssue {
+  +quote: string
+  +tag: GradingIssueTag
+  +rewrite: string
+  +explanation: string
+  +l1Transfer?: L1Transfer
+}
+
+class FocusedWritingRepair {
+  +original: string
+  +revised: string
+  +why: string
+  +l1Transfer: L1Transfer
+  +feedbackMode: 'direct' | 'indirect'
 }
 
 class MistakePattern {
@@ -114,29 +154,51 @@ class MistakePattern {
   +category: string
   +label: string
   +l1Transfer: L1Transfer
-  +badExample: string
-  +goodExample: string
-  +explanation: string
   +occurrences: number
   +cleanStreak: number
   +masteryStatus: MasteryStatus
-  +lastSeenAt: string
-  +resolvedAt: string | null
+  +nextProbeAt?: string | null
+  +lastCleanAt?: string | null
+  +halfLifeDays?: number
+  +probeStage?: number
+  +obligatoryAttempts?: number
+}
+
+class ActiveChunk {
+  +id: string
+  +userId: string
+  +chunkText: string
+  +sourceSkill: SkillType
+  +sourceTone: WritingTone | null
+  +contextNote: string
+  +status: ActiveChunkStatus
+  +eligibleAfter: string
+  +expiresAt: string
+  +timesReused: number
+}
+
+class ReductionWindow {
+  +startSec: number
+  +endSec: number
+  +writtenForm: string
+  +reducedHint: string
+  +processLabel: string
+  +transcriptSnippet: string
 }
 
 class ListeningClip {
   +id: string
   +youtubeVideoId: string
   +title: string
-  +speakerLabel: string
-  +accentRegion: string
   +startSec: number
   +endSec: number
   +durationSec: number
-  +transcriptText: string
-  +transcriptSegments: TranscriptSegment[]
   +transcriptSource: 'youtube_transcript_api' | 'third_party_api' | 'seeded_mock'
   +wpm: number
+  +spm?: number | null
+  +lexicalCoverage?: number | null
+  +speakerCount?: number
+  +reductionWindows?: ReductionWindow[]
   +slangDensityScore: number
   +idiomCount: number
   +verifiedCefr: CefrLevel
@@ -144,93 +206,109 @@ class ListeningClip {
   +contentHash: string
 }
 
-class ListeningQuestion {
+class TrilingualTrap {
   +id: string
-  +clipId: string
-  +targetCefr: CefrLevel
-  +cacheHash: string
-  +questions: ImplicitQuestion[]
-  +summaryPrompt: string
-  +modelUsed: string
+  +sourceEngine: TrapSourceEngine
+  +badge: string
+  +l1Transfer: L1Transfer
+  +visualType: 'spatial' | 'timeline' | 'stem' | 'taboo'
+  +conceptPrompt: string
+  +contrastiveTip: string
 }
 
-class UserSeenItem {
-  +id: string
-  +userId: string
-  +skill: SkillType
-  +itemKind: 'clip' | 'prompt'
-  +itemKey: string
-  +clipId: string | null
-  +topicSignature: string
-  +embedding: number[]
-  +seenAt: string
+class LatencyStats {
+  +meanMs: number
+  +sdMs: number
+  +cv: number
+  +p75Ms: number
+  +accessBand: 'direct_l2' | 'mixed' | 'translation_detour'
 }
 
-interface LLMAdapter {
-  +completeJson(req: LLMJsonRequest): Promise<string>
+interface CoachRepository {
+  +mode: 'mock' | 'supabase'
+  +getProfile(userId: string): Promise<UserProfile | null>
+  +updateProfile(userId: string, patch: Partial<UserProfile>): Promise<UserProfile>
+  +getSkillLevels(userId: string): Promise<SkillLevel[]>
+  +commitPlacementAtomic(...): Promise<SkillLevel[]>
+  +recordSkillSessionCompletion(...): Promise<SkillLevel>
+  +applyLevelUpRetestAtomic(...): Promise<SkillLevel>
+  +updateSkillRetestTracking(...): Promise<SkillLevel>
+  +getMistakePatterns(userId: string): Promise<MistakePattern[]>
+  +upsertMistakePattern(pattern: MistakePattern): Promise<MistakePattern>
+  +getActiveChunks(userId: string): Promise<ActiveChunk[]>
+  +upsertActiveChunk(chunk: ActiveChunk): Promise<ActiveChunk>
+  +markChunkReused(userId: string, chunkId: string): Promise<ActiveChunk | null>
+  +checkPromptRedundancy(...): Promise<RedundancyCheckResult>
+  +getUnseenListeningClips(...): Promise<ListeningClip[]>
+  +upsertListeningClip(clip: ListeningClip): Promise<ListeningClip>
 }
 
-interface STTAdapter {
-  +transcribe(input: STTInput): Promise<STTTranscriptResult>
-}
+class MockCoachRepository implements CoachRepository
+class SupabaseCoachRepository implements CoachRepository
 
-interface TTSAdapter {
-  +synthesize(text: string, voiceId?: string): Promise<TTSSynthesisResult>
-}
-
-interface TranscriptProvider {
-  +fetchTranscript(videoId: string): Promise<TranscriptSegment[]>
-}
-
-interface EmbeddingAdapter {
-  +embed(text: string): Promise<number[]>
+class RuntimeServices {
+  +mode: 'mock' | 'live'
+  +useMocks: boolean
+  +repository: CoachRepository
+  +llm: LLMAdapter
+  +stt: STTAdapter
+  +tts: TTSAdapter
+  +embeddings: EmbeddingAdapter
+  +transcriptProvider: TranscriptProvider
+  +grading: AIGradingService
+  +youtube: YouTubePipelineService
+  +adaptive: AdaptiveEngineService
+  +createRuntimeServices(config): RuntimeServices
 }
 
 class AIGradingService {
   -llm: LLMAdapter
   -tts: TTSAdapter
+  -repository: CoachRepository
+  +synthesizeRewrite(nativeRewriteText: string, voiceId?: string): Promise<TTSSynthesisResult>
   +gradePlacement(submission: PlacementSubmission): Promise<PlacementResult>
   +gradeAttempt(input: AttemptGradingInput): Promise<AttemptGradingResult>
   +gradeWriting(draft: string, prompt: string, targetCefr: CefrLevel): Promise<WritingGradingResult>
-  +synthesizeRewrite(nativeRewriteText: string, voiceId?: string): Promise<TTSSynthesisResult>
 }
 
 class YouTubePipelineService {
   -transcriptProvider: TranscriptProvider
   -llm: LLMAdapter
+  -repository: CoachRepository
   +fetchCandidateVideos(cefr: CefrLevel, interests: string[]): Promise<YouTubeCandidate[]>
   +sliceTranscript(segments: TranscriptSegment[], minSec?: number, maxSec?: number): SlicedTranscript | null
   +estimateWpm(transcriptText: string, durationSec: number): number
+  +analyzeSlangDensity(transcriptText: string): SlangDensityResult
   +verifyClipDifficulty(slice: SlicedTranscript, videoMeta: YouTubeCandidate): Promise<ListeningClip>
-  +generateQuestions(clip: ListeningClip, targetCefr: CefrLevel): Promise<{ data: ListeningQuestion; fromCache: boolean }>
+  +buildClipFromCandidate(...): Promise<ListeningClip>
+  +ingestLiveClip(params: LiveClipIngestParams): Promise<LiveClipIngestResult>
+  +generateQuestions(clip: ListeningClip, targetCefr: CefrLevel): Promise<CachedQuestionResult>
 }
 
 class AdaptiveEngineService {
+  -repository: CoachRepository
   -embeddings: EmbeddingAdapter
   -youtube: YouTubePipelineService
   -grading: AIGradingService
   +recordMistakes(userId: string, skill: SkillType, mistakes: DetectedMistake[]): Promise<MistakePattern[]>
   +recordCleanAttempt(userId: string, skill: SkillType, drilledCodes: string[]): Promise<MistakePattern[]>
   +getWeaknessQueue(userId: string): Promise<MistakePattern[]>
-  +buildDailySession(userId: string): Promise<DailySessionPlan>
   +getDueRetests(userId: string): Promise<SkillLevel[]>
+  +isRedundantForUser(...): Promise<RedundancyCheckResult>
+  +buildMirrorTaskPrompt(skill: SkillType, cefr: CefrLevel): DailySessionItem
+  +buildDailySession(userId: string): Promise<DailySessionPlan>
   +runLevelUpRetest(userId: string, skill: SkillType, submission: RetestSubmission): Promise<LevelUpRetestOutcome>
 }
 
-UserProfile "1" --> "4" SkillLevel
-UserProfile "1" --> "*" PracticeSession
-PracticeSession "1" --> "*" SessionAttempt
-UserProfile "1" --> "*" MistakePattern
-UserProfile "1" --> "*" UserSeenItem
-ListeningClip "1" --> "*" ListeningQuestion
-SessionAttempt "*" --> "0..1" ListeningClip
-
-AIGradingService --> LLMAdapter
-AIGradingService --> TTSAdapter
-YouTubePipelineService --> TranscriptProvider
-YouTubePipelineService --> LLMAdapter
-AdaptiveEngineService --> EmbeddingAdapter
+RuntimeServices *-- CoachRepository
+RuntimeServices *-- AIGradingService
+RuntimeServices *-- YouTubePipelineService
+RuntimeServices *-- AdaptiveEngineService
+AIGradingService --> CoachRepository
+YouTubePipelineService --> CoachRepository
+AdaptiveEngineService --> CoachRepository
 AdaptiveEngineService --> YouTubePipelineService
 AdaptiveEngineService --> AIGradingService
+ListeningClip *-- ReductionWindow
 @enduml
 ```

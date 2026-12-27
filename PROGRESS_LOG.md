@@ -129,3 +129,52 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
 - **Review:** Gemini UI Review Rounds 1–3/6 (`8.2 / 10` → **`9.1 / 10 — UI_APPROVED`** across Desktop 1440×900 light/dark + iPhone 12 390×844).
 - **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 63/63 PASS (13 files), build + PWA PASS (`dist/assets/index-BH34B8jT.js` + `dist/sw.js`), `dist/` security audit PASS.
 - **Status:** Completed (`UI_APPROVED`)
+
+## Live Cache Grants & Placement Live Clip Auto-Ingest
+- **Branch:** `main`
+- **Commits:**
+  - `c191685 fix(placement): auto-ingest live YouTube clip and matched questions when listening_clips is empty`
+  - `efdae56 fix(supabase): grant service_role on cache tables and harden youtube-pipeline search & diagnostics`
+- **Cloud Project:** `yngvxlssvdlhuwptbngz` — migration `20261227000006_service_role_cache_grants.sql` pushed (`service_role` grants scoped to 4 shared cache/catalog tables).
+- **Status:** Completed
+
+## UI Redesign v3–v5.1 — Top-50 Editorial Flagship & Soft Architectural Slate
+- **Branch:** `main`
+- **Commits:**
+  - `4ba8925 docs(design): add 10-platform UX benchmark, captures, and Stitch DESIGN.md`
+  - `5681ac8 feat(ui): implement Stitch-driven Cadence redesign across all screens`
+  - `4d0bc02 feat(ui): rebuild Cadence v4 with Speak x Preply consumer flagship design`
+  - `96088dd fix(ui): keep studio switcher and retry action visible on listening load errors`
+  - `8d5304e docs(design): add Top-50 learning platforms benchmark, captures, and Stitch v5 DESIGN.md`
+  - `b00a210 feat(ui): rebuild Cadence v5 editorial flagship landing page and studios`
+  - `d2b4234 feat(ui): soften slate palette and redesign placement, profile, and weaknesses studios`
+- **Design System:** Cadence v5.1 (`DESIGN.md`, Stitch v5 project `11773276717866352811`) — Gallery Chalk, Soft Mist-Slate, Architectural Slate, Signal Vermilion, `Fraunces` + `Plus Jakarta Sans` + `JetBrains Mono`.
+- **Status:** Completed
+
+## Strict IELTS/Cambridge CEFR Examiner
+- **Branch:** `fix/strict-cefr-examiner`
+- **Commit:** `364059b feat(grading): enforce strict CEFR examiner persona, rubric anchors, and server score caps`
+- **Live Deploy:** `grade-attempt` v16 deployed on `yngvxlssvdlhuwptbngz`.
+- **Status:** Completed
+
+## Browser History API Routing
+- **Branch:** `fix/strict-cefr-examiner`
+- **Commit:** `0958f59 fix(routing): sync app routes, practice tabs, and placement steps with browser history`
+- **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 75/75 PASS (15 files), build + PWA PASS, `securityAudit` 6/6 PASS.
+- **Status:** Completed
+
+## SLA Fluency Upgrades v1 (Unmerged — Ready for Review & Live Deploy)
+- **Branch:** `feat/sla-upgrades-v1` (branched from `fix/strict-cefr-examiner` `0958f59`; **not merged to `main`**)
+- **Commits:**
+  - `77fc04e docs(sla): add SLA research extract and Gemini-approved upgrade plan`
+  - `3cf2a68 feat(db): add migration 000007 for active_chunks, time-gated retention, and clip metrics`
+  - `826f6ed feat(speaking): add 250ms VAD fluency engine, micro-4/3/2 compression, corrective retry, and 2-stage shadowing`
+  - `4b3a733 feat(writing): add focused 3-fix diff, blind micro-rewrite gate, and delayed chunk re-elicitation`
+  - `98fa861 feat(listening): add sandwich flow, 3-8s micro-decoding, hardened caption lock, and SPM/coverage pipeline`
+  - `d45dbc8 feat(grading): add rationale-first schema, 6-band anchors, plus-levels, time-gated memory, and 24-sample canary`
+  - `78fcf87 feat(thinking): add trilingual Maghrebi interference bursts, taboo bypass, latency CV, and adaptive p75 timers`
+  - `deabad8 fix(speaking): remount AudioRecorder cleanly across Micro-4/3/2 rounds`
+  - `40ec186 style: format SLA upgrade files with Prettier`
+- **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **87/87 PASS (18 files)**, `npm run build` + PWA PASS, `securityAudit.test.ts` **6/6 PASS**.
+- **Pending (awaiting go-ahead):** Push migration `20261227000007_sla_upgrades.sql`, redeploy `grade-attempt`, `stt-transcribe`, `youtube-pipeline`, run Security Advisors, and merge to `main`.
+- **Status:** Verified — Ready for Approval

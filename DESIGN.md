@@ -70,10 +70,15 @@ Inspired by the Top-50 Learning Platforms teardown ([TOP_50_BENCHMARK.md](./desi
 - **Placement Diagnostic:** Full-width Soft Mist-Slate header & 4-step editorial stepper → asymmetric 2-column stage workspace (Listening media/fallback + Implicit Response Desk; Speaking prompt/recorder + Live Telemetry grid; Thinking sprint cards + Latency Guide; Writing draft + Grading Checklist; Diagnostic Report with `FluencyArcGauge`).
 - **Learner Profile:** Full-width Soft Mist-Slate identity banner → 2-column editorial dossier (4-skill CEFR progress rings & clickable studios, live interactive prompt interest selector, L1 transfer calibration cards, studio theme & privacy panel).
 - **Weaknesses Queue:** Full-width Mistake Memory desk with 3-tile KPI strip (`Active`, `Improving`, `Resolved`), pill filter groups, and 2-column editorial pattern grid.
-- **Listening Cinema, Speaking/Thinking Console & Writing Diff Desk:** Persistent 4-skill switcher, Architectural Slate cinema/REC hardware consoles, and calm 2-column diff desk.
+- **Listening Cinema, Speaking/Thinking Console & Writing Diff Desk:** Persistent 4-skill switcher, Architectural Slate cinema/REC hardware consoles, and calm 2-column diff desk:
+  - **Listening:** 6-step Sandwich Flow (`Prediction → Blind Play 1 → 30s Gist Retell → Blind Play 2 → Implicit Check → 3–8s Micro-Decoding`) with hardened caption-locked custom JS playback bar (`cc_load_policy=0&controls=0&disablekb=1&fs=0`).
+  - **Speaking:** 250ms Web Audio RMS VAD waveform console, Micro-4/3/2 compression round tracker (`90s → 60s → 45s`), 2-stage shadowing ladder (Sync `0.85x → 1.0x` + Blind `1.0x`), and 45s unscripted corrective retry.
+  - **Thinking:** Interleaved Trilingual Maghrebi Interference Bursts (`darija_l1`, `msa_arabic`, `french_l2`, `co_interference`) + Taboo-Word Cognate Bypass cards (`TrilingualBurstPanel`), Latency CV band, and adaptive p75 timers (`8s–22s`).
+  - **Writing:** Tabbed Focused Repair Diff (top 3 fixes, direct/indirect cues) vs. Tone Upgrades (`+ Pin chunk 3–8d reuse`), mandatory Blind Micro-Rewrite Gate, and 60s spoken defense handoff.
+  - **Dashboard & Weaknesses:** Derived CEFR Plus-Levels (`A2.1–B2.2`), readiness-gated re-test banner (`>= 20` sessions & trailing avg `>= 75`), and HLR recall / time-gated probe badges (`1d/3d/10d/30d/90d`).
 
 ---
 
 ## 4. Verification & Stitch Provenance
 - **Stitch v5 Project:** `https://stitch.google.com/projects/11773276717866352811`
-- **All Vitest & Security Contracts:** Preserved 100% (`authScreen`, `placementFlow`, `speakingThinking`, `writingMistakes`, `youtubeListening`, `securityAudit`).
+- **All Vitest & Security Contracts:** **18/18 test files, 87/87 tests passing** (`authScreen`, `browserHistory`, `placementFlow`, `speakingThinking`, `speakingFluency`, `thinkingTrilingual`, `writingMistakes`, `youtubeListening`, `antiRedundancySoak`, `strictExaminer`, `maghrebiCanary`, `rlsPolicy`, `runtimeFactory`, `edgeSecurity`, `edgeFunctions`, `securityAudit`, `domain`, `placement`).
