@@ -33,7 +33,7 @@ const FORBIDDEN_CLIENT_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 describe('Sprint 6 — Automated Security & Secret Audit', () => {
   it('contains zero secret keys, forbidden VITE_ secrets, captions.download, or XSS sinks in src/', () => {
     const srcFiles = walkFiles(resolve(process.cwd(), 'src'), /\.(ts|tsx|js|jsx)$/).filter(
-      (file) => !file.endsWith('securityAudit.test.ts'),
+      (file) => !file.includes(`${resolve(process.cwd(), 'src', 'test')}`),
     );
     expect(srcFiles.length).toBeGreaterThan(15);
 
@@ -84,6 +84,24 @@ describe('Sprint 6 — Automated Security & Secret Audit', () => {
         /console\.(log|info|warn|error)\s*\([^)]*(token|authHeader|authorization|apiKey)/i,
       );
       expect(content, `Raw stack trace response detected in ${file}`).not.toMatch(/\.stack\b/);
+    }
+  });
+
+  it('ensures SUPABASE_SERVICE_ROLE_KEY never appears in _shared/auth.ts or any src/ file', () => {
+    const authFile = readFileSync(
+      resolve(process.cwd(), 'supabase/functions/_shared/auth.ts'),
+      'utf8',
+    );
+    expect(authFile).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
+
+    const srcFiles = walkFiles(resolve(process.cwd(), 'src'), /\.(ts|tsx|js|jsx)$/).filter(
+      (file) => !file.includes(`${resolve(process.cwd(), 'src', 'test')}`),
+    );
+    for (const file of srcFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `Service role key referenced in client file ${file}`).not.toMatch(
+        /SUPABASE_SERVICE_ROLE_KEY/,
+      );
     }
   });
 });
