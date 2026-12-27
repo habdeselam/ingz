@@ -3,14 +3,14 @@ import * as React from 'react';
 import { cn } from '../../lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium leading-tight whitespace-nowrap transition-colors',
+  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold leading-none whitespace-nowrap transition-colors',
   {
     variants: {
       variant: {
-        default: 'bg-[var(--bg-inset)] text-[var(--ink-primary)] border-[var(--border-hairline)]',
+        default: 'bg-[var(--bg-inset)] text-[var(--ink-primary)] border-transparent',
         accent:
           'bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border-[var(--accent-border)]',
-        solidAccent: 'bg-[var(--accent)] text-[var(--on-accent)] border-transparent font-semibold',
+        solidAccent: 'bg-[var(--accent)] text-[var(--on-accent)] border-transparent font-bold',
         secondary:
           'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-hairline)]',
         outline: 'bg-transparent text-[var(--ink-secondary)] border-[var(--border-hairline)]',

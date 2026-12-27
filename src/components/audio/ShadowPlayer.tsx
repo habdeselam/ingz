@@ -1,7 +1,7 @@
 import { Pause, Play, Repeat } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
 import { cn } from '../../lib/utils';
+import type { TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
 import { Button } from '../ui/button';
 
 interface ShadowPlayerProps {
@@ -77,26 +77,26 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
   };
 
   return (
-    <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 flex flex-wrap items-center justify-between gap-2">
       <Button size="sm" onClick={() => void handleTogglePlay()} className="min-h-[38px]">
         {playing ? (
-          <Pause size={13} strokeWidth={2} aria-hidden="true" />
+          <Pause size={13} strokeWidth={2.25} aria-hidden="true" />
         ) : (
-          <Play size={13} strokeWidth={2} aria-hidden="true" />
+          <Play size={13} strokeWidth={2.25} aria-hidden="true" />
         )}
         <span>{playing ? 'Pause' : 'Play rewrite'}</span>
       </Button>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1 pr-1">
         <button
           type="button"
           aria-pressed={rate === 0.85}
           onClick={() => setRate(0.85)}
           className={cn(
-            'min-h-[34px] px-2.5 rounded-[var(--radius-thumb)] border font-mono-metric text-[11px] font-medium cursor-pointer transition-colors duration-100',
+            'min-h-[34px] px-3 rounded-full font-mono-metric text-[11px] font-bold cursor-pointer transition-colors',
             rate === 0.85
-              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >
           0.85x Slow
@@ -106,10 +106,10 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           aria-pressed={rate === 1}
           onClick={() => setRate(1)}
           className={cn(
-            'min-h-[34px] px-2.5 rounded-[var(--radius-thumb)] border font-mono-metric text-[11px] font-medium cursor-pointer transition-colors duration-100',
+            'min-h-[34px] px-3 rounded-full font-mono-metric text-[11px] font-bold cursor-pointer transition-colors',
             rate === 1
-              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >
           1.0x Native
@@ -119,13 +119,13 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           aria-pressed={loop}
           onClick={() => setLoop((prev) => !prev)}
           className={cn(
-            'inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-[var(--radius-thumb)] border text-[11px] font-medium cursor-pointer transition-colors duration-100',
+            'inline-flex items-center gap-1 min-h-[34px] px-3 rounded-full text-[11px] font-bold cursor-pointer transition-colors',
             loop
-              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+              ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
+              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
           )}
         >
-          <Repeat size={12} strokeWidth={1.75} aria-hidden="true" />
+          <Repeat size={12} strokeWidth={2} aria-hidden="true" />
           <span>Loop</span>
         </button>
       </div>

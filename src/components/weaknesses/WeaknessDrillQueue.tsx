@@ -73,19 +73,19 @@ export function WeaknessDrillQueue() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl surface-enter">
-      <header className="space-y-1">
-        <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Drill my weaknesses</h1>
+    <div className="space-y-6 max-w-4xl">
+      <header className="space-y-1.5">
+        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Drill my weaknesses</h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
-          Recurring error patterns surface automatically inside daily prompts. Hit 2 clean attempts
-          to reach improving, and 4 clean attempts to resolve.
+          Recurring patterns surface inside daily prompts. Hit 2 clean attempts for improving, and 4
+          to resolve.
         </p>
       </header>
 
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
+          className="text-sm font-medium px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
@@ -95,7 +95,7 @@ export function WeaknessDrillQueue() {
         <div
           role="group"
           aria-label="Filter by mastery status"
-          className="inline-flex gap-1 p-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]"
+          className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-[var(--bg-inset)]"
         >
           {(['all', 'active', 'improving', 'resolved'] as const).map((status) => (
             <button
@@ -104,10 +104,10 @@ export function WeaknessDrillQueue() {
               aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               className={cn(
-                'min-h-[36px] px-3 rounded-[6px] text-xs font-medium capitalize cursor-pointer border transition-colors',
+                'min-h-[34px] px-3.5 rounded-full text-xs font-bold capitalize cursor-pointer transition-colors',
                 statusFilter === status
-                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border-[var(--border-hairline)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                  : 'bg-transparent text-[var(--ink-secondary)] border-transparent hover:text-[var(--ink-primary)]',
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
               )}
             >
               {status}
@@ -118,7 +118,7 @@ export function WeaknessDrillQueue() {
         <div
           role="group"
           aria-label="Filter by transfer origin"
-          className="inline-flex flex-wrap gap-1 p-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]"
+          className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-[var(--bg-inset)]"
         >
           {(
             [
@@ -135,10 +135,10 @@ export function WeaknessDrillQueue() {
               aria-pressed={l1Filter === option.id}
               onClick={() => setL1Filter(option.id)}
               className={cn(
-                'min-h-[36px] px-3 rounded-[var(--radius-thumb)] text-xs font-medium cursor-pointer border transition-colors duration-100',
+                'min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
                 l1Filter === option.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border-[var(--border-hairline)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                  : 'bg-transparent text-[var(--ink-secondary)] border-transparent hover:text-[var(--ink-primary)]',
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
               )}
             >
               {option.label}
@@ -149,24 +149,21 @@ export function WeaknessDrillQueue() {
 
       {loading ? (
         <Card>
-          <CardContent className="p-6 text-sm text-[var(--ink-secondary)]">
+          <CardContent className="p-6 text-sm font-medium text-[var(--ink-secondary)]">
             Loading recurring patterns...
           </CardContent>
         </Card>
       ) : filtered.length === 0 ? (
         <Card>
-          <CardContent className="p-6 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <Target
-                size={18}
-                strokeWidth={1.75}
-                className="text-[var(--accent)]"
-                aria-hidden="true"
-              />
-              <h2 className="text-base font-semibold">No patterns queued yet</h2>
+          <CardContent className="p-8 space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--on-accent-soft)]">
+                <Target size={20} strokeWidth={2} aria-hidden="true" />
+              </span>
+              <h2 className="text-lg font-extrabold">No patterns queued yet</h2>
             </div>
-            <p className="text-sm text-[var(--ink-secondary)]">
-              Run a Writing or Speaking session to automatically populate recurring mistakes and L1
+            <p className="text-sm text-[var(--ink-secondary)] max-w-[50ch]">
+              Run a Writing or Speaking session to automatically capture recurring mistakes and L1
               transfers.
             </p>
             <Button
@@ -180,16 +177,16 @@ export function WeaknessDrillQueue() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filtered.map((item) => {
             const status = STATUS_STYLE[item.masteryStatus];
             return (
               <Card key={item.id}>
-                <CardContent className="p-5 space-y-4">
+                <CardContent className="p-6 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h2 className="text-base font-semibold">{item.label}</h2>
-                      <p className="text-xs font-mono-metric text-[var(--ink-tertiary)] mt-0.5">
+                      <h2 className="text-base font-extrabold">{item.label}</h2>
+                      <p className="text-xs font-mono-metric font-semibold text-[var(--ink-tertiary)] mt-1">
                         {SKILL_LABELS[item.skill]} · Seen {item.occurrences}x
                         {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''}
                       </p>
@@ -197,24 +194,24 @@ export function WeaknessDrillQueue() {
                     <Badge variant={status.variant}>{status.label}</Badge>
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]">
-                      <p className="font-medium mb-0.5">Avoid</p>
-                      <p className="font-mono-metric">{item.badExample}</p>
+                  <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                    <div className="p-3.5 rounded-[16px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]">
+                      <p className="font-bold mb-1">Avoid</p>
+                      <p className="font-mono-metric font-semibold">{item.badExample}</p>
                     </div>
-                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
-                      <p className="font-medium mb-0.5">Natural</p>
-                      <p className="font-mono-metric">{item.goodExample}</p>
+                    <div className="p-3.5 rounded-[16px] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
+                      <p className="font-bold mb-1">Natural</p>
+                      <p className="font-mono-metric font-semibold">{item.goodExample}</p>
                     </div>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                  <p className="text-xs font-medium leading-relaxed text-[var(--ink-secondary)]">
                     {item.explanation}
                   </p>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex-1 min-w-[160px] space-y-1.5">
-                      <div className="flex justify-between text-xs font-mono-metric">
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <div className="flex-1 min-w-[160px] space-y-2">
+                      <div className="flex justify-between text-xs font-mono-metric font-bold">
                         <span className="text-[var(--ink-secondary)]">Clean streak</span>
                         <span>
                           {item.cleanStreak}/{RESOLVED_STREAK_THRESHOLD}
@@ -232,7 +229,7 @@ export function WeaknessDrillQueue() {
                       size="sm"
                       onClick={() => void handleMarkClean(item)}
                     >
-                      <CheckCircle2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                      <CheckCircle2 size={14} strokeWidth={2} aria-hidden="true" />
                       <span>Log clean drill</span>
                     </Button>
                   </div>

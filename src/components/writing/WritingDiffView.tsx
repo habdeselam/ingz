@@ -23,20 +23,18 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
   const activeExplanation = explanations[selectedIndex] ?? explanations[0] ?? null;
 
   return (
-    <div className="space-y-3.5">
-      <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-metric">
-          <span className="font-sans text-xs font-medium text-[var(--ink-secondary)]">
-            Inline word diff
-          </span>
-          <div className="flex items-center gap-3 text-[11px]">
+    <div className="space-y-4">
+      <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-[var(--ink-secondary)]">Inline word diff</span>
+          <div className="flex items-center gap-3 font-mono-metric text-[11px] font-bold">
             <span className="text-[var(--on-danger-soft)]">-{stats.removed} removed</span>
             <span className="text-[var(--on-positive-soft)]">+{stats.added} added</span>
           </div>
         </div>
 
         <div
-          className="flex flex-wrap items-baseline gap-x-1 gap-y-1 text-sm leading-6 text-[var(--ink-primary)]"
+          className="flex flex-wrap items-baseline gap-x-1 gap-y-1.5 text-sm leading-6 text-[var(--ink-primary)]"
           aria-label="Comparison between your draft and the rewritten version"
         >
           {tokens.map((token, idx) => {
@@ -44,7 +42,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
               return (
                 <del
                   key={`rm-${idx}`}
-                  className="px-1 py-0.5 rounded-[4px] line-through bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)] break-words"
+                  className="px-1.5 py-0.5 rounded-md line-through bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)] break-words"
                 >
                   {token.value}
                 </del>
@@ -54,7 +52,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
               return (
                 <ins
                   key={`ad-${idx}`}
-                  className="px-1 py-0.5 rounded-[4px] underline decoration-1 underline-offset-2 bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] break-words"
+                  className="px-1.5 py-0.5 rounded-md font-semibold no-underline bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] break-words"
                 >
                   {token.value}
                 </ins>
@@ -70,7 +68,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
       </div>
 
       {explanations.length > 0 ? (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {explanations.map((item, idx) => {
               const active = idx === selectedIndex;
@@ -82,7 +80,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
                   aria-pressed={active}
                   onClick={() => setSelectedIndex(idx)}
                   className={cn(
-                    'min-h-[34px] px-3 rounded-full text-xs font-medium cursor-pointer border transition-colors duration-100',
+                    'min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer border transition-colors',
                     active
                       ? isTransfer
                         ? 'bg-[var(--status-warning-bg)] text-[var(--on-warning-soft)] border-[var(--status-warning-border)]'
@@ -99,18 +97,18 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
           {activeExplanation ? (
             <div
               className={cn(
-                'rounded-[10px] border p-3.5 text-sm space-y-1.5',
+                'rounded-[16px] border p-4 text-sm space-y-1.5',
                 activeExplanation.l1Transfer !== 'none'
                   ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-inset)]',
               )}
             >
-              <p className="font-mono-metric text-xs font-medium">
+              <p className="font-mono-metric text-xs font-bold">
                 <span className="text-[var(--on-danger-soft)]">{activeExplanation.original}</span>{' '}
                 <span className="text-[var(--ink-tertiary)]">→</span>{' '}
                 <span className="text-[var(--on-positive-soft)]">{activeExplanation.revised}</span>
               </p>
-              <p className="text-xs leading-relaxed text-[var(--ink-primary)]/90">
+              <p className="text-xs font-medium leading-relaxed text-[var(--ink-primary)]/90">
                 {activeExplanation.why}
               </p>
             </div>

@@ -1,8 +1,8 @@
-import { CheckCircle2, Eye, Headphones, Mic, SkipForward } from 'lucide-react';
+import { CheckCircle2, Eye, Headphones, Mic, PenLine, SkipForward, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListeningClip, ListeningQuestion } from '../../domain/types';
 import { cn } from '../../lib/utils';
-import { useApp } from '../../state/AppContext';
+import { useApp, type PracticeTab } from '../../state/AppContext';
 import { AudioRecorder } from '../audio/AudioRecorder';
 import { CefrBadge } from '../layout/CefrBadge';
 import { Badge } from '../ui/badge';
@@ -12,8 +12,16 @@ import { Separator } from '../ui/separator';
 import { Textarea } from '../ui/textarea';
 import { YouTubeClipPlayer } from './YouTubeClipPlayer';
 
+const STUDIO_SWITCH: ReadonlyArray<{ id: PracticeTab; label: string; icon: typeof Headphones }> = [
+  { id: 'listening', label: 'Listening', icon: Headphones },
+  { id: 'speaking', label: 'Speaking', icon: Mic },
+  { id: 'thinking', label: 'Thinking', icon: Zap },
+  { id: 'writing', label: 'Writing', icon: PenLine },
+];
+
 export function ListeningStudio() {
-  const { runtime, profile, getSkillLevel, refreshSkills, isOfflineMode } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills, isOfflineMode, setPracticeTab } =
+    useApp();
   const [clip, setClip] = useState<ListeningClip | null>(null);
   const [questionSet, setQuestionSet] = useState<ListeningQuestion | null>(null);
   const [cacheHit, setCacheHit] = useState(false);
@@ -126,7 +134,7 @@ export function ListeningStudio() {
   if (loading) {
     return (
       <Card>
-        <CardContent className="p-6 text-sm text-[var(--ink-secondary)]">
+        <CardContent className="p-8 text-sm font-medium text-[var(--ink-secondary)]">
           Slicing 45–90s human YouTube clip and verifying WPM + slang density...
         </CardContent>
       </Card>
@@ -137,7 +145,7 @@ export function ListeningStudio() {
     return (
       <section
         role="alert"
-        className="p-6 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-sm text-[var(--on-danger-soft)]"
+        className="p-6 rounded-[var(--radius-card)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-sm font-medium text-[var(--on-danger-soft)]"
       >
         {errorMsg}
       </section>
@@ -149,43 +157,70 @@ export function ListeningStudio() {
   }
 
   return (
-    <div className="space-y-5 surface-enter">
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em] flex items-center gap-2.5">
-            <Headphones
-              size={22}
-              strokeWidth={1.75}
-              className="text-[var(--on-accent-soft)]"
-              aria-hidden="true"
-            />
-            <span>Listening studio</span>
-          </h1>
-          <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
-            Real 45–90s human clips with captions locked off. Answer implicit comprehension checks
-            before unlocking the transcript.
-          </p>
+    <div className="space-y-6">
+      {/* Studio Switcher Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Practice studio switcher"
+          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] p-1.5"
+        >
+          {STUDIO_SWITCH.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === 'listening';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPracticeTab(item.id)}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer transition-colors whitespace-nowrap',
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                )}
+              >
+                <Icon
+                  size={13}
+                  strokeWidth={2}
+                  className="hidden sm:inline shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
+
         <Button
           variant="secondary"
+          size="sm"
           onClick={() => setClipIdx((prev) => prev + 1)}
-          className="w-full sm:w-auto shrink-0"
+          className="shrink-0"
         >
           <span>Next clip</span>
-          <SkipForward size={14} strokeWidth={1.75} aria-hidden="true" />
+          <SkipForward size={14} strokeWidth={2} aria-hidden="true" />
         </Button>
+      </div>
+
+      <header className="space-y-1.5">
+        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Listening studio</h1>
+        <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
+          Real 45–90s human clips with captions locked off. Answer implicit checks before unlocking
+          the transcript.
+        </p>
       </header>
 
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
+          className="text-sm font-medium px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
       ) : null}
 
-      {/* Telemetry Pills Strip */}
       <div className="flex flex-wrap items-center gap-2 text-xs font-mono-metric">
         <CefrBadge level={clip.verifiedCefr} size="sm" />
         <Badge variant="secondary" className="font-mono-metric">
@@ -200,9 +235,8 @@ export function ListeningStudio() {
         {cacheHit ? <Badge variant="positive">Questions cached</Badge> : null}
       </div>
 
-      {/* Stitch 2-Column Studio Grid: Media Monitor Left / Comprehension Right */}
-      <div className="grid gap-5 lg:grid-cols-[1.35fr_0.95fr] items-start">
-        <div className="space-y-4 min-w-0">
+      <div className="grid gap-6 lg:grid-cols-[1.32fr_0.98fr] items-start">
+        <div className="space-y-5 min-w-0">
           <YouTubeClipPlayer
             videoId={clip.youtubeVideoId}
             title={clip.title}
@@ -213,30 +247,27 @@ export function ListeningStudio() {
             offlineMode={isOfflineMode}
           />
 
-          {/* Transcript Panel (locked until submission) */}
           <Card>
-            <CardContent className="p-4 sm:p-5 space-y-3">
+            <CardContent className="p-5 sm:p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Transcript</h2>
+                <h2 className="text-base font-bold">Transcript</h2>
                 {submitted ? (
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => setTranscriptOpen((prev) => !prev)}
                   >
-                    <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <Eye size={14} strokeWidth={2} aria-hidden="true" />
                     <span>{transcriptOpen ? 'Hide transcript' : 'Reveal transcript'}</span>
                   </Button>
                 ) : (
-                  <Badge variant="outline" className="text-[11px]">
-                    Locked until submit
-                  </Badge>
+                  <Badge variant="outline">Locked until submit</Badge>
                 )}
               </div>
 
               {submitted && transcriptOpen ? (
                 <div className="surface-inset p-4 text-sm leading-relaxed space-y-1.5">
-                  <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
+                  <p className="font-mono-metric text-xs font-semibold text-[var(--ink-tertiary)]">
                     Transcript ({clip.transcriptSource})
                   </p>
                   <p className="text-[var(--ink-primary)]">{clip.transcriptText}</p>
@@ -244,7 +275,7 @@ export function ListeningStudio() {
               ) : (
                 <p className="text-xs text-[var(--ink-tertiary)]">
                   {submitted
-                    ? 'Select Reveal transcript above to inspect the full speaker wording.'
+                    ? 'Select Reveal transcript to inspect the exact speaker wording.'
                     : 'Transcript unlocks automatically after you submit your comprehension answers.'}
                 </p>
               )}
@@ -253,19 +284,21 @@ export function ListeningStudio() {
         </div>
 
         <Card className="min-w-0">
-          <CardContent className="p-5 space-y-5">
-            <div className="space-y-0.5">
-              <p className="font-mono-metric text-[11px] uppercase tracking-[0.06em] text-[var(--ink-tertiary)]">
+          <CardContent className="p-6 space-y-5">
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-[var(--on-accent-soft)]">
                 Implicit comprehension
               </p>
-              <h2 className="text-base font-semibold tracking-[-0.015em]">
+              <h2 className="text-lg font-extrabold tracking-[-0.02em]">
                 {questionSet.questions.length} checks from tone &amp; implication
               </h2>
             </div>
 
             {questionSet.questions.map((q) => (
-              <fieldset key={q.id} className="space-y-2">
-                <legend className="text-sm font-medium leading-snug">{q.prompt}</legend>
+              <fieldset key={q.id} className="space-y-2.5">
+                <legend className="text-sm font-bold leading-snug text-[var(--ink-primary)]">
+                  {q.prompt}
+                </legend>
                 <div className="space-y-2">
                   {q.options.map((option, optIdx) => {
                     const selected = answers[q.id] === optIdx;
@@ -279,13 +312,13 @@ export function ListeningStudio() {
                         aria-pressed={selected}
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                         className={cn(
-                          'w-full text-left min-h-[44px] px-3.5 py-2.5 rounded-[var(--radius-control)] text-sm leading-snug cursor-pointer border transition-colors duration-100',
+                          'w-full text-left min-h-[48px] px-4 py-3 rounded-[var(--radius-control)] text-sm font-medium leading-snug cursor-pointer border transition-colors',
                           isCorrect
                             ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive)] text-[var(--ink-primary)]'
                             : isWrong
                               ? 'bg-[var(--status-danger-bg)] border-[var(--status-danger)] text-[var(--ink-primary)]'
                               : selected
-                                ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--on-accent-soft)] font-medium'
+                                ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--on-accent-soft)] font-semibold'
                                 : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
                         )}
                       >
@@ -306,19 +339,17 @@ export function ListeningStudio() {
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-[var(--ink-secondary)]">
-                  Summary follow-up
-                </h3>
-                <div className="inline-flex p-0.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]">
+                <h3 className="text-xs font-bold text-[var(--ink-secondary)]">Summary follow-up</h3>
+                <div className="inline-flex p-1 rounded-full bg-[var(--bg-inset)]">
                   <button
                     type="button"
                     aria-pressed={summaryMode === 'written'}
                     onClick={() => setSummaryMode('written')}
                     className={cn(
-                      'min-h-[32px] px-3 rounded-[var(--radius-thumb)] text-xs font-medium cursor-pointer transition-colors duration-100',
+                      'min-h-[32px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
                       summaryMode === 'written'
-                        ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]'
-                        : 'text-[var(--ink-secondary)] border border-transparent',
+                        ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                        : 'text-[var(--ink-secondary)]',
                     )}
                   >
                     Written
@@ -328,13 +359,13 @@ export function ListeningStudio() {
                     aria-pressed={summaryMode === 'spoken'}
                     onClick={() => setSummaryMode('spoken')}
                     className={cn(
-                      'inline-flex items-center gap-1 min-h-[32px] px-3 rounded-[var(--radius-thumb)] text-xs font-medium cursor-pointer transition-colors duration-100',
+                      'inline-flex items-center gap-1 min-h-[32px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
                       summaryMode === 'spoken'
-                        ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-hairline)]'
-                        : 'text-[var(--ink-secondary)] border border-transparent',
+                        ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                        : 'text-[var(--ink-secondary)]',
                     )}
                   >
-                    <Mic size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <Mic size={12} strokeWidth={2} aria-hidden="true" />
                     <span>Spoken</span>
                   </button>
                 </div>
@@ -365,14 +396,14 @@ export function ListeningStudio() {
             </div>
 
             {submitted && summaryScore !== null ? (
-              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
-                <span className="inline-flex items-center gap-1.5 text-sm font-mono-metric font-semibold">
-                  <CheckCircle2 size={16} strokeWidth={1.75} aria-hidden="true" />
+              <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-full border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
+                <span className="inline-flex items-center gap-2 text-sm font-mono-metric font-bold">
+                  <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
                   <span>Session score {summaryScore}/100</span>
                 </span>
               </div>
             ) : (
-              <Button className="w-full" onClick={() => void handleSubmit()}>
+              <Button size="lg" className="w-full" onClick={() => void handleSubmit()}>
                 Submit answers &amp; reveal transcript
               </Button>
             )}

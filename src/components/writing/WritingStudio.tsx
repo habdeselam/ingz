@@ -1,12 +1,13 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Headphones, Mic, PenLine, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { WritingGradingResult, WritingTone } from '../../domain/types';
 import { cn } from '../../lib/utils';
-import { useApp } from '../../state/AppContext';
+import { useApp, type PracticeTab } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
+import { SkillProgressRing } from '../ui/gauges';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { WritingDiffView } from './WritingDiffView';
@@ -17,11 +18,18 @@ const TONE_OPTIONS: ReadonlyArray<{ id: WritingTone; label: string }> = [
   { id: 'professional', label: 'Professional' },
 ];
 
+const STUDIO_SWITCH: ReadonlyArray<{ id: PracticeTab; label: string; icon: typeof Headphones }> = [
+  { id: 'listening', label: 'Listening', icon: Headphones },
+  { id: 'speaking', label: 'Speaking', icon: Mic },
+  { id: 'thinking', label: 'Thinking', icon: Zap },
+  { id: 'writing', label: 'Writing', icon: PenLine },
+];
+
 const DEFAULT_PROMPT =
   'Send a short update to your team explaining how long you have worked on this release and what the launch date depends on.';
 
 export function WritingStudio() {
-  const { runtime, profile, getSkillLevel, refreshSkills } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills, setPracticeTab } = useApp();
   const [draft, setDraft] = useState(
     'I am agree with the team. I have worked on this project since three years and the release depends of our final QA informations.',
   );
@@ -70,58 +78,89 @@ export function WritingStudio() {
   const activeToneOutput = result ? result.tones[tone] : null;
 
   return (
-    <div className="space-y-5 surface-enter">
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Writing studio</h1>
-          <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
-            Draft natural responses, compare three native tones, and spot French, Arabic, and Darja
-            transfer patterns inline.
-          </p>
-        </div>
-        <Badge
-          variant="outline"
-          className="font-mono-metric text-[11px] bg-[var(--bg-surface)] self-start sm:self-auto shrink-0"
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Practice studio switcher"
+          className="grid grid-cols-4 w-full sm:w-auto sm:inline-flex gap-1 rounded-full bg-[var(--bg-inset)] p-1.5"
         >
+          {STUDIO_SWITCH.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === 'writing';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPracticeTab(item.id)}
+                className={cn(
+                  'inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[36px] px-2 sm:px-4 rounded-full text-[11px] sm:text-xs font-bold cursor-pointer transition-colors whitespace-nowrap',
+                  active
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                )}
+              >
+                <Icon
+                  size={13}
+                  strokeWidth={2}
+                  className="hidden sm:inline shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Badge variant="accent" className="font-mono-metric">
           Target {targetCefr} · FAST_MODEL
         </Badge>
+      </div>
+
+      <header className="space-y-1.5">
+        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Writing studio</h1>
+        <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
+          Draft freely, switch between three native tones, and catch French, Arabic, and Darja
+          transfers automatically.
+        </p>
       </header>
 
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
+          className="text-sm font-medium px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
       ) : null}
 
-      {/* Full-Width Prompt Bar */}
       <Card>
-        <CardContent className="p-4 sm:px-5 sm:py-4">
-          <p className="text-sm font-medium leading-snug text-[var(--ink-primary)]">
+        <CardContent className="p-5 sm:p-6">
+          <p className="text-[15px] font-bold leading-snug text-[var(--ink-primary)]">
             {DEFAULT_PROMPT}
           </p>
         </CardContent>
       </Card>
 
-      {/* Stitch 2-Column Split Editor + Diff Studio */}
       <div
         className={cn(
-          'grid gap-5 items-start',
+          'grid gap-6 items-start',
           result && activeToneOutput ? 'lg:grid-cols-[0.88fr_1.12fr]' : 'max-w-3xl',
         )}
       >
         <Card className="min-w-0">
-          <CardContent className="p-5 space-y-4">
-            <div className="flex items-center justify-between text-xs">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
               <Label
                 htmlFor="writing-draft-editor"
-                className="text-sm font-semibold text-[var(--ink-primary)]"
+                className="text-base font-extrabold text-[var(--ink-primary)]"
               >
                 Raw draft
               </Label>
-              <span className="font-mono-metric text-[var(--ink-tertiary)]">{wordCount} words</span>
+              <Badge variant="secondary" className="font-mono-metric">
+                {wordCount} words
+              </Badge>
             </div>
 
             <Textarea
@@ -132,6 +171,7 @@ export function WritingStudio() {
             />
 
             <Button
+              size="lg"
               className="w-full"
               disabled={loading || draft.trim().length < 5}
               onClick={() => void handleAnalyze()}
@@ -143,20 +183,29 @@ export function WritingStudio() {
 
         {result && activeToneOutput ? (
           <Card className="min-w-0">
-            <CardContent className="p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <CefrBadge level={result.rubric.assignedCefr} size="sm" />
-                  <span className="font-mono-metric text-lg font-semibold leading-none">
-                    {Math.round(result.rubric.overallScore)}
-                    <span className="text-xs font-normal text-[var(--ink-tertiary)]"> / 100</span>
-                  </span>
+            <CardContent className="p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <SkillProgressRing
+                    value={result.rubric.overallScore}
+                    size={58}
+                    strokeWidth={6}
+                    color="var(--skill-writing)"
+                  >
+                    <span className="font-mono-metric text-sm font-extrabold">
+                      {Math.round(result.rubric.overallScore)}
+                    </span>
+                  </SkillProgressRing>
+                  <div className="space-y-1">
+                    <CefrBadge level={result.rubric.assignedCefr} size="sm" />
+                    <p className="text-xs font-medium text-[var(--ink-tertiary)]">Revision score</p>
+                  </div>
                 </div>
 
                 <div
                   role="group"
                   aria-label="Rewrite tone"
-                  className="inline-flex flex-wrap gap-0.5 p-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]"
+                  className="inline-flex flex-wrap gap-1 p-1.5 rounded-full bg-[var(--bg-inset)]"
                 >
                   {TONE_OPTIONS.map((option) => {
                     const active = tone === option.id;
@@ -167,10 +216,10 @@ export function WritingStudio() {
                         aria-pressed={active}
                         onClick={() => setTone(option.id)}
                         className={cn(
-                          'min-h-[34px] px-3 rounded-[var(--radius-thumb)] text-xs font-medium cursor-pointer border transition-colors duration-100',
+                          'min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors',
                           active
-                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border-[var(--border-hairline)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
-                            : 'bg-transparent text-[var(--ink-secondary)] border-transparent hover:text-[var(--ink-primary)]',
+                            ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-sm'
+                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                         )}
                       >
                         {option.label}
@@ -181,8 +230,10 @@ export function WritingStudio() {
               </div>
 
               <div className="space-y-1">
-                <p className="text-xs text-[var(--ink-tertiary)]">{activeToneOutput.summary}</p>
-                <p className="text-sm font-medium leading-relaxed text-[var(--ink-primary)]">
+                <p className="text-xs font-semibold text-[var(--ink-tertiary)]">
+                  {activeToneOutput.summary}
+                </p>
+                <p className="text-[15px] font-semibold leading-relaxed text-[var(--ink-primary)]">
                   {activeToneOutput.rewrite}
                 </p>
               </div>
@@ -194,8 +245,8 @@ export function WritingStudio() {
               />
 
               {savedCount > 0 ? (
-                <p className="flex items-center gap-2 px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-xs text-[var(--on-positive-soft)]">
-                  <CheckCircle2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                <p className="flex items-center gap-2 px-4 py-3 rounded-full border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-xs font-bold text-[var(--on-positive-soft)]">
+                  <CheckCircle2 size={15} strokeWidth={2} aria-hidden="true" />
                   <span>
                     Saved {savedCount} recurring pattern(s) to your Weaknesses queue for targeted
                     drills.

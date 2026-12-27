@@ -15,9 +15,9 @@ import { AppProvider, useApp } from './state/AppContext';
 function ProfileView() {
   const { profile, signOut, isOfflineMode } = useApp();
   return (
-    <div className="space-y-6 max-w-xl surface-enter">
-      <header className="space-y-1">
-        <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Learner profile</h1>
+    <div className="space-y-6 max-w-xl mx-auto">
+      <header className="space-y-1.5">
+        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">Learner profile</h1>
         <p className="text-sm text-[var(--ink-secondary)]">
           Manage your display name, transfer languages, and prompt interests.
         </p>
@@ -26,7 +26,9 @@ function ProfileView() {
       <Card>
         <CardHeader className="pb-4">
           <div className="flex items-center justify-between gap-2">
-            <CardTitle>{profile?.displayName ?? 'Learner'}</CardTitle>
+            <CardTitle className="text-xl font-extrabold">
+              {profile?.displayName ?? 'Learner'}
+            </CardTitle>
             <Badge variant={isOfflineMode ? 'outline' : 'accent'}>
               {isOfflineMode ? 'Offline demo' : 'Connected'}
             </Badge>
@@ -39,12 +41,14 @@ function ProfileView() {
         </CardHeader>
         <CardContent className="space-y-4">
           <dl className="grid gap-3 text-sm">
-            <div className="surface-inset p-3.5">
-              <dt className="text-xs text-[var(--ink-tertiary)]">Native / transfer languages</dt>
-              <dd className="font-medium capitalize mt-1">{profile?.nativeLanguages.join(', ')}</dd>
+            <div className="surface-inset p-4">
+              <dt className="text-xs font-bold text-[var(--ink-tertiary)]">
+                Native / transfer languages
+              </dt>
+              <dd className="font-bold capitalize mt-1">{profile?.nativeLanguages.join(', ')}</dd>
             </div>
-            <div className="surface-inset p-3.5">
-              <dt className="text-xs text-[var(--ink-tertiary)]">Active interests</dt>
+            <div className="surface-inset p-4">
+              <dt className="text-xs font-bold text-[var(--ink-tertiary)]">Active interests</dt>
               <dd className="flex flex-wrap gap-1.5 mt-2">
                 {(profile?.interests ?? []).map((topic) => (
                   <Badge key={topic} variant="secondary" className="capitalize">
@@ -55,7 +59,7 @@ function ProfileView() {
             </div>
           </dl>
           <Button variant="secondary" onClick={() => void signOut()}>
-            <LogOut size={15} strokeWidth={1.75} aria-hidden="true" />
+            <LogOut size={15} strokeWidth={2} aria-hidden="true" />
             <span>Sign out</span>
           </Button>
         </CardContent>
@@ -69,7 +73,7 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center text-sm bg-[var(--bg-canvas)] text-[var(--ink-secondary)]">
+      <div className="min-h-[100dvh] flex items-center justify-center text-sm font-semibold bg-[var(--bg-canvas)] text-[var(--ink-secondary)]">
         Loading Cadence...
       </div>
     );

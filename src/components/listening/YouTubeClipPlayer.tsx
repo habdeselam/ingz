@@ -14,7 +14,7 @@ interface YouTubeClipPlayerProps {
 }
 
 const MONITOR_WAVE = [
-  24, 42, 68, 34, 82, 96, 54, 72, 40, 88, 62, 30, 76, 90, 48, 66, 38, 84, 52, 28, 64, 44, 70, 32,
+  24, 42, 70, 34, 84, 96, 56, 74, 40, 90, 64, 30, 78, 92, 48, 66, 38, 86, 54, 28, 66, 46, 72, 34,
 ];
 
 function formatClock(sec: number): string {
@@ -62,36 +62,42 @@ export function YouTubeClipPlayer({
   const progressRatio = simElapsed / durationSec;
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div
         className={
           offlineMode
-            ? 'media-monitor overflow-hidden min-h-[252px] sm:min-h-0 sm:aspect-video relative flex flex-col justify-between'
+            ? 'media-monitor overflow-hidden min-h-[264px] sm:min-h-0 sm:aspect-video relative flex flex-col justify-between'
             : 'media-monitor overflow-hidden aspect-video relative flex flex-col justify-between'
+        }
+        style={
+          offlineMode
+            ? {
+                backgroundImage:
+                  'radial-gradient(600px 260px at 50% 45%, rgba(37, 99, 235, 0.24), transparent 72%)',
+              }
+            : undefined
         }
       >
         {offlineMode ? (
           <>
-            {/* Top Telemetry Overlay */}
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
-              <span className="inline-flex items-center gap-1.5 font-mono-metric text-[10px] sm:text-[11px] text-[#cfd5de] bg-[#13161b]/90 border border-[#262c35] rounded-full px-2.5 py-1 whitespace-nowrap">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 sm:px-5 sm:py-4">
+              <span className="inline-flex items-center gap-1.5 font-mono-metric text-[10px] sm:text-[11px] font-semibold text-white bg-white/10 backdrop-blur-md border border-white/15 rounded-full px-3 py-1 whitespace-nowrap">
                 <EyeOff
                   size={12}
-                  strokeWidth={1.75}
-                  className="text-[#34c78d] shrink-0"
+                  strokeWidth={2}
+                  className="text-[#60a5fa] shrink-0"
                   aria-hidden="true"
                 />
                 <span>Subtitles locked off · cc_load_policy=0</span>
               </span>
-              <span className="font-mono-metric text-[10px] sm:text-[11px] text-[#9aa3b0] shrink-0">
+              <span className="font-mono-metric text-[10px] sm:text-[11px] font-semibold text-slate-300 shrink-0">
                 {formatClock(simElapsed)} / {formatClock(durationSec)}
               </span>
             </div>
 
-            {/* Center Acoustic Waveform + Primary Play Trigger */}
-            <div className="relative flex-1 flex flex-col items-center justify-center gap-3 sm:gap-4 px-4 py-2">
+            <div className="relative flex-1 flex flex-col items-center justify-center gap-3.5 sm:gap-5 px-4 py-2">
               <div
-                className="flex items-center justify-center gap-[3px] sm:gap-[5px] h-11 sm:h-16 w-full max-w-[320px]"
+                className="flex items-center justify-center gap-[3px] sm:gap-[5px] h-11 sm:h-16 w-full max-w-[340px]"
                 aria-hidden="true"
               >
                 {MONITOR_WAVE.map((height, idx) => {
@@ -102,8 +108,7 @@ export function YouTubeClipPlayer({
                       className={`w-[3px] sm:w-[4px] rounded-full transition-colors ${simPlaying ? 'waveform-bar' : ''}`}
                       style={{
                         height: `${height}%`,
-                        backgroundColor: activeBar ? '#23a87d' : '#2c3440',
-                        opacity: activeBar ? 0.92 : 0.72,
+                        backgroundColor: activeBar ? '#60a5fa' : 'rgba(148, 163, 184, 0.28)',
                         animationDelay: `${idx * 45}ms`,
                       }}
                     />
@@ -115,13 +120,13 @@ export function YouTubeClipPlayer({
                 type="button"
                 onClick={() => setSimPlaying((prev) => !prev)}
                 aria-label={simPlaying ? 'Pause preview' : 'Play clip preview'}
-                className="inline-flex items-center justify-center h-11 w-11 sm:h-12 sm:w-12 rounded-full bg-[#23a87d] hover:bg-[#2db98b] text-[#041911] cursor-pointer transition-transform duration-100 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#34c78d]"
+                className="inline-flex items-center justify-center h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-[#2563eb] hover:bg-[#3b82f6] text-white shadow-[0_12px_30px_-8px_rgba(37,99,235,0.75)] cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 {simPlaying ? (
-                  <Pause size={17} strokeWidth={2.25} fill="currentColor" aria-hidden="true" />
+                  <Pause size={20} strokeWidth={2.25} fill="currentColor" aria-hidden="true" />
                 ) : (
                   <Play
-                    size={17}
+                    size={20}
                     strokeWidth={2.25}
                     fill="currentColor"
                     className="translate-x-[1px]"
@@ -131,13 +136,12 @@ export function YouTubeClipPlayer({
               </button>
             </div>
 
-            {/* Bottom Caption-Free Title Bar */}
-            <div className="relative z-10 flex flex-wrap items-end justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent">
+            <div className="relative z-10 flex flex-wrap items-end justify-between gap-2 px-3.5 py-3 sm:px-5 sm:py-4 bg-gradient-to-t from-black/75 via-black/35 to-transparent">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-xs sm:text-sm font-semibold text-[#f2f4f7] leading-tight truncate">
+                <p className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
                   {title}
                 </p>
-                <p className="text-[11px] text-[#9aa3b0] truncate">
+                <p className="text-[11px] font-medium text-slate-300 truncate">
                   {speakerLabel} · {accentRegion} · {startSec}s–{endSec}s
                 </p>
               </div>
@@ -147,9 +151,9 @@ export function YouTubeClipPlayer({
                   setSimElapsed(0);
                   setSimPlaying(true);
                 }}
-                className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 sm:px-3 rounded-[var(--radius-control)] border border-[#39424f] bg-[#13161b]/90 text-[11px] sm:text-xs font-medium text-[#f2f4f7] hover:bg-[#1f252e] cursor-pointer transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full border border-white/20 bg-white/10 backdrop-blur-md text-[11px] sm:text-xs font-semibold text-white hover:bg-white/20 cursor-pointer transition-colors shrink-0"
               >
-                <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
+                <RotateCcw size={13} strokeWidth={2} aria-hidden="true" />
                 <span>Replay slice</span>
               </button>
             </div>
@@ -166,12 +170,12 @@ export function YouTubeClipPlayer({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-metric">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-medium">
         <span className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
-          <EyeOff size={13} strokeWidth={1.75} aria-hidden="true" />
+          <EyeOff size={13} strokeWidth={2} aria-hidden="true" />
           <span>Subtitles hidden until submission</span>
         </span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 font-mono-metric">
           <span className="text-[var(--ink-tertiary)]">
             Slice {simElapsed}s / {durationSec}s
           </span>
@@ -179,7 +183,7 @@ export function YouTubeClipPlayer({
             <button
               type="button"
               onClick={() => setEmbedKey((prev) => prev + 1)}
-              className="font-medium text-[var(--on-accent-soft)] underline underline-offset-2 cursor-pointer"
+              className="font-semibold text-[var(--on-accent-soft)] underline underline-offset-2 cursor-pointer"
             >
               Replay slice
             </button>

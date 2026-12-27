@@ -169,21 +169,21 @@ export function AudioRecorder({
           onClick={() => void startRecording()}
           className="w-full sm:w-auto shrink-0"
         >
-          <Mic size={15} strokeWidth={1.75} aria-hidden="true" />
+          <Mic size={16} strokeWidth={2} aria-hidden="true" />
           <span>Start recording</span>
         </Button>
       ) : null}
 
       {status === 'recording' ? (
         <Button variant="destructive" onClick={stopRecording} className="w-full sm:w-auto shrink-0">
-          <Square size={14} strokeWidth={1.75} aria-hidden="true" />
+          <Square size={14} strokeWidth={2.25} aria-hidden="true" />
           <span>Stop &amp; analyze</span>
         </Button>
       ) : null}
 
       {status === 'done' ? (
         <Button variant="secondary" onClick={reset} className="w-full sm:w-auto shrink-0">
-          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+          <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
           <span>Record again</span>
         </Button>
       ) : null}
@@ -191,7 +191,7 @@ export function AudioRecorder({
   );
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-4 sm:px-5 sm:py-4 space-y-3">
+    <div className="rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-5 sm:px-6 sm:py-5 space-y-3">
       <div
         className={
           compact
@@ -201,20 +201,20 @@ export function AudioRecorder({
       >
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full transition-colors"
+            className="h-3 w-3 shrink-0 rounded-full transition-colors"
             style={{
               backgroundColor:
                 status === 'recording'
                   ? urgent
                     ? 'var(--status-danger)'
-                    : 'var(--status-warning)'
+                    : 'var(--skill-speaking)'
                   : status === 'done'
-                    ? 'var(--accent)'
+                    ? 'var(--status-positive)'
                     : 'var(--border-strong)',
             }}
             aria-hidden="true"
           />
-          <span className="text-sm font-semibold whitespace-nowrap">
+          <span className="text-sm font-bold whitespace-nowrap">
             {status === 'recording'
               ? 'Recording'
               : status === 'done'
@@ -222,16 +222,15 @@ export function AudioRecorder({
                 : 'Ready to record'}
           </span>
           {latencyMs !== null ? (
-            <span className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--ink-primary)] whitespace-nowrap">
+            <span className="font-mono-metric text-[11px] font-bold px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--on-accent-soft)] whitespace-nowrap">
               Latency {(latencyMs / 1000).toFixed(2)}s
             </span>
           ) : null}
           <span
             aria-live="polite"
-            className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap"
+            className="font-mono-metric text-[11px] font-bold px-3 py-1 rounded-full whitespace-nowrap"
             style={{
               backgroundColor: urgent ? 'var(--status-danger-bg)' : 'var(--status-warning-bg)',
-              borderColor: urgent ? 'var(--status-danger-border)' : 'var(--status-warning-border)',
               color: urgent ? 'var(--on-danger-soft)' : 'var(--on-warning-soft)',
             }}
           >
@@ -241,9 +240,8 @@ export function AudioRecorder({
           </span>
         </div>
 
-        {/* Studio Waveform Strip */}
         <div
-          className="h-10 flex items-center justify-center gap-[4px] px-2 lg:flex-1 lg:max-w-[260px]"
+          className="h-12 flex items-center justify-center gap-[5px] px-3 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] lg:flex-1 lg:max-w-[290px]"
           aria-hidden="true"
         >
           {BAR_HEIGHTS.map((height, idx) => (
@@ -271,7 +269,7 @@ export function AudioRecorder({
       </div>
 
       {usedMock ? (
-        <p className="text-xs text-[var(--ink-tertiary)]">
+        <p className="text-xs font-medium text-[var(--ink-tertiary)]">
           Microphone unavailable — using mock audio capture so you can test the full coaching flow.
         </p>
       ) : null}

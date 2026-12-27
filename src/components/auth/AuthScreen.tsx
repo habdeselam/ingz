@@ -5,6 +5,7 @@ import { Badge } from '../ui/badge';
 import { BrandMark } from '../ui/brand-mark';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { FluencyArcGauge } from '../ui/gauges';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
@@ -20,14 +21,14 @@ const INTEREST_OPTIONS = [
   'entrepreneurship',
 ];
 
-const PREVIEW_SKILLS = [
-  { label: 'Listening', cefr: 'B2', score: 76 },
-  { label: 'Speaking', cefr: 'B1', score: 64 },
-  { label: 'Thinking', cefr: 'B1', score: 61 },
-  { label: 'Writing', cefr: 'B2', score: 78 },
+const PREVIEW_RATIOS = [
+  { label: 'Listening', cefr: 'B2', score: 76, color: 'var(--skill-listening)' },
+  { label: 'Speaking', cefr: 'B1', score: 64, color: 'var(--skill-speaking)' },
+  { label: 'Thinking', cefr: 'B1', score: 61, color: 'var(--skill-thinking)' },
+  { label: 'Writing', cefr: 'B2', score: 78, color: 'var(--skill-writing)' },
 ] as const;
 
-const PREVIEW_WAVE = [28, 52, 86, 40, 74, 96, 58, 34, 82, 66, 44, 72, 90, 48, 32, 68, 54, 36];
+const PREVIEW_WAVE = [32, 60, 92, 48, 84, 100, 62, 38, 88, 70, 44, 78, 94, 52, 36];
 
 type AuthMode = 'signin' | 'signup' | 'magic_link';
 
@@ -107,73 +108,62 @@ export function AuthScreen() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col justify-between bg-[var(--bg-canvas)] text-[var(--ink-primary)] pt-safe pb-safe">
-      {/* Top Bar */}
-      <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 md:px-10 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      {/* Speak-Style Floating Glass Pill Top Bar */}
+      <div className="sticky top-3 z-20 px-4 sm:px-6 lg:px-8 pt-2">
+        <header className="max-w-[1160px] mx-auto h-16 px-4 sm:px-5 rounded-full bg-[var(--bg-surface-glass)] backdrop-blur-xl border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] flex items-center justify-between">
+          <div className="flex items-center gap-2.5 pl-1">
             <BrandMark />
-            <div className="flex items-baseline gap-2">
-              <span className="text-[15px] font-semibold tracking-[-0.02em]">Cadence</span>
-              <span className="hidden sm:inline text-xs text-[var(--ink-tertiary)]">
-                Output coach
-              </span>
-            </div>
+            <span className="text-[18px] font-extrabold tracking-[-0.03em]">Cadence</span>
           </div>
 
           <Button
             variant="secondary"
             size="sm"
             onClick={toggleTheme}
-            className="min-h-[38px] px-3"
             aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           >
             {theme === 'light' ? (
-              <Moon size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Moon size={15} strokeWidth={2} aria-hidden="true" />
             ) : (
-              <Sun size={15} strokeWidth={1.75} aria-hidden="true" />
+              <Sun size={15} strokeWidth={2} aria-hidden="true" />
             )}
             <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
           </Button>
-        </div>
-      </header>
+        </header>
+      </div>
 
-      {/* Split Hero + Auth Card (Headline -> Auth Card -> Studio Preview on Mobile) */}
-      <main className="flex-1 flex items-center py-4 sm:py-9 px-4 sm:px-6 md:px-10">
-        <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5 lg:gap-x-14 lg:gap-y-7 items-start">
-          {/* Headline + Lead (1st on Mobile, Col 1 Row 1 on Desktop) */}
-          <div className="space-y-3.5 lg:col-start-1 lg:row-start-1 lg:self-end">
-            <Badge
-              variant="outline"
-              className="font-mono-metric text-[11px] uppercase tracking-[0.06em] px-2.5 py-1 bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-              <span>A1–C2 independent CEFR grading</span>
+      {/* Split Flagship Hero + Sculptural Auth Bento */}
+      <main className="flex-1 flex items-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1160px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.14fr_0.86fr] gap-8 lg:gap-x-14 lg:gap-y-8 items-start">
+          {/* Headline + Lead */}
+          <div className="space-y-4 lg:col-start-1 lg:row-start-1 lg:self-end">
+            <Badge variant="accent" className="text-xs px-3 py-1.5">
+              <span>Independent A1–C2 fluency coaching</span>
             </Badge>
-            <h1 className="text-[1.75rem] sm:text-[2.25rem] lg:text-[2.6rem] font-semibold tracking-[-0.03em] leading-[1.12] max-w-[18ch] text-[var(--ink-primary)]">
+            <h1 className="text-[2.25rem] sm:text-[3rem] lg:text-[3.35rem] font-extrabold tracking-[-0.038em] leading-[1.06] max-w-[16ch] text-[var(--ink-primary)]">
               Practice English by producing it, not studying flashcards.
             </h1>
-            <p className="text-sm sm:text-[15px] lg:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
-              Build natural fluency through real 60-second video clips, accent-neutral voice
-              feedback, timed anti-translation drills, and writing diffs tuned to French, Arabic,
-              and Darja patterns.
+            <p className="text-[15px] sm:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
+              Real 60-second video clips, accent-neutral speaking feedback, timed anti-translation
+              drills, and writing diffs tuned to French, Arabic, and Darja patterns.
             </p>
           </div>
 
-          {/* Crisp Auth Card (2nd on Mobile, Col 2 Centered Across Rows on Desktop) */}
-          <section className="w-full max-w-[430px] mx-auto lg:ml-auto lg:mr-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
-            <Card className="bg-[var(--bg-surface)] border-[var(--border-hairline)]">
-              <CardHeader className="p-5 sm:p-6 pb-4">
-                <CardTitle className="text-[1.2rem]">
+          {/* Sculptural Auth Bento Card */}
+          <section className="w-full max-w-[440px] mx-auto lg:ml-auto lg:mr-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+            <Card className="rounded-[var(--radius-frame)] shadow-[var(--surface-shadow-lg)] border-[var(--border-hairline)]">
+              <CardHeader className="p-6 sm:p-7 pb-4">
+                <CardTitle className="text-[1.4rem] font-extrabold tracking-[-0.025em]">
                   {isOfflineMode ? 'Start offline coaching session' : 'Access your Cadence account'}
                 </CardTitle>
                 <CardDescription>
                   {isOfflineMode
-                    ? 'Continue locally with persisted demo progress and mock voice adapters.'
+                    ? 'Continue locally with demo progress and mock voice adapters.'
                     : 'Sign in, create an account, or request a one-time email link.'}
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="p-5 sm:p-6 pt-0 space-y-4">
+              <CardContent className="p-6 sm:p-7 pt-0 space-y-5">
                 {!isOfflineMode ? (
                   <Tabs
                     value={authMode}
@@ -188,12 +178,14 @@ export function AuthScreen() {
 
                     <form
                       onSubmit={(e) => void handleAuthSubmit(e)}
-                      className="space-y-3.5 mt-4"
+                      className="space-y-4 mt-5"
                       noValidate
                     >
                       {authMode === 'signup' ? (
                         <div className="space-y-1.5">
-                          <Label htmlFor="auth-display-name">Display name</Label>
+                          <Label htmlFor="auth-display-name" className="font-semibold text-xs">
+                            Display name
+                          </Label>
                           <Input
                             id="auth-display-name"
                             type="text"
@@ -205,7 +197,9 @@ export function AuthScreen() {
                       ) : null}
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="auth-email">Email</Label>
+                        <Label htmlFor="auth-email" className="font-semibold text-xs">
+                          Email
+                        </Label>
                         <Input
                           id="auth-email"
                           type="email"
@@ -218,7 +212,9 @@ export function AuthScreen() {
 
                       {authMode !== 'magic_link' ? (
                         <div className="space-y-1.5">
-                          <Label htmlFor="auth-password">Password</Label>
+                          <Label htmlFor="auth-password" className="font-semibold text-xs">
+                            Password
+                          </Label>
                           <Input
                             id="auth-password"
                             type="password"
@@ -235,7 +231,7 @@ export function AuthScreen() {
                       {authError ? (
                         <p
                           role="alert"
-                          className="text-xs leading-relaxed px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
+                          className="text-xs font-medium leading-relaxed px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
                         >
                           {authError}
                         </p>
@@ -244,13 +240,13 @@ export function AuthScreen() {
                       {authMessage ? (
                         <p
                           role="status"
-                          className="text-xs leading-relaxed px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--status-positive)]"
+                          className="text-xs font-medium leading-relaxed px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]"
                         >
                           {authMessage}
                         </p>
                       ) : null}
 
-                      <Button type="submit" disabled={submitting} className="w-full">
+                      <Button type="submit" size="lg" disabled={submitting} className="w-full">
                         {submitting
                           ? 'Processing...'
                           : authMode === 'signin'
@@ -264,7 +260,9 @@ export function AuthScreen() {
                 ) : (
                   <form onSubmit={handleDemoSubmit} className="space-y-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="display-name">Your name</Label>
+                      <Label htmlFor="display-name" className="font-semibold text-xs">
+                        Your name
+                      </Label>
                       <Input
                         id="display-name"
                         type="text"
@@ -275,7 +273,7 @@ export function AuthScreen() {
                     </div>
 
                     <div className="space-y-2">
-                      <span className="block text-sm font-medium text-[var(--ink-primary)]">
+                      <span className="block text-xs font-semibold text-[var(--ink-primary)]">
                         Topics for your daily prompts
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -287,15 +285,11 @@ export function AuthScreen() {
                               type="button"
                               aria-pressed={selected}
                               onClick={() => toggleInterest(topic)}
-                              className="min-h-[34px] px-3 rounded-full text-xs font-medium capitalize cursor-pointer border transition-colors"
+                              className="min-h-[34px] px-3.5 rounded-full text-xs font-semibold capitalize cursor-pointer border transition-colors"
                               style={{
-                                backgroundColor: selected
-                                  ? 'var(--accent-soft)'
-                                  : 'var(--bg-inset)',
-                                color: selected ? 'var(--accent)' : 'var(--ink-secondary)',
-                                borderColor: selected
-                                  ? 'var(--accent-border)'
-                                  : 'var(--border-hairline)',
+                                backgroundColor: selected ? 'var(--accent)' : 'var(--bg-elevated)',
+                                color: selected ? '#ffffff' : 'var(--ink-secondary)',
+                                borderColor: selected ? 'var(--accent)' : 'var(--border-hairline)',
                               }}
                             >
                               {topic}
@@ -305,130 +299,101 @@ export function AuthScreen() {
                       </div>
                     </div>
 
-                    <Button type="submit" className="w-full">
+                    <Button type="submit" size="lg" className="w-full">
                       <span>Enter studio</span>
-                      <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                      <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
                     </Button>
                   </form>
                 )}
 
-                <p className="text-[11px] leading-relaxed text-[var(--ink-tertiary)] text-center pt-1">
-                  Independent A1–C2 scoring across Listening, Speaking, Thinking, and Writing.
+                <p className="text-[11px] font-medium leading-relaxed text-[var(--ink-tertiary)] text-center">
+                  Scored independently across Listening, Speaking, Thinking, and Writing.
                 </p>
               </CardContent>
             </Card>
           </section>
 
-          {/* Product-Modeled Studio Preview (3rd on Mobile, Col 1 Row 2 on Desktop) */}
+          {/* Speak × Preply Visual Showcase Stage */}
           <div className="lg:col-start-1 lg:row-start-2 space-y-2.5">
-            <div className="lg:hidden flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--ink-tertiary)] pt-0.5">
+            <div className="lg:hidden flex items-center justify-center gap-1.5 text-xs font-semibold text-[var(--ink-tertiary)]">
               <span>See how Cadence works</span>
-              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+              <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
             </div>
-            <div className="rounded-[var(--radius-frame)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--surface-shadow)] space-y-3.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-[var(--ink-secondary)]">
-                  Live studio diagnostic preview
-                </span>
-                <span className="font-mono-metric text-[11px] font-medium text-[var(--on-accent-soft)]">
-                  4 independent skills
-                </span>
-              </div>
 
-              {/* 4-Skill CEFR Strip (Thinking highlighted as Focus Next) */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-hairline)] rounded-[10px] border border-[var(--border-hairline)] overflow-hidden bg-[var(--bg-elevated)]">
-                {PREVIEW_SKILLS.map((skill) => {
-                  const isFocus = skill.label === 'Thinking';
-                  return (
-                    <div
-                      key={skill.label}
-                      className={
-                        isFocus
-                          ? 'px-3 py-2.5 bg-[var(--accent-soft)] space-y-1.5'
-                          : 'px-3 py-2.5 space-y-1.5'
-                      }
-                    >
-                      <p
-                        className={
-                          isFocus
-                            ? 'text-xs font-semibold text-[var(--on-accent-soft)] leading-tight'
-                            : 'text-xs font-medium text-[var(--ink-secondary)] leading-tight'
-                        }
-                      >
-                        {skill.label}
-                      </p>
-                      <div className="flex items-baseline justify-between gap-1">
-                        <span
-                          className={
-                            isFocus
-                              ? 'font-mono-metric text-xs font-semibold text-[var(--on-accent-soft)]'
-                              : 'font-mono-metric text-xs font-semibold text-[var(--ink-primary)]'
-                          }
-                        >
-                          {skill.cefr}
-                        </span>
-                        <span className="font-mono-metric text-[11px] text-[var(--ink-tertiary)]">
-                          {skill.score}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="hero-stage p-5 sm:p-6 space-y-4">
+              {/* Top Row: Preply Arc Gauge Card + Speak Floating Waveform Phrase Card */}
+              <div className="grid gap-4 sm:grid-cols-[0.82fr_1.18fr]">
+                <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-4 flex flex-col items-center justify-center">
+                  <FluencyArcGauge value={74} label="Output fluency" size={160} />
+                </div>
 
-              {/* Bottom 2-column studio snippet: 60s Clip + Inline Transfer Diff */}
-              <div className="grid gap-3 sm:grid-cols-[1.15fr_0.85fr]">
-                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-[var(--ink-primary)] truncate">
-                      60s clip · Founder debrief
-                    </p>
-                    <Badge variant="outline" className="font-mono-metric text-[10px] px-2 py-0.5">
-                      <EyeOff size={11} strokeWidth={1.75} aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent)] text-white text-[11px] font-bold">
+                      <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
+                      <span>60s live clip</span>
+                    </span>
+                    <Badge variant="outline" className="text-[10px]">
+                      <EyeOff size={11} strokeWidth={2} aria-hidden="true" />
                       <span>Subtitles off</span>
                     </Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">
-                      154 WPM
-                    </span>
-                    <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">
-                      C1 idioms
-                    </span>
-                    <span className="font-mono-metric text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border border-[var(--accent-border)]">
-                      1.2s latency
-                    </span>
-                  </div>
-                  <div className="flex items-end gap-[3px] h-7 pt-0.5" aria-hidden="true">
+
+                  <div className="flex items-end gap-1 h-8" aria-hidden="true">
                     {PREVIEW_WAVE.map((height, idx) => (
                       <span
                         key={idx}
-                        className="flex-1 max-w-[6px] rounded-full"
+                        className="flex-1 rounded-full"
                         style={{
                           height: `${height}%`,
-                          backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
-                          opacity: idx < 11 ? 0.9 : 0.65,
+                          backgroundColor: idx < 10 ? 'var(--accent)' : 'var(--border-strong)',
                         }}
                       />
                     ))}
                   </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--ink-primary)] truncate">
+                      154 WPM · C1 idioms
+                    </span>
+                    <span className="font-mono-metric font-bold text-[var(--on-accent-soft)] bg-[var(--accent-soft)] px-2.5 py-0.5 rounded-full">
+                      1.2s start
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Row: Preply-Style Output Bars + Inline Transfer Flag */}
+              <div className="grid gap-4 sm:grid-cols-[1.1fr_0.9fr]">
+                <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-4 space-y-2.5">
+                  {PREVIEW_RATIOS.map((skill) => (
+                    <div key={skill.label} className="flex items-center gap-2.5 text-xs">
+                      <span className="w-[62px] font-semibold text-[var(--ink-secondary)] shrink-0">
+                        {skill.label}
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-[var(--bg-inset)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${skill.score}%`, backgroundColor: skill.color }}
+                        />
+                      </div>
+                      <span className="font-mono-metric font-bold text-[var(--ink-primary)] w-7 text-right">
+                        {skill.cefr}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
-                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 flex flex-col justify-between gap-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-[var(--ink-tertiary)]">
-                      Inline diff
-                    </span>
-                    <Badge variant="warning" className="text-[10px] px-2 py-0.5">
-                      French transfer
-                    </Badge>
-                  </div>
-                  <p className="font-mono-metric text-[11px] leading-relaxed text-[var(--ink-primary)]">
-                    &ldquo;The rollout{' '}
+                <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-4 flex flex-col justify-between gap-2">
+                  <Badge variant="danger" className="w-fit text-[10px]">
+                    French transfer
+                  </Badge>
+                  <p className="text-xs font-medium leading-relaxed text-[var(--ink-primary)]">
+                    &ldquo;Launch{' '}
                     <del className="px-1 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)] line-through">
                       depends of
                     </del>{' '}
-                    <ins className="px-1 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] underline underline-offset-2">
+                    <ins className="px-1 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] font-semibold no-underline">
                       depends on
                     </ins>{' '}
                     QA.&rdquo;
@@ -443,9 +408,8 @@ export function AuthScreen() {
         </div>
       </main>
 
-      {/* Clean Non-Debug Footer */}
-      <footer className="w-full border-t border-[var(--border-subtle)]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs text-[var(--ink-tertiary)]">
+      <footer className="w-full px-4 sm:px-6 lg:px-8 py-5">
+        <div className="max-w-[1160px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs font-medium text-[var(--ink-tertiary)]">
           <span>Private voice &amp; writing studio</span>
           <span>Accent-neutral scoring focused on clarity and natural phrasing.</span>
         </div>

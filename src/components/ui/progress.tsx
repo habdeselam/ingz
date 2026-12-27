@@ -18,7 +18,7 @@ const Progress = React.forwardRef<React.ComponentRef<typeof ProgressPrimitive.Ro
         value={safeValue}
         max={safeMax}
         className={cn(
-          'relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]',
+          'relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]',
           className,
         )}
         {...props}

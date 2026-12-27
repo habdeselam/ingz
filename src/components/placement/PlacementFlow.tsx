@@ -8,10 +8,10 @@ import { uploadRecordingBlob } from '../../lib/storage';
 import { cn } from '../../lib/utils';
 import { useApp } from '../../state/AppContext';
 import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
-import { CefrBadge } from '../layout/CefrBadge';
 import { YouTubeClipPlayer } from '../listening/YouTubeClipPlayer';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
+import { SkillProgressRing } from '../ui/gauges';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 
@@ -61,6 +61,13 @@ interface SpeakingTelemetryState {
   fillerCount: number;
   pauseCount: number;
 }
+
+const STAGE_COLORS: Record<SkillType, string> = {
+  listening: 'var(--skill-listening)',
+  speaking: 'var(--skill-speaking)',
+  thinking: 'var(--skill-thinking)',
+  writing: 'var(--skill-writing)',
+};
 
 export function PlacementFlow() {
   const { runtime, profile, refreshSkills, setRoute, isOfflineMode } = useApp();
@@ -308,9 +315,9 @@ export function PlacementFlow() {
   ];
 
   return (
-    <div className="space-y-6 max-w-4xl surface-enter">
-      <header className="space-y-1">
-        <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <header className="space-y-1.5">
+        <h1 className="text-[2rem] font-extrabold tracking-[-0.03em]">
           Performance placement diagnostic
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
@@ -321,14 +328,17 @@ export function PlacementFlow() {
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
+          className="text-sm font-medium px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
       ) : null}
 
       {stage < 4 ? (
-        <ol className="grid grid-cols-4 gap-2" aria-label="Placement stages">
+        <ol
+          className="grid grid-cols-4 gap-2 p-1.5 rounded-full bg-[var(--bg-inset)]"
+          aria-label="Placement stages"
+        >
           {stageItems.map((item, idx) => {
             const Icon = item.icon;
             const active = idx === stage;
@@ -337,15 +347,15 @@ export function PlacementFlow() {
               <li
                 key={item.label}
                 className={cn(
-                  'flex items-center justify-center gap-1.5 min-h-[42px] px-2 rounded-[var(--radius-control)] border text-xs font-medium transition-colors duration-100',
+                  'flex items-center justify-center gap-1.5 min-h-[42px] px-2 rounded-full text-xs font-bold transition-colors',
                   active
-                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--on-accent-soft)] font-semibold'
+                    ? 'bg-[var(--accent)] text-white shadow-sm'
                     : done
-                      ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--on-positive-soft)]'
-                      : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--ink-secondary)]',
+                      ? 'bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]'
+                      : 'text-[var(--ink-secondary)]',
                 )}
               >
-                <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
+                <Icon size={14} strokeWidth={2} aria-hidden="true" />
                 <span className="hidden sm:inline">{item.label}</span>
               </li>
             );
@@ -355,9 +365,9 @@ export function PlacementFlow() {
 
       {stage === 0 ? (
         <Card>
-          <CardContent className="p-5 sm:p-6 space-y-5">
+          <CardContent className="p-6 sm:p-7 space-y-5">
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold tracking-[-0.015em]">
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">
                 1. Listening (subtitles hidden)
               </h2>
               <p className="text-sm text-[var(--ink-secondary)]">
@@ -367,7 +377,7 @@ export function PlacementFlow() {
             </div>
 
             {loadingClip ? (
-              <div className="surface-inset p-6 text-sm text-[var(--ink-secondary)]">
+              <div className="surface-inset p-6 text-sm font-medium text-[var(--ink-secondary)]">
                 Fetching a real 45–90s YouTube clip and verifying captions remain hidden...
               </div>
             ) : clip ? (
@@ -381,7 +391,7 @@ export function PlacementFlow() {
                 offlineMode={isOfflineMode}
               />
             ) : (
-              <div className="surface-inset p-4 space-y-3 text-sm">
+              <div className="surface-inset p-5 space-y-3 text-sm">
                 <p
                   className={
                     clipError ? 'text-[var(--on-danger-soft)]' : 'text-[var(--ink-secondary)]'
@@ -397,8 +407,8 @@ export function PlacementFlow() {
             )}
 
             {diagnosticQuestions.map((q) => (
-              <fieldset key={q.id} className="space-y-2">
-                <legend className="text-sm font-medium">{q.prompt}</legend>
+              <fieldset key={q.id} className="space-y-2.5">
+                <legend className="text-sm font-bold">{q.prompt}</legend>
                 <div className="space-y-2">
                   {q.options.map((option, optIdx) => {
                     const selected = answers[q.id] === optIdx;
@@ -409,9 +419,9 @@ export function PlacementFlow() {
                         aria-pressed={selected}
                         onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                         className={cn(
-                          'w-full text-left min-h-[44px] px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm cursor-pointer transition-colors duration-100',
+                          'w-full text-left min-h-[48px] px-4 py-3 rounded-[var(--radius-control)] border text-sm font-medium cursor-pointer transition-colors',
                           selected
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--on-accent-soft)] font-medium'
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--on-accent-soft)] font-semibold'
                             : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
                         )}
                       >
@@ -424,7 +434,9 @@ export function PlacementFlow() {
             ))}
 
             <div className="space-y-1.5">
-              <Label htmlFor="placement-listening-summary">Short summary (1–2 sentences)</Label>
+              <Label htmlFor="placement-listening-summary" className="font-bold text-xs">
+                Short summary (1–2 sentences)
+              </Label>
               <Textarea
                 id="placement-listening-summary"
                 rows={3}
@@ -435,7 +447,9 @@ export function PlacementFlow() {
             </div>
 
             <div className="flex justify-end">
-              <Button onClick={() => setStage(1)}>Continue to Speaking</Button>
+              <Button size="lg" onClick={() => setStage(1)}>
+                Continue to Speaking
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -443,10 +457,10 @@ export function PlacementFlow() {
 
       {stage === 1 ? (
         <Card>
-          <CardContent className="p-5 sm:p-6 space-y-5">
+          <CardContent className="p-6 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold tracking-[-0.015em]">2. Speaking output</h2>
+                <h2 className="text-xl font-extrabold tracking-[-0.02em]">2. Speaking output</h2>
                 <p className="text-sm text-[var(--ink-secondary)] max-w-[54ch]">
                   Prompt: Describe one technical or personal project you recently finished and the
                   main trade-off you had to make.
@@ -480,7 +494,7 @@ export function PlacementFlow() {
             )}
 
             {speakingTelemetry ? (
-              <p className="text-xs font-mono-metric text-[var(--ink-secondary)]">
+              <p className="text-xs font-mono-metric font-semibold text-[var(--ink-secondary)]">
                 Captured: {(speakingTelemetry.durationMs / 1000).toFixed(1)}s · Latency{' '}
                 {(speakingTelemetry.responseLatencyMs / 1000).toFixed(2)}s · Fillers{' '}
                 {speakingTelemetry.fillerCount} · Pauses (&gt;= {PAUSE_EVENT_THRESHOLD_MS}ms){' '}
@@ -492,7 +506,7 @@ export function PlacementFlow() {
               <Button variant="secondary" onClick={() => setStage(0)}>
                 Back
               </Button>
-              <Button disabled={transcribing} onClick={handleGoToThinking}>
+              <Button size="lg" disabled={transcribing} onClick={handleGoToThinking}>
                 Continue to Thinking
               </Button>
             </div>
@@ -502,10 +516,10 @@ export function PlacementFlow() {
 
       {stage === 2 ? (
         <Card>
-          <CardContent className="p-5 sm:p-6 space-y-5">
+          <CardContent className="p-6 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold tracking-[-0.015em]">
+                <h2 className="text-xl font-extrabold tracking-[-0.02em]">
                   3. Thinking in English (latency check)
                 </h2>
                 <p className="text-sm text-[var(--ink-secondary)] max-w-[54ch]">
@@ -526,9 +540,11 @@ export function PlacementFlow() {
             {THINKING_PROMPTS.map((prompt, idx) => (
               <div key={prompt} className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor={`thinking-${idx}`}>{prompt}</Label>
+                  <Label htmlFor={`thinking-${idx}`} className="font-bold">
+                    {prompt}
+                  </Label>
                   {thinkingLatencies[idx] > 0 ? (
-                    <span className="text-xs font-mono-metric text-[var(--on-accent-soft)] shrink-0">
+                    <span className="text-xs font-mono-metric font-bold text-[var(--on-accent-soft)] shrink-0">
                       {(thinkingLatencies[idx] / 1000).toFixed(1)}s start
                     </span>
                   ) : null}
@@ -556,7 +572,7 @@ export function PlacementFlow() {
               <Button variant="secondary" onClick={() => setStage(1)}>
                 Back
               </Button>
-              <Button disabled={transcribing} onClick={() => setStage(3)}>
+              <Button size="lg" disabled={transcribing} onClick={() => setStage(3)}>
                 Continue to Writing
               </Button>
             </div>
@@ -566,9 +582,9 @@ export function PlacementFlow() {
 
       {stage === 3 ? (
         <Card>
-          <CardContent className="p-5 sm:p-6 space-y-5">
+          <CardContent className="p-6 sm:p-7 space-y-5">
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold tracking-[-0.015em]">4. Writing sample</h2>
+              <h2 className="text-xl font-extrabold tracking-[-0.02em]">4. Writing sample</h2>
               <p className="text-sm text-[var(--ink-secondary)]">
                 Write a short message to a manager explaining whether a release date should shift.
               </p>
@@ -584,7 +600,7 @@ export function PlacementFlow() {
               <Button variant="secondary" onClick={() => setStage(2)}>
                 Back
               </Button>
-              <Button disabled={grading} onClick={() => void handleSubmit()}>
+              <Button size="lg" disabled={grading} onClick={() => void handleSubmit()}>
                 {grading ? 'Grading with EVAL_MODEL...' : 'Grade placement test'}
               </Button>
             </div>
@@ -594,16 +610,16 @@ export function PlacementFlow() {
 
       {stage === 4 && result ? (
         <Card>
-          <CardContent className="p-5 sm:p-6 space-y-6">
+          <CardContent className="p-6 sm:p-8 space-y-6">
             <div className="flex items-start gap-3">
               <CheckCircle2
-                size={22}
-                strokeWidth={1.75}
+                size={24}
+                strokeWidth={2}
                 className="text-[var(--on-positive-soft)] shrink-0 mt-0.5"
                 aria-hidden="true"
               />
               <div className="space-y-1">
-                <h2 className="text-xl font-semibold tracking-[-0.02em]">
+                <h2 className="text-2xl font-extrabold tracking-[-0.025em]">
                   Initial CEFR levels assigned
                 </h2>
                 <p className="text-sm text-[var(--ink-secondary)]">{result.data.overallSummary}</p>
@@ -614,31 +630,43 @@ export function PlacementFlow() {
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {(['listening', 'speaking', 'thinking', 'writing'] as SkillType[]).map((skill) => {
                 const grade = result.data.skills[skill];
                 return (
                   <div
                     key={skill}
-                    className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 space-y-2"
+                    className="rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-5 flex items-start gap-4"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold">{SKILL_LABELS[skill]}</span>
-                      <CefrBadge level={grade.cefrLevel} size="sm" />
+                    <SkillProgressRing
+                      value={grade.numericScore}
+                      size={66}
+                      strokeWidth={6}
+                      color={STAGE_COLORS[skill]}
+                      trackColor="var(--bg-inset)"
+                    >
+                      <span className="font-mono-metric text-sm font-extrabold">
+                        {grade.cefrLevel}
+                      </span>
+                    </SkillProgressRing>
+                    <div className="space-y-1.5 min-w-0">
+                      <span className="text-base font-extrabold">{SKILL_LABELS[skill]}</span>
+                      <p className="text-xs font-mono-metric font-semibold text-[var(--ink-secondary)]">
+                        {Math.round(grade.numericScore)}/100 · {Math.round(grade.confidence * 100)}%
+                        conf.
+                      </p>
+                      <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                        {grade.rationale}
+                      </p>
                     </div>
-                    <p className="text-xs font-mono-metric text-[var(--ink-secondary)]">
-                      Score {Math.round(grade.numericScore)}/100 · Confidence{' '}
-                      {Math.round(grade.confidence * 100)}%
-                    </p>
-                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                      {grade.rationale}
-                    </p>
                   </div>
                 );
               })}
             </div>
 
-            <Button onClick={() => setRoute('dashboard')}>Go to Dashboard</Button>
+            <Button size="lg" onClick={() => setRoute('dashboard')}>
+              Go to Dashboard
+            </Button>
           </CardContent>
         </Card>
       ) : null}

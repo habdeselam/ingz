@@ -1,4 +1,4 @@
-import { CheckCircle2, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Headphones, Mic, PenLine, RefreshCw, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { DailySessionPlan, SkillType } from '../../domain/types';
@@ -7,6 +7,36 @@ import { useApp, type PracticeTab } from '../../state/AppContext';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { Textarea } from '../ui/textarea';
+
+const SKILL_ICON_META: Record<
+  SkillType,
+  { icon: typeof Headphones; color: string; bg: string; border: string }
+> = {
+  listening: {
+    icon: Headphones,
+    color: 'var(--skill-listening)',
+    bg: 'var(--skill-listening-bg)',
+    border: 'var(--skill-listening-border)',
+  },
+  speaking: {
+    icon: Mic,
+    color: 'var(--skill-speaking)',
+    bg: 'var(--skill-speaking-bg)',
+    border: 'var(--skill-speaking-border)',
+  },
+  thinking: {
+    icon: Zap,
+    color: 'var(--skill-thinking)',
+    bg: 'var(--skill-thinking-bg)',
+    border: 'var(--skill-thinking-border)',
+  },
+  writing: {
+    icon: PenLine,
+    color: 'var(--skill-writing)',
+    bg: 'var(--skill-writing-bg)',
+    border: 'var(--skill-writing-border)',
+  },
+};
 
 interface DailySessionRunnerProps {
   activeRetestSkill: SkillType | null;
@@ -67,7 +97,7 @@ export function DailySessionRunner({
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
+          className="text-sm font-medium px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
@@ -75,10 +105,10 @@ export function DailySessionRunner({
 
       {activeRetestSkill ? (
         <Card className="border-[var(--accent-border)]">
-          <CardContent className="p-5 sm:p-6 space-y-4">
+          <CardContent className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold">
+                <h2 className="text-lg font-bold tracking-[-0.02em]">
                   {SKILL_LABELS[activeRetestSkill]} level-up re-test
                 </h2>
                 <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
@@ -114,12 +144,12 @@ export function DailySessionRunner({
               <div className="surface-inset p-4 space-y-1.5">
                 <div className="flex items-center gap-2">
                   <CheckCircle2
-                    size={17}
-                    strokeWidth={1.75}
-                    className="text-[var(--status-positive)]"
+                    size={18}
+                    strokeWidth={2}
+                    className="text-[var(--on-positive-soft)]"
                     aria-hidden="true"
                   />
-                  <span className="text-sm font-semibold capitalize">
+                  <span className="text-sm font-bold capitalize">
                     {retestOutcome.decision.outcome} ({retestOutcome.decision.previousCefr} →{' '}
                     {retestOutcome.decision.newCefr})
                   </span>
@@ -135,23 +165,23 @@ export function DailySessionRunner({
       ) : null}
 
       <Card>
-        <CardContent className="p-4 sm:p-5 space-y-4">
+        <CardContent className="p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-0.5">
-              <h2 className="text-base font-semibold tracking-[-0.015em]">
+              <h2 className="text-lg font-extrabold tracking-[-0.02em]">
                 Today&apos;s adaptive session
               </h2>
-              <p className="text-xs text-[var(--ink-secondary)] max-w-[60ch]">
-                Tailored to your CEFR level, interests, and active weak spots.
+              <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
+                Four unseen drills blended from your CEFR levels, interests, and weak spots.
               </p>
             </div>
             <Button
               variant={isPrimary ? 'default' : 'secondary'}
               disabled={loadingPlan}
               onClick={() => void handleGenerateDaily()}
-              className="shrink-0"
+              className="w-full sm:w-auto shrink-0"
             >
-              <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+              <RefreshCw size={15} strokeWidth={2} aria-hidden="true" />
               <span>
                 {loadingPlan ? 'Building...' : plan ? 'Regenerate unseen' : 'Build daily session'}
               </span>
@@ -159,38 +189,50 @@ export function DailySessionRunner({
           </div>
 
           {plan ? (
-            <div className="grid gap-3 sm:grid-cols-2 pt-1">
-              {plan.items.map((item) => (
-                <button
-                  key={item.itemKey}
-                  type="button"
-                  onClick={() => {
-                    setPracticeTab(item.skill as PracticeTab);
-                    setRoute('practice');
-                  }}
-                  className="group text-left rounded-[11px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-2.5 cursor-pointer transition-colors duration-100"
-                >
-                  <div className="space-y-1.5 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono-metric uppercase tracking-[0.05em] font-medium text-[var(--on-accent-soft)]">
-                        {SKILL_LABELS[item.skill]} · {item.targetCefr}
-                      </span>
-                      <span
-                        className="text-xs text-[var(--ink-tertiary)] group-hover:text-[var(--on-accent-soft)] transition-colors"
-                        aria-hidden="true"
-                      >
-                        →
-                      </span>
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              {plan.items.map((item) => {
+                const meta = SKILL_ICON_META[item.skill];
+                const Icon = meta.icon;
+                return (
+                  <button
+                    key={item.itemKey}
+                    type="button"
+                    onClick={() => {
+                      setPracticeTab(item.skill as PracticeTab);
+                      setRoute('practice');
+                    }}
+                    className="group text-left rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all duration-150 hover:-translate-y-[2px]"
+                  >
+                    <div className="space-y-2.5 w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="flex h-8 w-8 items-center justify-center rounded-full border"
+                          style={{
+                            color: meta.color,
+                            backgroundColor: meta.bg,
+                            borderColor: meta.border,
+                          }}
+                          aria-hidden="true"
+                        >
+                          <Icon size={15} strokeWidth={2} />
+                        </span>
+                        <span
+                          className="font-mono-metric text-[11px] font-bold px-2 py-0.5 rounded-full"
+                          style={{ color: meta.color, backgroundColor: meta.bg }}
+                        >
+                          {item.targetCefr}
+                        </span>
+                      </div>
+                      <p className="text-[13px] font-bold capitalize leading-snug text-[var(--ink-primary)] line-clamp-2">
+                        {item.title}
+                      </p>
+                      <p className="text-xs leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
+                        {item.promptText}
+                      </p>
                     </div>
-                    <p className="text-sm font-semibold capitalize leading-snug text-[var(--ink-primary)]">
-                      {item.title}
-                    </p>
-                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
-                      {item.promptText}
-                    </p>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </CardContent>
