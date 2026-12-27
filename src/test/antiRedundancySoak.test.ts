@@ -34,7 +34,7 @@ describe('Sprint 6 — 30-Day Anti-Redundancy Soak Test & Periodic Level-Up Rete
     const engine = new AdaptiveEngineService();
 
     // Seed an active mistake so daily plans naturally target weak spots
-    engine.recordMistakes(profile.id, 'writing', [
+    await engine.recordMistakes(profile.id, 'writing', [
       {
         patternCode: 'prep_depend_of',
         skill: 'writing',
@@ -61,7 +61,7 @@ describe('Sprint 6 — 30-Day Anti-Redundancy Soak Test & Periodic Level-Up Rete
         mockDb.recordSkillSessionCompletion(profile.id, item.skill, 74);
       }
 
-      const due = engine.getDueRetests(profile.id);
+      const due = await engine.getDueRetests(profile.id);
       if (due.length > 0) {
         dueRetestDays.push(day);
         for (const row of due) {

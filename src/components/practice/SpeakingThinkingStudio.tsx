@@ -2,12 +2,9 @@ import { Mic, ShieldCheck, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { AttemptGradingResult, WordTimestamp } from '../../domain/types';
 import { stableId } from '../../lib/hash';
-import { mockDb } from '../../lib/mockDb';
 import { uploadRecordingBlob } from '../../lib/storage';
-import { MockLLMAdapter } from '../../services/adapters/llmAdapter';
-import { MockSTTAdapter, type STTTranscriptResult } from '../../services/adapters/sttAdapter';
-import { MockTTSAdapter, type TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
-import { AIGradingService } from '../../services/aiGradingService';
+import type { STTTranscriptResult } from '../../services/adapters/sttAdapter';
+import type { TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
 import { useApp } from '../../state/AppContext';
 import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
 import { ShadowPlayer } from '../audio/ShadowPlayer';
@@ -23,22 +20,19 @@ const THINKING_PROMPTS = [
   'Defend remote work or office work in under 20 seconds without hedging.',
 ];
 
-const sttAdapter = new MockSTTAdapter();
-const ttsAdapter = new MockTTSAdapter();
-const gradingService = new AIGradingService(new MockLLMAdapter(), ttsAdapter);
-
 interface SpeakingThinkingStudioProps {
   initialMode?: 'speaking' | 'thinking';
 }
 
 export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThinkingStudioProps) {
-  const { profile, getSkillLevel, refreshSkills } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills } = useApp();
   const [mode, setMode] = useState<'speaking' | 'thinking'>(initialMode);
   const [promptIndex, setPromptIndex] = useState(0);
   const [transcriptHint, setTranscriptHint] = useState(
     'Well, um, I think we should do a delay, ... you know, because the release depends of our final QA check.',
   );
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sttResult, setSttResult] = useState<STTTranscriptResult | null>(null);
   const [gradingResult, setGradingResult] = useState<AttemptGradingResult | null>(null);
   const [ttsResult, setTtsResult] = useState<TTSSynthesisResult | null>(null);
@@ -50,52 +44,58 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
 
   const processCapture = async (capture: RecordingCapture) => {
     if (!profile) return;
+    setErrorMsg(null);
     setLoading(true);
 
-    const attemptId = stableId('att');
-    const [uploaded, stt] = await Promise.all([
-      capture.blob
-        ? uploadRecordingBlob(profile.id, attemptId, capture.blob)
-        : Promise.resolve({
-            storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
-            mimeType: capture.mimeType,
-            sizeBytes: 0,
-            offlineMock: true,
-          }),
-      sttAdapter.transcribe({
-        audioBlob: capture.blob,
-        rawTranscriptHint: transcriptHint,
-        durationMs: capture.durationMs,
-      }),
-    ]);
+    try {
+      const attemptId = stableId('att');
+      const [uploaded, stt] = await Promise.all([
+        capture.blob
+          ? uploadRecordingBlob(profile.id, attemptId, capture.blob)
+          : Promise.resolve({
+              storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
+              mimeType: capture.mimeType,
+              sizeBytes: 0,
+              offlineMock: true,
+            }),
+        runtime.stt.transcribe({
+          audioBlob: capture.blob,
+          rawTranscriptHint: runtime.useMocks ? transcriptHint : undefined,
+          durationMs: capture.durationMs,
+        }),
+      ]);
 
-    setStoragePath(uploaded.storagePath);
-    setSttResult(stt);
+      setStoragePath(uploaded.storagePath);
+      setSttResult(stt);
 
-    const graded = await gradingService.gradeAttempt({
-      skill: mode,
-      sessionType: 'daily',
-      prompt: activePrompt,
-      transcript: stt.transcriptText,
-      fillerCount: stt.fillerCount,
-      pauseEvents: stt.pauseEvents,
-      responseLatencyMs: mode === 'thinking' ? capture.responseLatencyMs : null,
-      targetCefr: currentCefr,
-    });
+      const graded = await runtime.grading.gradeAttempt({
+        skill: mode,
+        sessionType: 'daily',
+        prompt: activePrompt,
+        transcript: stt.transcriptText,
+        fillerCount: stt.fillerCount,
+        pauseEvents: stt.pauseEvents,
+        responseLatencyMs: mode === 'thinking' ? capture.responseLatencyMs : null,
+        targetCefr: currentCefr,
+      });
 
-    setGradingResult(graded.result);
+      setGradingResult(graded.result);
 
-    const synthesized = await gradingService.synthesizeRewrite(graded.result.nativeRewrite);
-    setTtsResult(synthesized);
+      const synthesized = await runtime.grading.synthesizeRewrite(graded.result.nativeRewrite);
+      setTtsResult(synthesized);
 
-    mockDb.recordSkillSessionCompletion(
-      profile.id,
-      mode,
-      graded.result.rubric.overallScore,
-      graded.result.rubric.assignedCefr,
-    );
-    refreshSkills();
-    setLoading(false);
+      await runtime.repository.recordSkillSessionCompletion(
+        profile.id,
+        mode,
+        graded.result.rubric.overallScore,
+        graded.result.rubric.assignedCefr,
+      );
+      await refreshSkills();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to analyze recording right now.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const renderAnnotatedTranscript = (words: WordTimestamp[]) => {
@@ -194,6 +194,19 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         </div>
       </header>
 
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
+
       <section className="surface-card p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -224,27 +237,29 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
           onComplete={(capture) => void processCapture(capture)}
         />
 
-        <div>
-          <label
-            htmlFor="stt-mock-input"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--ink-secondary)' }}
-          >
-            Offline STT transcript sample (preserves fillers &amp; <code>...</code> pauses)
-          </label>
-          <textarea
-            id="stt-mock-input"
-            rows={2}
-            value={transcriptHint}
-            onChange={(e) => setTranscriptHint(e.target.value)}
-            className="w-full p-3 rounded-lg text-sm"
-            style={{
-              backgroundColor: 'var(--bg-inset)',
-              border: '1px solid var(--border-hairline)',
-              color: 'var(--ink-primary)',
-            }}
-          />
-        </div>
+        {runtime.useMocks ? (
+          <div>
+            <label
+              htmlFor="stt-mock-input"
+              className="block text-xs font-medium mb-1"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              Offline STT transcript sample (preserves fillers &amp; <code>...</code> pauses)
+            </label>
+            <textarea
+              id="stt-mock-input"
+              rows={2}
+              value={transcriptHint}
+              onChange={(e) => setTranscriptHint(e.target.value)}
+              className="w-full p-3 rounded-lg text-sm"
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                border: '1px solid var(--border-hairline)',
+                color: 'var(--ink-primary)',
+              }}
+            />
+          </div>
+        ) : null}
       </section>
 
       {loading ? (
@@ -305,7 +320,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
               text={gradingResult.nativeRewrite}
               synthesis={ttsResult}
               onRequestSynthesize={() =>
-                gradingService.synthesizeRewrite(gradingResult.nativeRewrite)
+                runtime.grading.synthesizeRewrite(gradingResult.nativeRewrite)
               }
             />
           </article>

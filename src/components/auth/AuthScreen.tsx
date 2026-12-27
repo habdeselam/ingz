@@ -13,8 +13,19 @@ const INTEREST_OPTIONS = [
   'entrepreneurship',
 ];
 
+type AuthMode = 'signin' | 'signup' | 'magic_link';
+
 export function AuthScreen() {
-  const { signInDemo, signInWithEmail, isOfflineMode, theme, toggleTheme } = useApp();
+  const {
+    signInDemo,
+    signInWithEmail,
+    signUpWithEmail,
+    sendMagicLink,
+    isOfflineMode,
+    theme,
+    toggleTheme,
+  } = useApp();
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [displayName, setDisplayName] = useState('');
   const [selectedInterests, setSelectedInterests] = useState<string[]>([
     'technology',
@@ -24,6 +35,7 @@ export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const toggleInterest = (topic: string) => {
@@ -32,18 +44,49 @@ export function AuthScreen() {
     );
   };
 
+  const switchMode = (next: AuthMode) => {
+    setAuthMode(next);
+    setAuthError(null);
+    setAuthMessage(null);
+  };
+
   const handleDemoSubmit = (event: FormEvent) => {
     event.preventDefault();
     signInDemo(displayName || 'Learner', selectedInterests);
   };
 
-  const handleEmailSubmit = async (event: FormEvent) => {
+  const handleAuthSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setAuthError(null);
+    setAuthMessage(null);
+
+    if (!email.trim() || !email.includes('@')) {
+      setAuthError('Enter a valid email address.');
+      return;
+    }
+
+    if (authMode !== 'magic_link' && password.length < 8) {
+      setAuthError('Password must be at least 8 characters.');
+      return;
+    }
+
     setSubmitting(true);
-    const result = await signInWithEmail(email, password);
-    setSubmitting(false);
-    if (result.error) setAuthError(result.error);
+    try {
+      if (authMode === 'signin') {
+        const res = await signInWithEmail(email, password);
+        if (res.error) setAuthError(res.error);
+      } else if (authMode === 'signup') {
+        const res = await signUpWithEmail(email, password, displayName || 'Learner');
+        if (res.error) setAuthError(res.error);
+        if (res.message) setAuthMessage(res.message);
+      } else {
+        const res = await sendMagicLink(email);
+        if (res.error) setAuthError(res.error);
+        if (res.message) setAuthMessage(res.message);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -123,124 +166,209 @@ export function AuthScreen() {
           </ul>
         </section>
 
-        <section className="surface-card p-6 space-y-6">
+        <section className="surface-card p-6 space-y-5">
           <div>
             <h2 className="text-lg font-semibold tracking-tight">
-              {isOfflineMode ? 'Start offline coaching session' : 'Sign in to Cadence'}
+              {isOfflineMode ? 'Start offline coaching session' : 'Access your Cadence account'}
             </h2>
             <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
               {isOfflineMode
                 ? 'Supabase keys are not configured yet. Continue locally with persisted mock data.'
-                : 'Sign in with your Supabase account or launch local demo mode.'}
+                : 'Sign in, create an account, or receive a one-time magic link.'}
             </p>
           </div>
 
           {!isOfflineMode ? (
-            <form onSubmit={handleEmailSubmit} className="space-y-3">
-              <div>
-                <label htmlFor="auth-email" className="block text-sm font-medium mb-1">
-                  Email
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                  style={{
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--ink-primary)',
-                  }}
-                />
-              </div>
-              <div>
-                <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                  style={{
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--ink-primary)',
-                  }}
-                />
-              </div>
-              {authError ? (
-                <p
-                  role="alert"
-                  className="text-sm px-3 py-2 rounded-lg"
-                  style={{
-                    backgroundColor: 'var(--status-danger-bg)',
-                    color: 'var(--status-danger)',
-                  }}
-                >
-                  {authError}
-                </p>
-              ) : null}
-              <button type="submit" disabled={submitting} className="btn-primary w-full">
-                {submitting ? 'Signing in...' : 'Sign in'}
-              </button>
-            </form>
-          ) : null}
-
-          <form onSubmit={handleDemoSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="display-name" className="block text-sm font-medium mb-1">
-                Your name
-              </label>
-              <input
-                id="display-name"
-                type="text"
-                placeholder="e.g., Amine"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-hairline)',
-                  color: 'var(--ink-primary)',
-                }}
-              />
-            </div>
-
-            <div>
-              <span className="block text-sm font-medium mb-2">Topics for your daily prompts</span>
-              <div className="flex flex-wrap gap-2">
-                {INTEREST_OPTIONS.map((topic) => {
-                  const selected = selectedInterests.includes(topic);
+            <div className="space-y-4">
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-3 gap-1 p-1 rounded-lg"
+                style={{ backgroundColor: 'var(--bg-inset)' }}
+              >
+                {(
+                  [
+                    { id: 'signin', label: 'Sign in' },
+                    { id: 'signup', label: 'Sign up' },
+                    { id: 'magic_link', label: 'Magic link' },
+                  ] as const
+                ).map((tab) => {
+                  const active = authMode === tab.id;
                   return (
                     <button
-                      key={topic}
+                      key={tab.id}
                       type="button"
-                      aria-pressed={selected}
-                      onClick={() => toggleInterest(topic)}
-                      className="min-h-[36px] px-3 rounded-full text-xs font-medium capitalize cursor-pointer transition-colors"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => switchMode(tab.id)}
+                      className="min-h-[38px] rounded-md text-xs font-medium cursor-pointer"
                       style={{
-                        backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-inset)',
-                        color: selected ? 'var(--accent)' : 'var(--ink-secondary)',
-                        border: `1px solid ${selected ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                        backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                        color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                        border: active
+                          ? '1px solid var(--border-hairline)'
+                          : '1px solid transparent',
                       }}
                     >
-                      {topic}
+                      {tab.label}
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            <button type="submit" className="btn-primary w-full">
-              <span>{isOfflineMode ? 'Enter studio' : 'Try offline demo'}</span>
-              <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-          </form>
+              <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-3" noValidate>
+                {authMode === 'signup' ? (
+                  <div>
+                    <label htmlFor="auth-display-name" className="block text-sm font-medium mb-1">
+                      Display name
+                    </label>
+                    <input
+                      id="auth-display-name"
+                      type="text"
+                      placeholder="e.g., Amine"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      className="w-full min-h-[44px] px-3 rounded-lg text-sm"
+                      style={{
+                        backgroundColor: 'var(--bg-inset)',
+                        border: '1px solid var(--border-hairline)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                <div>
+                  <label htmlFor="auth-email" className="block text-sm font-medium mb-1">
+                    Email
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-lg text-sm"
+                    style={{
+                      backgroundColor: 'var(--bg-inset)',
+                      border: '1px solid var(--border-hairline)',
+                      color: 'var(--ink-primary)',
+                    }}
+                  />
+                </div>
+
+                {authMode !== 'magic_link' ? (
+                  <div>
+                    <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
+                      Password
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full min-h-[44px] px-3 rounded-lg text-sm"
+                      style={{
+                        backgroundColor: 'var(--bg-inset)',
+                        border: '1px solid var(--border-hairline)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                {authError ? (
+                  <p
+                    role="alert"
+                    className="text-sm px-3 py-2 rounded-lg"
+                    style={{
+                      backgroundColor: 'var(--status-danger-bg)',
+                      color: 'var(--status-danger)',
+                    }}
+                  >
+                    {authError}
+                  </p>
+                ) : null}
+
+                {authMessage ? (
+                  <p
+                    role="status"
+                    className="text-sm px-3 py-2 rounded-lg"
+                    style={{
+                      backgroundColor: 'var(--status-positive-bg)',
+                      color: 'var(--status-positive)',
+                    }}
+                  >
+                    {authMessage}
+                  </p>
+                ) : null}
+
+                <button type="submit" disabled={submitting} className="btn-primary w-full">
+                  {submitting
+                    ? 'Processing...'
+                    : authMode === 'signin'
+                      ? 'Sign in with email'
+                      : authMode === 'signup'
+                        ? 'Create account'
+                        : 'Send magic link'}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form onSubmit={handleDemoSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="display-name" className="block text-sm font-medium mb-1">
+                  Your name
+                </label>
+                <input
+                  id="display-name"
+                  type="text"
+                  placeholder="e.g., Amine"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-lg text-sm"
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    color: 'var(--ink-primary)',
+                  }}
+                />
+              </div>
+
+              <div>
+                <span className="block text-sm font-medium mb-2">
+                  Topics for your daily prompts
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {INTEREST_OPTIONS.map((topic) => {
+                    const selected = selectedInterests.includes(topic);
+                    return (
+                      <button
+                        key={topic}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleInterest(topic)}
+                        className="min-h-[36px] px-3 rounded-full text-xs font-medium capitalize cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-inset)',
+                          color: selected ? 'var(--accent)' : 'var(--ink-secondary)',
+                          border: `1px solid ${selected ? 'var(--accent)' : 'var(--border-hairline)'}`,
+                        }}
+                      >
+                        {topic}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button type="submit" className="btn-primary w-full">
+                <span>Enter studio</span>
+                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </form>
+          )}
         </section>
       </main>
 

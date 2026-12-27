@@ -8,7 +8,8 @@ import type {
   TranscriptSegment,
 } from '../domain/types';
 import { sha256Hex, stableId } from '../lib/hash';
-import { mockDb } from '../lib/mockDb';
+import { defaultMockCoachRepository } from '../repositories/mockCoachRepository';
+import type { CoachRepository } from '../repositories/types';
 import type { LLMAdapter } from './adapters/llmAdapter';
 import {
   MockYouTubeTranscriptProvider,
@@ -61,11 +62,17 @@ export interface SlicedTranscript {
 export class YouTubePipelineService {
   private readonly transcriptProvider: TranscriptProvider;
   private readonly llm: LLMAdapter;
+  private readonly repository: CoachRepository;
   private readonly mockCatalog = new MockYouTubeTranscriptProvider();
 
-  constructor(transcriptProvider: TranscriptProvider, llm: LLMAdapter) {
+  constructor(
+    transcriptProvider: TranscriptProvider,
+    llm: LLMAdapter,
+    repository: CoachRepository = defaultMockCoachRepository,
+  ) {
     this.transcriptProvider = transcriptProvider;
     this.llm = llm;
+    this.repository = repository;
   }
 
   public async fetchCandidateVideos(
@@ -187,7 +194,7 @@ export class YouTubePipelineService {
       `clip:${candidate.youtubeVideoId}:${slice.startSec}:${slice.endSec}:${verifiedCefr}`,
     );
 
-    const cached = mockDb.getListeningClipByHash(contentHash);
+    const cached = await this.repository.getListeningClipByHash(contentHash);
     if (cached) return cached;
 
     const clip: ListeningClip = {
@@ -210,7 +217,7 @@ export class YouTubePipelineService {
       contentHash,
     };
 
-    return mockDb.upsertListeningClip(clip);
+    return this.repository.upsertListeningClip(clip);
   }
 
   public async buildClipFromCandidate(
@@ -235,7 +242,7 @@ export class YouTubePipelineService {
     const cacheHash = await sha256Hex(
       `lq:${clip.youtubeVideoId}:${clip.startSec}:${clip.endSec}:${clip.verifiedCefr}:${targetCefr}`,
     );
-    const cached = mockDb.getListeningQuestionsByHash(cacheHash);
+    const cached = await this.repository.getListeningQuestionsByHash(cacheHash);
     if (cached) {
       return { data: cached, fromCache: true };
     }
@@ -268,7 +275,7 @@ export class YouTubePipelineService {
       modelUsed: res.modelUsed,
     };
 
-    mockDb.saveListeningQuestions(entry);
+    await this.repository.saveListeningQuestions(entry);
     return { data: entry, fromCache: false };
   }
 }

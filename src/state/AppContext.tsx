@@ -8,13 +8,18 @@ import {
   type ReactNode,
 } from 'react';
 import type { SkillLevel, SkillType, ThemeMode, UserProfile } from '../domain/types';
-import { getSupabaseClient, isOfflineMockMode } from '../lib/supabase';
-import { mockDb } from '../lib/mockDb';
+import { getRuntimeServices, type RuntimeServices } from '../services/runtimeFactory';
 
 export type AppRoute = 'dashboard' | 'practice' | 'weaknesses' | 'profile' | 'placement';
 export type PracticeTab = 'listening' | 'speaking' | 'thinking' | 'writing';
 
+export interface AuthActionResult {
+  error: string | null;
+  message?: string | null;
+}
+
 interface AppContextValue {
+  runtime: RuntimeServices;
   profile: UserProfile | null;
   skills: SkillLevel[];
   isOfflineMode: boolean;
@@ -26,10 +31,16 @@ interface AppContextValue {
   setPracticeTab: (tab: PracticeTab) => void;
   toggleTheme: () => void;
   signInDemo: (displayName: string, interests: string[]) => void;
-  signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
+  signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    displayName: string,
+  ) => Promise<AuthActionResult>;
+  sendMagicLink: (email: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
-  refreshSkills: () => void;
-  updateInterests: (interests: string[]) => void;
+  refreshSkills: () => Promise<void>;
+  updateInterests: (interests: string[]) => Promise<void>;
   getSkillLevel: (skill: SkillType) => SkillLevel | undefined;
 }
 
@@ -47,14 +58,33 @@ function readInitialTheme(): ThemeMode {
   return 'light';
 }
 
+function sanitizeAuthError(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'Incorrect email or password.';
+  }
+  if (lower.includes('already registered') || lower.includes('user already exists')) {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Too many attempts. Wait a moment and try again.';
+  }
+  if (lower.includes('password')) {
+    return 'Password does not meet security requirements (minimum 8 characters).';
+  }
+  return 'Authentication failed. Check your details and try again.';
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
+  const runtime = useMemo(() => getRuntimeServices(), []);
+  const offline = runtime.useMocks;
+
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [skills, setSkills] = useState<SkillLevel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [practiceTab, setPracticeTab] = useState<PracticeTab>('speaking');
-  const offline = isOfflineMockMode();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -70,115 +100,200 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
+  const hydrateUser = useCallback(
+    async (userId: string) => {
+      const [loadedProfile, loadedSkills] = await Promise.all([
+        runtime.repository.getProfile(userId),
+        runtime.repository.getSkillLevels(userId),
+      ]);
+      if (loadedProfile) {
+        setProfile(loadedProfile);
+        setSkills(loadedSkills);
+      }
+    },
+    [runtime.repository],
+  );
+
   useEffect(() => {
     let active = true;
     async function hydrate() {
-      const activeUserId = mockDb.getActiveUserId();
-      if (activeUserId) {
-        const storedProfile = mockDb.getProfile(activeUserId);
-        if (storedProfile && active) {
-          setProfile(storedProfile);
-          setSkills(mockDb.getSkillLevels(activeUserId));
-          setIsLoading(false);
+      try {
+        if (runtime.useMocks) {
+          const activeUserId = runtime.repository.getActiveUserId();
+          if (activeUserId) {
+            const [storedProfile, storedSkills] = await Promise.all([
+              runtime.repository.getProfile(activeUserId),
+              runtime.repository.getSkillLevels(activeUserId),
+            ]);
+            if (storedProfile && active) {
+              setProfile(storedProfile);
+              setSkills(storedSkills);
+            }
+          }
+          if (active) setIsLoading(false);
           return;
         }
-      }
 
-      const supabase = getSupabaseClient();
-      if (supabase) {
-        const { data } = await supabase.auth.getSession();
-        if (data.session?.user && active) {
-          const user = data.session.user;
-          const ensured = mockDb.ensureDemoUser(
-            (user.user_metadata?.display_name as string | undefined) || user.email || 'Learner',
-          );
-          setProfile(ensured.profile);
-          setSkills(ensured.skills);
+        const client = runtime.supabaseClient;
+        if (client) {
+          const { data } = await client.auth.getSession();
+          const userId = data.session?.user?.id;
+          if (userId && active) {
+            runtime.repository.setActiveUserId(userId);
+            await hydrateUser(userId);
+          }
         }
+      } finally {
+        if (active) setIsLoading(false);
       }
-
-      if (active) setIsLoading(false);
     }
     void hydrate();
     return () => {
       active = false;
     };
-  }, []);
+  }, [hydrateUser, runtime]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next: ThemeMode = prev === 'light' ? 'dark' : 'light';
       if (profile) {
-        const updated = mockDb.updateProfile(profile.id, { preferredTheme: next });
-        if (updated) setProfile(updated);
+        void runtime.repository
+          .updateProfile(profile.id, { preferredTheme: next })
+          .then((updated) => setProfile(updated))
+          .catch(() => {
+            // Leave local theme toggle responsive even if remote profile sync fails temporarily.
+          });
       }
       return next;
     });
-  }, [profile]);
+  }, [profile, runtime.repository]);
 
-  const signInDemo = useCallback((displayName: string, interests: string[]) => {
-    const cleanName = displayName.trim() || 'Learner';
-    const cleanInterests =
-      interests.length > 0 ? interests : ['technology', 'design', 'career', 'psychology'];
-    const { profile: demoProfile, skills: demoSkills } = mockDb.ensureDemoUser(
-      cleanName,
-      cleanInterests,
-    );
-    const updated = mockDb.updateProfile(demoProfile.id, {
-      displayName: cleanName,
-      interests: cleanInterests,
-    });
-    setProfile(updated ?? demoProfile);
-    setSkills(demoSkills);
-    setRoute('dashboard');
-  }, []);
+  const signInDemo = useCallback(
+    (displayName: string, interests: string[]) => {
+      if (!runtime.useMocks) return;
+      const cleanName = displayName.trim() || 'Learner';
+      const cleanInterests =
+        interests.length > 0 ? interests : ['technology', 'design', 'career', 'psychology'];
+      const { profile: demoProfile, skills: demoSkills } = runtime.repository.ensureDemoUser(
+        cleanName,
+        cleanInterests,
+      );
+      void runtime.repository
+        .updateProfile(demoProfile.id, {
+          displayName: cleanName,
+          interests: cleanInterests,
+        })
+        .then((updated) => {
+          setProfile(updated);
+        });
+      setProfile({ ...demoProfile, displayName: cleanName, interests: cleanInterests });
+      setSkills(demoSkills);
+      setRoute('dashboard');
+    },
+    [runtime],
+  );
 
   const signInWithEmail = useCallback(
-    async (email: string, password: string): Promise<{ error: string | null }> => {
-      const supabase = getSupabaseClient();
-      if (!supabase) {
-        signInDemo(email.split('@')[0] || 'Learner', ['technology', 'design', 'career']);
-        return { error: null };
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      if (runtime.useMocks || !runtime.supabaseClient) {
+        return {
+          error: 'Email sign-in is disabled in offline mock mode. Use Start offline session.',
+        };
       }
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await runtime.supabaseClient.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
       if (error) {
-        return { error: error.message };
+        return { error: sanitizeAuthError(error.message) };
       }
-      const ensured = mockDb.ensureDemoUser(email.split('@')[0] || 'Learner');
-      setProfile(ensured.profile);
-      setSkills(ensured.skills);
-      setRoute('dashboard');
+      if (data.user) {
+        runtime.repository.setActiveUserId(data.user.id);
+        await hydrateUser(data.user.id);
+        setRoute('dashboard');
+      }
       return { error: null };
     },
-    [signInDemo],
+    [hydrateUser, runtime],
+  );
+
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, displayName: string): Promise<AuthActionResult> => {
+      if (runtime.useMocks || !runtime.supabaseClient) {
+        return { error: 'Account creation is disabled in offline mock mode.' };
+      }
+      if (password.length < 8) {
+        return { error: 'Use a password with at least 8 characters.' };
+      }
+      const { data, error } = await runtime.supabaseClient.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { display_name: displayName.trim() || 'Learner' },
+        },
+      });
+      if (error) {
+        return { error: sanitizeAuthError(error.message) };
+      }
+      if (data.session && data.user) {
+        runtime.repository.setActiveUserId(data.user.id);
+        await hydrateUser(data.user.id);
+        setRoute('dashboard');
+        return { error: null };
+      }
+      return {
+        error: null,
+        message: 'Check your email to confirm your account before signing in.',
+      };
+    },
+    [hydrateUser, runtime],
+  );
+
+  const sendMagicLink = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      if (runtime.useMocks || !runtime.supabaseClient) {
+        return { error: 'Magic links are disabled in offline mock mode.' };
+      }
+      const { error } = await runtime.supabaseClient.auth.signInWithOtp({
+        email: email.trim(),
+        options: {
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
+      });
+      if (error) {
+        return { error: sanitizeAuthError(error.message) };
+      }
+      return {
+        error: null,
+        message: 'Magic link sent. Check your inbox to open Cadence.',
+      };
+    },
+    [runtime],
   );
 
   const signOut = useCallback(async () => {
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      await supabase.auth.signOut();
+    if (runtime.supabaseClient) {
+      await runtime.supabaseClient.auth.signOut();
     }
-    mockDb.setActiveUserId(null);
+    runtime.repository.setActiveUserId(null);
     setProfile(null);
     setSkills([]);
     setRoute('dashboard');
-  }, []);
+  }, [runtime]);
 
-  const refreshSkills = useCallback(() => {
-    const activeId = profile?.id ?? mockDb.getActiveUserId();
+  const refreshSkills = useCallback(async () => {
+    const activeId = profile?.id ?? runtime.repository.getActiveUserId();
     if (!activeId) return;
-    const latestProfile = mockDb.getProfile(activeId);
-    if (latestProfile) setProfile(latestProfile);
-    setSkills(mockDb.getSkillLevels(activeId));
-  }, [profile?.id]);
+    await hydrateUser(activeId);
+  }, [hydrateUser, profile?.id, runtime.repository]);
 
   const updateInterests = useCallback(
-    (interests: string[]) => {
+    async (interests: string[]) => {
       if (!profile) return;
-      const updated = mockDb.updateProfile(profile.id, { interests });
-      if (updated) setProfile(updated);
+      const updated = await runtime.repository.updateProfile(profile.id, { interests });
+      setProfile(updated);
     },
-    [profile],
+    [profile, runtime.repository],
   );
 
   const getSkillLevel = useCallback(
@@ -188,6 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(
     () => ({
+      runtime,
       profile,
       skills,
       isOfflineMode: offline,
@@ -200,12 +316,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTheme,
       signInDemo,
       signInWithEmail,
+      signUpWithEmail,
+      sendMagicLink,
       signOut,
       refreshSkills,
       updateInterests,
       getSkillLevel,
     }),
     [
+      runtime,
       profile,
       skills,
       offline,
@@ -216,6 +335,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleTheme,
       signInDemo,
       signInWithEmail,
+      signUpWithEmail,
+      sendMagicLink,
       signOut,
       refreshSkills,
       updateInterests,

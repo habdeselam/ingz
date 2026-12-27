@@ -2,6 +2,7 @@ import { getClientEnv } from '../../config/env';
 import { normalizeForHash, sha256Hex } from '../../lib/hash';
 import { mockDb } from '../../lib/mockDb';
 import { getSupabaseClient } from '../../lib/supabase';
+import { AdapterError } from '../../repositories/errors';
 
 export interface TTSSynthesisResult {
   cacheHash: string;
@@ -97,7 +98,8 @@ export class WebSpeechTTSAdapter implements TTSAdapter {
 }
 
 /**
- * Production cached adapter backed by Supabase Storage `tts-cache` and Edge Function `tts-synthesize`.
+ * Fail-closed production cached adapter backed by Supabase Storage `tts-cache`
+ * and Edge Function `tts-synthesize`.
  */
 export class CachedEdgeTTSAdapter implements TTSAdapter {
   public async synthesize(
@@ -110,15 +112,21 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
     const supabase = getSupabaseClient();
 
     if (!supabase || !env.edgeFunctionBaseUrl) {
-      return new MockTTSAdapter().synthesize(text, voiceId);
+      throw new AdapterError('tts', 'Live TTS Edge Function is not configured.');
     }
 
     // Check shared cache first to minimize 2-year TTS API spend.
-    const { data: cacheRow } = await supabase
+    const { data: cacheRow, error: cacheError } = await supabase
       .from('tts_audio_cache')
       .select('storage_path, duration_ms')
       .eq('cache_hash', cacheHash)
       .maybeSingle();
+
+    if (cacheError) {
+      throw new AdapterError('tts', `TTS cache lookup failed: ${cacheError.message}`, {
+        cause: cacheError,
+      });
+    }
 
     if (cacheRow?.storage_path) {
       const { data: signed } = await supabase.storage
@@ -140,7 +148,7 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
     if (!token) {
-      return new WebSpeechTTSAdapter().synthesize(text, voiceId);
+      throw new AdapterError('tts', 'Authenticated session required for TTS synthesis.');
     }
 
     const res = await fetch(`${env.edgeFunctionBaseUrl}/tts-synthesize`, {
@@ -153,7 +161,7 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
     });
 
     if (!res.ok) {
-      return new WebSpeechTTSAdapter().synthesize(text, voiceId);
+      throw new AdapterError('tts', `TTS Edge Function failed with HTTP ${res.status}`);
     }
 
     const payload = (await res.json()) as {

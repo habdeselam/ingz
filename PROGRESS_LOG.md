@@ -68,3 +68,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `style(format): apply Prettier formatting across codebase`
 - **Checks:** typecheck PASS, lint PASS, tests 34/34 PASS (8 files; 30-day soak test: 120 items, 0 dupes, 0 pairs >= 0.85), format:check PASS, build + PWA PASS (dist/assets 417.98 kB).
 - **Status:** Completed
+
+## Review Loop Round 1 — Auth Onboarding Trigger & Fail-Closed Runtime Factory
+- **Branch:** `feat/hardening-r1-auth-runtime-factory` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(auth): add hardened handle_new_user onboarding trigger migration`
+  - `feat(runtime): add CoachRepository contract, fail-closed SupabaseCoachRepository, and runtimeFactory`
+  - `refactor(ui): wire AppContext, AuthScreen modes, and all studios to runtimeFactory`
+  - `test(hardening-r1): add runtimeFactory, authScreen, onboarding trigger, and mockDb-boundary audit tests`
+- **Checks:** typecheck PASS, lint PASS, tests 43/43 PASS (10 files), build + PWA PASS (dist/assets 439.90 kB), format:check PASS.
+- **Status:** Completed (sending Round 2 packet to Gemini)

@@ -1,30 +1,59 @@
 import { CheckCircle2, Target } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { L1Transfer, MasteryStatus, MistakePattern } from '../../domain/types';
-import {
-  AdaptiveEngineService,
-  RESOLVED_STREAK_THRESHOLD,
-} from '../../services/adaptiveEngineService';
+import { RESOLVED_STREAK_THRESHOLD } from '../../services/adaptiveEngineService';
 import { useApp } from '../../state/AppContext';
-
-const adaptiveEngine = new AdaptiveEngineService();
 
 const STATUS_STYLE: Record<MasteryStatus, { label: string; color: string; bg: string }> = {
   active: { label: 'Active', color: 'var(--status-danger)', bg: 'var(--status-danger-bg)' },
-  improving: { label: 'Improving', color: 'var(--status-warning)', bg: 'var(--status-warning-bg)' },
-  resolved: { label: 'Resolved', color: 'var(--status-positive)', bg: 'var(--status-positive-bg)' },
+  improving: {
+    label: 'Improving',
+    color: 'var(--status-warning)',
+    bg: 'var(--status-warning-bg)',
+  },
+  resolved: {
+    label: 'Resolved',
+    color: 'var(--status-positive)',
+    bg: 'var(--status-positive-bg)',
+  },
 };
 
 export function WeaknessDrillQueue() {
-  const { profile, setPracticeTab, setRoute } = useApp();
+  const { runtime, profile, setPracticeTab, setRoute } = useApp();
   const [statusFilter, setStatusFilter] = useState<'all' | MasteryStatus>('all');
   const [l1Filter, setL1Filter] = useState<'all' | L1Transfer>('all');
-  const [, setTick] = useState(0);
+  const [allPatterns, setAllPatterns] = useState<MistakePattern[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
-  const allPatterns: MistakePattern[] = profile
-    ? adaptiveEngine.getWeaknessQueue(profile.id, true)
-    : [];
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!profile) {
+        setAllPatterns([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const rows = await runtime.adaptive.getWeaknessQueue(profile.id, true);
+        if (active) setAllPatterns(rows);
+      } catch (err) {
+        if (active) {
+          setErrorMsg(err instanceof Error ? err.message : 'Unable to load weakness queue.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [profile, runtime, tick]);
 
   const filtered = allPatterns.filter((item) => {
     if (statusFilter !== 'all' && item.masteryStatus !== statusFilter) return false;
@@ -32,10 +61,15 @@ export function WeaknessDrillQueue() {
     return true;
   });
 
-  const handleMarkClean = (pattern: MistakePattern) => {
+  const handleMarkClean = async (pattern: MistakePattern) => {
     if (!profile) return;
-    adaptiveEngine.recordCleanAttempt(profile.id, pattern.skill, [pattern.patternCode]);
-    setTick((prev) => prev + 1);
+    setErrorMsg(null);
+    try {
+      await runtime.adaptive.recordCleanAttempt(profile.id, pattern.skill, [pattern.patternCode]);
+      setTick((prev) => prev + 1);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to record clean drill.');
+    }
   };
 
   return (
@@ -47,6 +81,19 @@ export function WeaknessDrillQueue() {
           to reach improving, and 4 clean attempts to resolve.
         </p>
       </header>
+
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <div
@@ -100,7 +147,11 @@ export function WeaknessDrillQueue() {
         </label>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <section className="surface-card p-6 text-sm" style={{ color: 'var(--ink-secondary)' }}>
+          Loading recurring patterns...
+        </section>
+      ) : filtered.length === 0 ? (
         <section className="surface-card p-6 space-y-3">
           <div className="flex items-center gap-2.5">
             <Target
@@ -202,7 +253,7 @@ export function WeaknessDrillQueue() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleMarkClean(item)}
+                    onClick={() => void handleMarkClean(item)}
                     className="btn-secondary"
                   >
                     <CheckCircle2 size={15} strokeWidth={1.75} aria-hidden="true" />

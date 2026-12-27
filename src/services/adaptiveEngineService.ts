@@ -10,9 +10,9 @@ import type {
   SkillType,
 } from '../domain/types';
 import { stableId } from '../lib/hash';
-import { ALL_SKILLS, mockDb } from '../lib/mockDb';
+import { defaultMockCoachRepository } from '../repositories/mockCoachRepository';
+import type { CoachRepository } from '../repositories/types';
 import {
-  cosineSimilarity,
   DeterministicLocalEmbeddingAdapter,
   type EmbeddingAdapter,
 } from './adapters/embeddingAdapter';
@@ -20,6 +20,8 @@ import { MockLLMAdapter } from './adapters/llmAdapter';
 import { MockYouTubeTranscriptProvider } from './adapters/youtubeAdapter';
 import { AIGradingService } from './aiGradingService';
 import { YouTubePipelineService } from './youtubePipelineService';
+
+const ALL_SKILLS: readonly SkillType[] = ['listening', 'speaking', 'thinking', 'writing'];
 
 export const IMPROVING_STREAK_THRESHOLD = 2;
 export const RESOLVED_STREAK_THRESHOLD = 4;
@@ -132,33 +134,38 @@ export interface LevelUpRetestOutcome {
  * - Mistake Memory upsert & mastery transitions (active -> improving -> resolved)
  * - 2-Year Anti-Redundancy procedural Daily Session Builder (item_key + cosine < 0.85)
  * - Periodic Level-Up Re-test trigger & atomic promotion/hold/demotion rules
+ *
+ * Uses CoachRepository strictly — zero direct mockDb imports.
  */
 export class AdaptiveEngineService {
+  private readonly repository: CoachRepository;
   private readonly embeddings: EmbeddingAdapter;
   private readonly youtube: YouTubePipelineService;
   private readonly grading: AIGradingService;
   private seedCounter = 0;
 
   constructor(options?: {
+    repository?: CoachRepository;
     embeddings?: EmbeddingAdapter;
     youtube?: YouTubePipelineService;
     grading?: AIGradingService;
   }) {
+    this.repository = options?.repository ?? defaultMockCoachRepository;
     this.embeddings = options?.embeddings ?? new DeterministicLocalEmbeddingAdapter();
     const sharedLlm = new MockLLMAdapter();
     this.youtube =
       options?.youtube ??
-      new YouTubePipelineService(new MockYouTubeTranscriptProvider(), sharedLlm);
-    this.grading = options?.grading ?? new AIGradingService(sharedLlm);
+      new YouTubePipelineService(new MockYouTubeTranscriptProvider(), sharedLlm, this.repository);
+    this.grading = options?.grading ?? new AIGradingService(sharedLlm, undefined, this.repository);
   }
 
-  public recordMistakes(
+  public async recordMistakes(
     userId: string,
     skill: SkillType,
     mistakes: DetectedMistake[],
-  ): MistakePattern[] {
+  ): Promise<MistakePattern[]> {
     const now = new Date().toISOString();
-    const existingList = mockDb.getMistakePatterns(userId);
+    const existingList = await this.repository.getMistakePatterns(userId);
     const updated: MistakePattern[] = [];
 
     for (const item of mistakes) {
@@ -177,8 +184,7 @@ export class AdaptiveEngineService {
           resolvedAt: null,
           updatedAt: now,
         };
-        mockDb.upsertMistakePattern(next);
-        updated.push(next);
+        updated.push(await this.repository.upsertMistakePattern(next));
       } else {
         const created: MistakePattern = {
           id: stableId('mp'),
@@ -199,21 +205,20 @@ export class AdaptiveEngineService {
           createdAt: now,
           updatedAt: now,
         };
-        mockDb.upsertMistakePattern(created);
-        updated.push(created);
+        updated.push(await this.repository.upsertMistakePattern(created));
       }
     }
 
     return updated;
   }
 
-  public recordCleanAttempt(
+  public async recordCleanAttempt(
     userId: string,
     _skill: SkillType,
     drilledPatternCodes: string[],
-  ): MistakePattern[] {
+  ): Promise<MistakePattern[]> {
     const now = new Date().toISOString();
-    const existingList = mockDb.getMistakePatterns(userId);
+    const existingList = await this.repository.getMistakePatterns(userId);
     const changed: MistakePattern[] = [];
 
     for (const code of drilledPatternCodes) {
@@ -234,15 +239,17 @@ export class AdaptiveEngineService {
         resolvedAt: masteryStatus === 'resolved' ? (found.resolvedAt ?? now) : null,
         updatedAt: now,
       };
-      mockDb.upsertMistakePattern(next);
-      changed.push(next);
+      changed.push(await this.repository.upsertMistakePattern(next));
     }
 
     return changed;
   }
 
-  public getWeaknessQueue(userId: string, includeResolved = false): MistakePattern[] {
-    const rows = mockDb.getMistakePatterns(userId);
+  public async getWeaknessQueue(
+    userId: string,
+    includeResolved = false,
+  ): Promise<MistakePattern[]> {
+    const rows = await this.repository.getMistakePatterns(userId);
     const filtered = includeResolved
       ? rows
       : rows.filter((row) => row.masteryStatus !== 'resolved');
@@ -260,19 +267,11 @@ export class AdaptiveEngineService {
     });
   }
 
-  /**
-   * Returns every skill whose sessionsSinceRetest reached its retestThreshold (10-15).
-   */
-  public getDueRetests(userId: string): SkillLevel[] {
-    return mockDb
-      .getSkillLevels(userId)
-      .filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
+  public async getDueRetests(userId: string): Promise<SkillLevel[]> {
+    const levels = await this.repository.getSkillLevels(userId);
+    return levels.filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
   }
 
-  /**
-   * Checks exact item_key exclusion AND cosine similarity < threshold (default 0.85)
-   * against all previously seen embeddings for this user + skill.
-   */
   public async isRedundantForUser(
     userId: string,
     skill: SkillType,
@@ -280,19 +279,17 @@ export class AdaptiveEngineService {
     embedding: number[],
     threshold = SIMILARITY_THRESHOLD,
   ): Promise<{ isRedundant: boolean; maxSimilarity: number }> {
-    const seen = mockDb.getSeenItems(userId, skill);
-    if (seen.some((row) => row.itemKey === itemKey)) {
-      return { isRedundant: true, maxSimilarity: 1 };
-    }
-    let maxSim = 0;
-    for (const row of seen) {
-      const sim = cosineSimilarity(embedding, row.embedding);
-      if (sim > maxSim) maxSim = sim;
-      if (sim >= threshold) {
-        return { isRedundant: true, maxSimilarity: sim };
-      }
-    }
-    return { isRedundant: false, maxSimilarity: maxSim };
+    const result = await this.repository.checkPromptRedundancy(
+      userId,
+      skill,
+      itemKey,
+      embedding,
+      threshold,
+    );
+    return {
+      isRedundant: result.isRedundant,
+      maxSimilarity: result.maxSimilarity,
+    };
   }
 
   private buildProceduralCandidate(
@@ -346,32 +343,36 @@ export class AdaptiveEngineService {
     };
   }
 
-  /**
-   * Builds a 4-skill daily adaptive session combining independent CEFR levels,
-   * user interests, active mistake_patterns, unseen YouTube clips, and strict
-   * pgvector-equivalent anti-redundancy checks (< 0.85 cosine similarity).
-   */
   public async buildDailySession(
     userId: string,
     options?: { dayIndex?: number; similarityThreshold?: number },
   ): Promise<DailySessionPlan> {
-    const profile = mockDb.getProfile(userId);
-    const skills = mockDb.getSkillLevels(userId);
+    const [profile, skills, activeMistakes] = await Promise.all([
+      this.repository.getProfile(userId),
+      this.repository.getSkillLevels(userId),
+      this.getWeaknessQueue(userId, false),
+    ]);
     if (!profile || skills.length === 0) {
       throw new Error(`Learner profile ${userId} is not initialized.`);
     }
 
     const threshold = options?.similarityThreshold ?? SIMILARITY_THRESHOLD;
-    const dueRetestSkills = this.getDueRetests(userId).map((row) => row.skill);
-    const activeMistakes = this.getWeaknessQueue(userId, false);
+    const dueRetestSkills = skills
+      .filter((row) => row.sessionsSinceRetest >= row.retestThreshold)
+      .map((row) => row.skill);
     const targetedMistakeCodes = activeMistakes.slice(0, 3).map((m) => m.patternCode);
     const items: DailySessionItem[] = [];
     const now = new Date().toISOString();
 
-    const youtubeCandidates = await this.youtube.fetchCandidateVideos(
-      skills.find((s) => s.skill === 'listening')?.cefrLevel ?? 'B2',
-      profile.interests,
-    );
+    const listeningCefr = skills.find((s) => s.skill === 'listening')?.cefrLevel ?? 'B2';
+    const youtubeCandidates =
+      this.repository.mode === 'mock'
+        ? await this.youtube.fetchCandidateVideos(listeningCefr, profile.interests)
+        : [];
+    const storedUnseenClips =
+      this.repository.mode === 'supabase'
+        ? await this.repository.getUnseenListeningClips(userId, listeningCefr, profile.interests, 5)
+        : [];
 
     for (const skill of ALL_SKILLS) {
       const level = skills.find((s) => s.skill === skill)?.cefrLevel ?? 'B1';
@@ -380,8 +381,36 @@ export class AdaptiveEngineService {
       let acceptedEmbedding: number[] = [];
       let acceptedSignature = '';
 
-      // Prefer unseen real YouTube clip for listening when available and non-redundant.
-      if (skill === 'listening' && youtubeCandidates.length > 0) {
+      if (skill === 'listening' && storedUnseenClips.length > 0) {
+        for (const clip of storedUnseenClips) {
+          const itemKey = `clip:${clip.youtubeVideoId}:${clip.startSec}-${clip.endSec}`;
+          const topicSig = `clip|${clip.title}|${clip.startSec}-${clip.endSec}|${clip.verifiedCefr}`;
+          const embedding = await this.embeddings.embed(topicSig);
+          const check = await this.isRedundantForUser(
+            userId,
+            'listening',
+            itemKey,
+            embedding,
+            threshold,
+          );
+          if (!check.isRedundant) {
+            accepted = {
+              skill: 'listening',
+              itemKind: 'clip',
+              itemKey,
+              title: clip.title,
+              promptText: `Listen with subtitles hidden (${clip.durationSec}s, ${clip.wpm} WPM, ${clip.verifiedCefr}) and summarize the implied meaning.`,
+              targetCefr: level,
+              topicTags: clip.topicTags,
+              targetedMistakes: matchingMistake ? [matchingMistake.patternCode] : [],
+              clipId: clip.id,
+            };
+            acceptedEmbedding = embedding;
+            acceptedSignature = topicSig;
+            break;
+          }
+        }
+      } else if (skill === 'listening' && youtubeCandidates.length > 0) {
         const dayHint = options?.dayIndex ?? this.seedCounter;
         for (let idx = 0; idx < youtubeCandidates.length; idx += 1) {
           const candidate = youtubeCandidates[(dayHint + idx) % youtubeCandidates.length];
@@ -417,7 +446,6 @@ export class AdaptiveEngineService {
         }
       }
 
-      // Procedural combinatorial prompt generator (fallback for listening after exhausting clip catalog, primary for S/T/W).
       if (!accepted) {
         for (let attempt = 0; attempt < 250; attempt += 1) {
           const candidate = this.buildProceduralCandidate(
@@ -458,7 +486,7 @@ export class AdaptiveEngineService {
         throw new Error(`Unable to generate non-redundant prompt for skill ${skill}`);
       }
 
-      mockDb.addSeenItem({
+      await this.repository.addSeenItem({
         id: stableId('seen'),
         userId,
         skill,
@@ -483,7 +511,7 @@ export class AdaptiveEngineService {
       items,
     });
 
-    mockDb.addSession({
+    await this.repository.addSession({
       id: sessionId,
       userId,
       sessionType: 'daily',
@@ -497,16 +525,13 @@ export class AdaptiveEngineService {
     return plan;
   }
 
-  /**
-   * Executes a periodic level_up_test using EVAL_MODEL, applies promotion (+1),
-   * hold (0), or demotion (-1) rules, and resets sessionsSinceRetest = 0 atomically.
-   */
   public async runLevelUpRetest(
     userId: string,
     skill: SkillType,
     submission: RetestSubmission,
   ): Promise<LevelUpRetestOutcome> {
-    const current = mockDb.getSkillLevels(userId).find((row) => row.skill === skill);
+    const levels = await this.repository.getSkillLevels(userId);
+    const current = levels.find((row) => row.skill === skill);
     if (!current) {
       throw new Error(`Missing skill_level row for ${userId}/${skill}`);
     }
@@ -528,7 +553,7 @@ export class AdaptiveEngineService {
       graded.result.rubric.dimensions,
     );
 
-    const updatedSkill = mockDb.applyLevelUpRetestAtomic(
+    const updatedSkill = await this.repository.applyLevelUpRetestAtomic(
       userId,
       skill,
       decision.newCefr,

@@ -16,8 +16,8 @@ import type {
   WritingGradingResult,
 } from '../domain/types';
 import { stableId } from '../lib/hash';
-import { mockDb } from '../lib/mockDb';
-import { getSupabaseClient } from '../lib/supabase';
+import { defaultMockCoachRepository } from '../repositories/mockCoachRepository';
+import type { CoachRepository } from '../repositories/types';
 import { detectL1TransfersInText, type LLMAdapter } from './adapters/llmAdapter';
 import { MockTTSAdapter, type TTSAdapter, type TTSSynthesisResult } from './adapters/ttsAdapter';
 
@@ -114,10 +114,16 @@ function buildFallbackPlacement(submission: PlacementSubmission): PlacementResul
 export class AIGradingService {
   private readonly llm: LLMAdapter;
   private readonly tts: TTSAdapter;
+  private readonly repository: CoachRepository;
 
-  constructor(llm: LLMAdapter, tts: TTSAdapter = new MockTTSAdapter()) {
+  constructor(
+    llm: LLMAdapter,
+    tts: TTSAdapter = new MockTTSAdapter(),
+    repository: CoachRepository = defaultMockCoachRepository,
+  ) {
     this.llm = llm;
     this.tts = tts;
+    this.repository = repository;
   }
 
   public async synthesizeRewrite(
@@ -194,9 +200,9 @@ export class AIGradingService {
     const usedFallback = parsed === null;
     const finalResult = parsed ?? buildFallbackPlacement(submission);
 
-    // Record placement session & commit all 4 skill_levels atomically
+    // Record placement session & commit all 4 skill_levels atomically via repository (fail-closed in live mode).
     const sessionId = stableId('sess_placement');
-    mockDb.addSession({
+    await this.repository.addSession({
       id: sessionId,
       userId: submission.userId,
       sessionType: 'placement',
@@ -233,21 +239,11 @@ export class AIGradingService {
       },
     };
 
-    const supabase = getSupabaseClient();
-    let updatedSkills: SkillLevel[];
-    if (supabase) {
-      const { data, error } = await supabase.rpc('commit_placement_results', {
-        p_session_id: sessionId,
-        p_levels: skillPayload,
-      });
-      if (!error && Array.isArray(data)) {
-        updatedSkills = mockDb.commitPlacementAtomic(submission.userId, sessionId, skillPayload);
-      } else {
-        updatedSkills = mockDb.commitPlacementAtomic(submission.userId, sessionId, skillPayload);
-      }
-    } else {
-      updatedSkills = mockDb.commitPlacementAtomic(submission.userId, sessionId, skillPayload);
-    }
+    const updatedSkills = await this.repository.commitPlacementAtomic(
+      submission.userId,
+      sessionId,
+      skillPayload,
+    );
 
     return {
       result: finalResult,

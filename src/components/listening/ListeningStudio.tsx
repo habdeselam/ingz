@@ -1,23 +1,13 @@
 import { CheckCircle2, Eye, Headphones, Mic } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListeningClip, ListeningQuestion } from '../../domain/types';
-import { mockDb } from '../../lib/mockDb';
-import { MockLLMAdapter } from '../../services/adapters/llmAdapter';
-import { MockYouTubeTranscriptProvider } from '../../services/adapters/youtubeAdapter';
-import { AIGradingService } from '../../services/aiGradingService';
-import { YouTubePipelineService } from '../../services/youtubePipelineService';
 import { useApp } from '../../state/AppContext';
 import { AudioRecorder } from '../audio/AudioRecorder';
 import { CefrBadge } from '../layout/CefrBadge';
 import { YouTubeClipPlayer } from './YouTubeClipPlayer';
 
-const transcriptProvider = new MockYouTubeTranscriptProvider();
-const llmAdapter = new MockLLMAdapter();
-const pipeline = new YouTubePipelineService(transcriptProvider, llmAdapter);
-const gradingService = new AIGradingService(llmAdapter);
-
 export function ListeningStudio() {
-  const { profile, getSkillLevel, refreshSkills, isOfflineMode } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills, isOfflineMode } = useApp();
   const [clip, setClip] = useState<ListeningClip | null>(null);
   const [questionSet, setQuestionSet] = useState<ListeningQuestion | null>(null);
   const [cacheHit, setCacheHit] = useState(false);
@@ -29,6 +19,7 @@ export function ListeningStudio() {
   const [summaryScore, setSummaryScore] = useState<number | null>(null);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const learnerCefr = getSkillLevel('listening')?.cefrLevel ?? 'B2';
   const interests = profile?.interests ?? ['technology', 'career'];
@@ -37,59 +28,105 @@ export function ListeningStudio() {
     let active = true;
     async function loadClip() {
       setLoading(true);
+      setErrorMsg(null);
       setSubmitted(false);
       setTranscriptOpen(false);
       setAnswers({});
       setSummaryText('');
       setSummaryScore(null);
 
-      const candidates = await pipeline.fetchCandidateVideos(learnerCefr, interests);
-      const chosen = candidates[clipIdx % candidates.length];
-      const built = await pipeline.buildClipFromCandidate(chosen, 0);
-      if (!built || !active) return;
-      const qResult = await pipeline.generateQuestions(built, learnerCefr);
-      if (!active) return;
-      setClip(built);
-      setQuestionSet(qResult.data);
-      setCacheHit(qResult.fromCache);
-      setLoading(false);
+      try {
+        let built: ListeningClip | null = null;
+        if (!runtime.useMocks && profile) {
+          const unseen = await runtime.repository.getUnseenListeningClips(
+            profile.id,
+            learnerCefr,
+            interests,
+            5,
+          );
+          built = unseen[clipIdx % Math.max(1, unseen.length)] ?? null;
+        }
+        if (!built && runtime.useMocks) {
+          const candidates = await runtime.youtube.fetchCandidateVideos(learnerCefr, interests);
+          const chosen = candidates[clipIdx % candidates.length];
+          built = await runtime.youtube.buildClipFromCandidate(chosen, 0);
+        }
+        if (!built) {
+          if (active) {
+            setErrorMsg('No listening clips available yet. Seed youtube_channels to load clips.');
+            setLoading(false);
+          }
+          return;
+        }
+        const qResult = await runtime.youtube.generateQuestions(built, learnerCefr);
+        if (!active) return;
+        setClip(built);
+        setQuestionSet(qResult.data);
+        setCacheHit(qResult.fromCache);
+        setLoading(false);
+      } catch (err) {
+        if (!active) return;
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load listening clip.');
+        setLoading(false);
+      }
     }
     void loadClip();
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipIdx, learnerCefr]);
+  }, [clipIdx, learnerCefr, runtime]);
 
   const handleSubmit = async () => {
     if (!profile || !clip || !questionSet) return;
-    const correctCount = questionSet.questions.filter(
-      (q) => answers[q.id] === q.correctIndex,
-    ).length;
-    const qScore = Math.round((correctCount / questionSet.questions.length) * 100);
-    const graded = await gradingService.gradeAttempt({
-      skill: 'listening',
-      sessionType: 'daily',
-      prompt: questionSet.summaryPrompt,
-      transcript: summaryText || 'Spoken summary captured via microphone.',
-      fillerCount: 0,
-      pauseEvents: [],
-      responseLatencyMs: null,
-      targetCefr: learnerCefr,
-    });
-    const combined = Math.round(qScore * 0.6 + graded.result.rubric.overallScore * 0.4);
-    setSummaryScore(combined);
-    setSubmitted(true);
-    mockDb.recordSkillSessionCompletion(profile.id, 'listening', combined);
-    refreshSkills();
+    setErrorMsg(null);
+    try {
+      const correctCount = questionSet.questions.filter(
+        (q) => answers[q.id] === q.correctIndex,
+      ).length;
+      const qScore = Math.round((correctCount / questionSet.questions.length) * 100);
+      const graded = await runtime.grading.gradeAttempt({
+        skill: 'listening',
+        sessionType: 'daily',
+        prompt: questionSet.summaryPrompt,
+        transcript: summaryText || 'Spoken summary captured via microphone.',
+        fillerCount: 0,
+        pauseEvents: [],
+        responseLatencyMs: null,
+        targetCefr: learnerCefr,
+      });
+      const combined = Math.round(qScore * 0.6 + graded.result.rubric.overallScore * 0.4);
+      setSummaryScore(combined);
+      setSubmitted(true);
+      await runtime.repository.recordSkillSessionCompletion(profile.id, 'listening', combined);
+      await refreshSkills();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to grade summary right now.');
+    }
   };
 
-  if (loading || !clip || !questionSet) {
+  if (loading) {
     return (
       <section className="surface-card p-6 text-sm" style={{ color: 'var(--ink-secondary)' }}>
         Slicing 45–90s human YouTube clip and verifying WPM + slang density...
       </section>
     );
+  }
+
+  if (errorMsg && !clip) {
+    return (
+      <section
+        role="alert"
+        className="surface-card p-6 text-sm"
+        style={{ color: 'var(--status-danger)', backgroundColor: 'var(--status-danger-bg)' }}
+      >
+        {errorMsg}
+      </section>
+    );
+  }
+
+  if (!clip || !questionSet) {
+    return null;
   }
 
   return (
@@ -117,6 +154,19 @@ export function ListeningStudio() {
           Next clip
         </button>
       </header>
+
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
 
       <section className="surface-card p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-metric">
