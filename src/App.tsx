@@ -2,22 +2,12 @@ import { LogOut } from 'lucide-react';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { SkillDashboard } from './components/dashboard/SkillDashboard';
 import { AppShell } from './components/layout/AppShell';
+import { ListeningStudio } from './components/listening/ListeningStudio';
 import { PlacementFlow } from './components/placement/PlacementFlow';
 import { SpeakingThinkingStudio } from './components/practice/SpeakingThinkingStudio';
 import { WeaknessDrillQueue } from './components/weaknesses/WeaknessDrillQueue';
 import { WritingStudio } from './components/writing/WritingStudio';
 import { AppProvider, useApp } from './state/AppContext';
-
-function StudioPlaceholder({ title, description }: { title: string; description: string }) {
-  return (
-    <section className="surface-card p-6 space-y-2">
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      <p className="text-sm max-w-[60ch]" style={{ color: 'var(--ink-secondary)' }}>
-        {description}
-      </p>
-    </section>
-  );
-}
 
 function ProfileView() {
   const { profile, signOut, isOfflineMode } = useApp();
@@ -89,10 +79,7 @@ function AppContent() {
         ) : practiceTab === 'writing' ? (
           <WritingStudio />
         ) : (
-          <StudioPlaceholder
-            title="Listening studio"
-            description="YouTube subtitle-free listening studio unlocks in Sprint 5."
-          />
+          <ListeningStudio />
         )
       ) : null}
       {route === 'weaknesses' ? <WeaknessDrillQueue /> : null}

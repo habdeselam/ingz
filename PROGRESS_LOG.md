@@ -48,3 +48,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(sprint-4): add writing diff, tone toggle, and mistake memory mastery tests`
 - **Checks:** typecheck PASS, lint PASS, tests 24/24 PASS, build + PWA PASS (dist/assets 373.53 kB).
 - **Status:** Completed
+
+## Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio
+- **Branch:** `feat/sprint-5-youtube-listening` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(listening): add pluggable YouTube transcript providers and seeded multi-CEFR human clips`
+  - `feat(listening): implement YouTubePipelineService with 45-90s slicer, dual WPM+slang verifier, and question cache`
+  - `feat(ui): build subtitle-free YouTubeClipPlayer and Listening Studio with summary follow-up`
+  - `test(sprint-5): add YouTube slicer, dual WPM+slang CEFR, cache, and Listening Studio tests`
+- **Checks:** typecheck PASS, lint PASS, tests 29/29 PASS, build + PWA PASS (dist/assets 403.98 kB).
+- **Status:** Completed
