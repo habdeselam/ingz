@@ -1,5 +1,6 @@
 import { Mic, ShieldCheck, Zap } from 'lucide-react';
 import { useState } from 'react';
+import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import type { AttemptGradingResult, WordTimestamp } from '../../domain/types';
 import { stableId } from '../../lib/hash';
 import { uploadRecordingBlob } from '../../lib/storage';
@@ -106,7 +107,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
           const gap = prev ? word.startMs - prev.endMs : 0;
           return (
             <span key={`${word.word}-${idx}`} className="inline-flex items-center gap-1.5">
-              {gap >= 700 ? (
+              {gap >= PAUSE_EVENT_THRESHOLD_MS ? (
                 <span
                   className="px-1.5 py-0.5 rounded text-[11px] font-mono-metric"
                   style={{
@@ -278,7 +279,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                   className="text-xs font-mono-metric mt-0.5"
                   style={{ color: 'var(--ink-secondary)' }}
                 >
-                  Fillers: {sttResult.fillerCount} · Pauses (&gt;= 700ms):{' '}
+                  Fillers: {sttResult.fillerCount} · Pauses (&gt;= {PAUSE_EVENT_THRESHOLD_MS}ms):{' '}
                   {sttResult.pauseEvents.length}
                   {storagePath ? ` · Stored: ${storagePath}` : ''}
                 </p>
