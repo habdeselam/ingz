@@ -25,7 +25,7 @@ export function CefrBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full font-mono-metric font-semibold leading-none border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]',
+        'inline-flex items-center gap-1.5 rounded-full font-mono-metric font-semibold leading-none border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--on-accent-soft)]',
         sizeClass,
         className,
       )}

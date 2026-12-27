@@ -5,10 +5,15 @@ import { SKILL_LABELS } from '../../domain/cefr';
 import type { ListeningClip, PlacementResult, SkillType } from '../../domain/types';
 import { stableId } from '../../lib/hash';
 import { uploadRecordingBlob } from '../../lib/storage';
+import { cn } from '../../lib/utils';
 import { useApp } from '../../state/AppContext';
 import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
 import { CefrBadge } from '../layout/CefrBadge';
 import { YouTubeClipPlayer } from '../listening/YouTubeClipPlayer';
+import { Button } from '../ui/button';
+import { Card, CardContent } from '../ui/card';
+import { Label } from '../ui/label';
+import { Textarea } from '../ui/textarea';
 
 interface DiagnosticQuestion {
   id: string;
@@ -303,12 +308,12 @@ export function PlacementFlow() {
   ];
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <header className="space-y-2">
-        <h1 className="text-2xl md:text-3xl font-semibold tracking-tight">
+    <div className="space-y-6 max-w-4xl surface-enter">
+      <header className="space-y-1">
+        <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">
           Performance placement diagnostic
         </h1>
-        <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
           Assigns an independent CEFR tier (A1–C2) to each skill. Accents are never penalized.
         </p>
       </header>
@@ -316,11 +321,7 @@ export function PlacementFlow() {
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-lg"
-          style={{
-            backgroundColor: 'var(--status-danger-bg)',
-            color: 'var(--status-danger)',
-          }}
+          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
@@ -335,20 +336,14 @@ export function PlacementFlow() {
             return (
               <li
                 key={item.label}
-                className="flex items-center justify-center gap-1.5 min-h-[40px] px-2 rounded-lg text-xs font-medium"
-                style={{
-                  backgroundColor: active
-                    ? 'var(--accent-soft)'
+                className={cn(
+                  'flex items-center justify-center gap-1.5 min-h-[42px] px-2 rounded-[var(--radius-control)] border text-xs font-medium transition-colors duration-100',
+                  active
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--on-accent-soft)] font-semibold'
                     : done
-                      ? 'var(--status-positive-bg)'
-                      : 'var(--bg-inset)',
-                  color: active
-                    ? 'var(--accent)'
-                    : done
-                      ? 'var(--status-positive)'
-                      : 'var(--ink-secondary)',
-                  border: `1px solid ${active ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                }}
+                      ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--on-positive-soft)]'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--ink-secondary)]',
+                )}
               >
                 <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
                 <span className="hidden sm:inline">{item.label}</span>
@@ -359,319 +354,293 @@ export function PlacementFlow() {
       ) : null}
 
       {stage === 0 ? (
-        <section className="surface-card p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold">1. Listening (subtitles hidden)</h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              Watch the real human clip slice below with captions locked off, then answer the
-              implicit questions.
-            </p>
-          </div>
-
-          {loadingClip ? (
-            <div className="surface-inset p-6 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              Fetching a real 45–90s YouTube clip and verifying captions remain hidden...
-            </div>
-          ) : clip ? (
-            <YouTubeClipPlayer
-              videoId={clip.youtubeVideoId}
-              title={clip.title}
-              startSec={clip.startSec}
-              endSec={clip.endSec}
-              speakerLabel={clip.speakerLabel}
-              accentRegion={clip.accentRegion}
-              offlineMode={isOfflineMode}
-            />
-          ) : (
-            <div className="surface-inset p-4 space-y-3 text-sm">
-              <p style={{ color: clipError ? 'var(--status-danger)' : 'var(--ink-secondary)' }}>
-                {clipError ??
-                  'Could not load a live YouTube clip yet. Check your connection and retry.'}
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-5">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold tracking-[-0.015em]">
+                1. Listening (subtitles hidden)
+              </h2>
+              <p className="text-sm text-[var(--ink-secondary)]">
+                Watch the real human clip slice below with captions locked off, then answer the
+                implicit questions.
               </p>
-              <button
-                type="button"
-                onClick={() => setClipRetryTick((prev) => prev + 1)}
-                className="btn-secondary"
-              >
-                Retry loading clip
-              </button>
             </div>
-          )}
 
-          {diagnosticQuestions.map((q) => (
-            <fieldset key={q.id} className="space-y-2">
-              <legend className="text-sm font-medium">{q.prompt}</legend>
-              <div className="space-y-2">
-                {q.options.map((option, optIdx) => {
-                  const selected = answers[q.id] === optIdx;
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
-                      className="w-full text-left min-h-[44px] px-3.5 py-2 rounded-lg text-sm cursor-pointer"
-                      style={{
-                        backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-inset)',
-                        border: `1px solid ${selected ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                        color: 'var(--ink-primary)',
-                      }}
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
+            {loadingClip ? (
+              <div className="surface-inset p-6 text-sm text-[var(--ink-secondary)]">
+                Fetching a real 45–90s YouTube clip and verifying captions remain hidden...
               </div>
-            </fieldset>
-          ))}
-          <div>
-            <label htmlFor="placement-listening-summary" className="block text-sm font-medium mb-1">
-              Short summary (1–2 sentences)
-            </label>
-            <textarea
-              id="placement-listening-summary"
-              rows={3}
-              value={listeningSummary}
-              onChange={(e) => setListeningSummary(e.target.value)}
-              placeholder={summaryPromptText}
-              className="w-full p-3 rounded-lg text-sm"
-              style={{
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                color: 'var(--ink-primary)',
-              }}
-            />
-          </div>
-          <div className="flex justify-end">
-            <button type="button" onClick={() => setStage(1)} className="btn-primary">
-              Continue to Speaking
-            </button>
-          </div>
-        </section>
+            ) : clip ? (
+              <YouTubeClipPlayer
+                videoId={clip.youtubeVideoId}
+                title={clip.title}
+                startSec={clip.startSec}
+                endSec={clip.endSec}
+                speakerLabel={clip.speakerLabel}
+                accentRegion={clip.accentRegion}
+                offlineMode={isOfflineMode}
+              />
+            ) : (
+              <div className="surface-inset p-4 space-y-3 text-sm">
+                <p
+                  className={
+                    clipError ? 'text-[var(--on-danger-soft)]' : 'text-[var(--ink-secondary)]'
+                  }
+                >
+                  {clipError ??
+                    'Could not load a live YouTube clip yet. Check your connection and retry.'}
+                </p>
+                <Button variant="secondary" onClick={() => setClipRetryTick((prev) => prev + 1)}>
+                  Retry loading clip
+                </Button>
+              </div>
+            )}
+
+            {diagnosticQuestions.map((q) => (
+              <fieldset key={q.id} className="space-y-2">
+                <legend className="text-sm font-medium">{q.prompt}</legend>
+                <div className="space-y-2">
+                  {q.options.map((option, optIdx) => {
+                    const selected = answers[q.id] === optIdx;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
+                        className={cn(
+                          'w-full text-left min-h-[44px] px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm cursor-pointer transition-colors duration-100',
+                          selected
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--on-accent-soft)] font-medium'
+                            : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
+                        )}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ))}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="placement-listening-summary">Short summary (1–2 sentences)</Label>
+              <Textarea
+                id="placement-listening-summary"
+                rows={3}
+                value={listeningSummary}
+                onChange={(e) => setListeningSummary(e.target.value)}
+                placeholder={summaryPromptText}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button onClick={() => setStage(1)}>Continue to Speaking</Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {stage === 1 ? (
-        <section className="surface-card p-6 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">2. Speaking output</h2>
-              <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                Prompt: Describe one technical or personal project you recently finished and the
-                main trade-off you had to make.
-              </p>
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold tracking-[-0.015em]">2. Speaking output</h2>
+                <p className="text-sm text-[var(--ink-secondary)] max-w-[54ch]">
+                  Prompt: Describe one technical or personal project you recently finished and the
+                  main trade-off you had to make.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setSpeakingTypeMode((prev) => !prev)}
+                className="shrink-0"
+              >
+                {speakingTypeMode ? 'Use microphone' : 'Type response instead'}
+              </Button>
             </div>
-            <button
-              type="button"
-              onClick={() => setSpeakingTypeMode((prev) => !prev)}
-              className="btn-secondary shrink-0"
-            >
-              {speakingTypeMode ? 'Use microphone' : 'Type response instead'}
-            </button>
-          </div>
 
-          {!speakingTypeMode ? (
-            <AudioRecorder
-              promptKey="placement-speaking"
-              maxSeconds={45}
-              disabled={transcribing}
-              onComplete={(capture) => void handleSpeakingCapture(capture)}
-            />
-          ) : (
-            <textarea
-              rows={4}
-              value={speakingText}
-              onChange={(e) => setSpeakingText(e.target.value)}
-              aria-label="Spoken response transcript"
-              placeholder="Type how you would say it aloud..."
-              className="w-full p-3 rounded-lg text-sm"
-              style={{
-                backgroundColor: 'var(--bg-inset)',
-                border: '1px solid var(--border-hairline)',
-                color: 'var(--ink-primary)',
-              }}
-            />
-          )}
+            {!speakingTypeMode ? (
+              <AudioRecorder
+                promptKey="placement-speaking"
+                maxSeconds={45}
+                disabled={transcribing}
+                onComplete={(capture) => void handleSpeakingCapture(capture)}
+              />
+            ) : (
+              <Textarea
+                rows={4}
+                value={speakingText}
+                onChange={(e) => setSpeakingText(e.target.value)}
+                aria-label="Spoken response transcript"
+                placeholder="Type how you would say it aloud..."
+              />
+            )}
 
-          {speakingTelemetry ? (
-            <p className="text-xs font-mono-metric" style={{ color: 'var(--ink-secondary)' }}>
-              Captured: {(speakingTelemetry.durationMs / 1000).toFixed(1)}s · Latency{' '}
-              {(speakingTelemetry.responseLatencyMs / 1000).toFixed(2)}s · Fillers{' '}
-              {speakingTelemetry.fillerCount} · Pauses (&gt;= {PAUSE_EVENT_THRESHOLD_MS}ms){' '}
-              {speakingTelemetry.pauseCount}
-            </p>
-          ) : null}
+            {speakingTelemetry ? (
+              <p className="text-xs font-mono-metric text-[var(--ink-secondary)]">
+                Captured: {(speakingTelemetry.durationMs / 1000).toFixed(1)}s · Latency{' '}
+                {(speakingTelemetry.responseLatencyMs / 1000).toFixed(2)}s · Fillers{' '}
+                {speakingTelemetry.fillerCount} · Pauses (&gt;= {PAUSE_EVENT_THRESHOLD_MS}ms){' '}
+                {speakingTelemetry.pauseCount}
+              </p>
+            ) : null}
 
-          <div className="flex justify-between">
-            <button type="button" onClick={() => setStage(0)} className="btn-secondary">
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={transcribing}
-              onClick={handleGoToThinking}
-              className="btn-primary"
-            >
-              Continue to Thinking
-            </button>
-          </div>
-        </section>
+            <div className="flex justify-between gap-3">
+              <Button variant="secondary" onClick={() => setStage(0)}>
+                Back
+              </Button>
+              <Button disabled={transcribing} onClick={handleGoToThinking}>
+                Continue to Thinking
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {stage === 2 ? (
-        <section className="surface-card p-6 space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold">3. Thinking in English (latency check)</h2>
-              <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                React immediately without translating mentally. Start latency is tracked
-                automatically.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setThinkingTypeMode((prev) => !prev)}
-              className="btn-secondary shrink-0"
-            >
-              {thinkingTypeMode ? 'Use microphone' : 'Type response instead'}
-            </button>
-          </div>
-          {THINKING_PROMPTS.map((prompt, idx) => (
-            <div key={prompt} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`thinking-${idx}`} className="text-sm font-medium">
-                  {prompt}
-                </label>
-                {thinkingLatencies[idx] > 0 ? (
-                  <span className="text-xs font-mono-metric" style={{ color: 'var(--accent)' }}>
-                    {(thinkingLatencies[idx] / 1000).toFixed(1)}s start
-                  </span>
-                ) : null}
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold tracking-[-0.015em]">
+                  3. Thinking in English (latency check)
+                </h2>
+                <p className="text-sm text-[var(--ink-secondary)] max-w-[54ch]">
+                  React immediately without translating mentally. Start latency is tracked
+                  automatically.
+                </p>
               </div>
-              {!thinkingTypeMode ? (
-                <AudioRecorder
-                  promptKey={`placement-thinking-${idx}`}
-                  countdownSeconds={20}
-                  disabled={transcribing}
-                  onComplete={(capture) => void handleThinkingCapture(idx, capture)}
-                />
-              ) : (
-                <textarea
-                  id={`thinking-${idx}`}
-                  rows={2}
-                  value={thinkingTexts[idx]}
-                  onChange={(e) => handleThinkingChange(idx, e.target.value)}
-                  placeholder="Start immediately in English..."
-                  className="w-full p-3 rounded-lg text-sm"
-                  style={{
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--ink-primary)',
-                  }}
-                />
-              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setThinkingTypeMode((prev) => !prev)}
+                className="shrink-0"
+              >
+                {thinkingTypeMode ? 'Use microphone' : 'Type response instead'}
+              </Button>
             </div>
-          ))}
-          <div className="flex justify-between">
-            <button type="button" onClick={() => setStage(1)} className="btn-secondary">
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={transcribing}
-              onClick={() => setStage(3)}
-              className="btn-primary"
-            >
-              Continue to Writing
-            </button>
-          </div>
-        </section>
+
+            {THINKING_PROMPTS.map((prompt, idx) => (
+              <div key={prompt} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor={`thinking-${idx}`}>{prompt}</Label>
+                  {thinkingLatencies[idx] > 0 ? (
+                    <span className="text-xs font-mono-metric text-[var(--on-accent-soft)] shrink-0">
+                      {(thinkingLatencies[idx] / 1000).toFixed(1)}s start
+                    </span>
+                  ) : null}
+                </div>
+                {!thinkingTypeMode ? (
+                  <AudioRecorder
+                    promptKey={`placement-thinking-${idx}`}
+                    countdownSeconds={20}
+                    disabled={transcribing}
+                    onComplete={(capture) => void handleThinkingCapture(idx, capture)}
+                  />
+                ) : (
+                  <Textarea
+                    id={`thinking-${idx}`}
+                    rows={2}
+                    value={thinkingTexts[idx]}
+                    onChange={(e) => handleThinkingChange(idx, e.target.value)}
+                    placeholder="Start immediately in English..."
+                  />
+                )}
+              </div>
+            ))}
+
+            <div className="flex justify-between gap-3">
+              <Button variant="secondary" onClick={() => setStage(1)}>
+                Back
+              </Button>
+              <Button disabled={transcribing} onClick={() => setStage(3)}>
+                Continue to Writing
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {stage === 3 ? (
-        <section className="surface-card p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold">4. Writing sample</h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              Write a short message to a manager explaining whether a release date should shift.
-            </p>
-          </div>
-          <textarea
-            rows={5}
-            value={writingDraft}
-            onChange={(e) => setWritingDraft(e.target.value)}
-            aria-label="Placement writing draft"
-            placeholder="Example: Whether we ship on Friday depends on fixing the login bug..."
-            className="w-full p-3 rounded-lg text-sm"
-            style={{
-              backgroundColor: 'var(--bg-inset)',
-              border: '1px solid var(--border-hairline)',
-              color: 'var(--ink-primary)',
-            }}
-          />
-          <div className="flex justify-between">
-            <button type="button" onClick={() => setStage(2)} className="btn-secondary">
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={grading}
-              onClick={() => void handleSubmit()}
-              className="btn-primary"
-            >
-              {grading ? 'Grading with EVAL_MODEL...' : 'Grade placement test'}
-            </button>
-          </div>
-        </section>
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-5">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold tracking-[-0.015em]">4. Writing sample</h2>
+              <p className="text-sm text-[var(--ink-secondary)]">
+                Write a short message to a manager explaining whether a release date should shift.
+              </p>
+            </div>
+            <Textarea
+              rows={5}
+              value={writingDraft}
+              onChange={(e) => setWritingDraft(e.target.value)}
+              aria-label="Placement writing draft"
+              placeholder="Example: Whether we ship on Friday depends on fixing the login bug..."
+            />
+            <div className="flex justify-between gap-3">
+              <Button variant="secondary" onClick={() => setStage(2)}>
+                Back
+              </Button>
+              <Button disabled={grading} onClick={() => void handleSubmit()}>
+                {grading ? 'Grading with EVAL_MODEL...' : 'Grade placement test'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {stage === 4 && result ? (
-        <section className="surface-card p-6 space-y-6">
-          <div className="flex items-start gap-3">
-            <CheckCircle2
-              size={22}
-              strokeWidth={1.75}
-              style={{ color: 'var(--status-positive)' }}
-              aria-hidden="true"
-            />
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight">Initial CEFR levels assigned</h2>
-              <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                {result.data.overallSummary}
-              </p>
-              <p
-                className="text-xs font-mono-metric mt-1"
-                style={{ color: 'var(--ink-secondary)' }}
-              >
-                Model: {result.modelUsed} {result.usedFallback ? '(fallback)' : '(validated JSON)'}
-              </p>
+        <Card>
+          <CardContent className="p-5 sm:p-6 space-y-6">
+            <div className="flex items-start gap-3">
+              <CheckCircle2
+                size={22}
+                strokeWidth={1.75}
+                className="text-[var(--on-positive-soft)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <h2 className="text-xl font-semibold tracking-[-0.02em]">
+                  Initial CEFR levels assigned
+                </h2>
+                <p className="text-sm text-[var(--ink-secondary)]">{result.data.overallSummary}</p>
+                <p className="text-xs font-mono-metric text-[var(--ink-tertiary)]">
+                  Model: {result.modelUsed}{' '}
+                  {result.usedFallback ? '(fallback)' : '(validated JSON)'}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(['listening', 'speaking', 'thinking', 'writing'] as SkillType[]).map((skill) => {
-              const grade = result.data.skills[skill];
-              return (
-                <div key={skill} className="surface-inset p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold">{SKILL_LABELS[skill]}</span>
-                    <CefrBadge level={grade.cefrLevel} size="sm" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(['listening', 'speaking', 'thinking', 'writing'] as SkillType[]).map((skill) => {
+                const grade = result.data.skills[skill];
+                return (
+                  <div
+                    key={skill}
+                    className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{SKILL_LABELS[skill]}</span>
+                      <CefrBadge level={grade.cefrLevel} size="sm" />
+                    </div>
+                    <p className="text-xs font-mono-metric text-[var(--ink-secondary)]">
+                      Score {Math.round(grade.numericScore)}/100 · Confidence{' '}
+                      {Math.round(grade.confidence * 100)}%
+                    </p>
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      {grade.rationale}
+                    </p>
                   </div>
-                  <p className="text-xs font-mono-metric" style={{ color: 'var(--ink-secondary)' }}>
-                    Score {Math.round(grade.numericScore)}/100 · Confidence{' '}
-                    {Math.round(grade.confidence * 100)}%
-                  </p>
-                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                    {grade.rationale}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          <button type="button" onClick={() => setRoute('dashboard')} className="btn-primary">
-            Go to Dashboard
-          </button>
-        </section>
+            <Button onClick={() => setRoute('dashboard')}>Go to Dashboard</Button>
+          </CardContent>
+        </Card>
       ) : null}
     </div>
   );

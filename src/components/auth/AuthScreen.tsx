@@ -1,14 +1,4 @@
-import {
-  ArrowRight,
-  ChevronDown,
-  EyeOff,
-  Headphones,
-  Mic,
-  Moon,
-  PenLine,
-  Sun,
-  Zap,
-} from 'lucide-react';
+import { ArrowRight, ChevronDown, EyeOff, Moon, Sun } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../../state/AppContext';
 import { Badge } from '../ui/badge';
@@ -31,10 +21,10 @@ const INTEREST_OPTIONS = [
 ];
 
 const PREVIEW_SKILLS = [
-  { label: 'Listening', cefr: 'B2', score: 76, icon: Headphones },
-  { label: 'Speaking', cefr: 'B1', score: 64, icon: Mic },
-  { label: 'Thinking', cefr: 'B1', score: 61, icon: Zap },
-  { label: 'Writing', cefr: 'B2', score: 78, icon: PenLine },
+  { label: 'Listening', cefr: 'B2', score: 76 },
+  { label: 'Speaking', cefr: 'B1', score: 64 },
+  { label: 'Thinking', cefr: 'B1', score: 61 },
+  { label: 'Writing', cefr: 'B2', score: 78 },
 ] as const;
 
 const PREVIEW_WAVE = [28, 52, 86, 40, 74, 96, 58, 34, 82, 66, 44, 72, 90, 48, 32, 68, 54, 36];
@@ -151,8 +141,15 @@ export function AuthScreen() {
       <main className="flex-1 flex items-center py-4 sm:py-9 px-4 sm:px-6 md:px-10">
         <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5 lg:gap-x-14 lg:gap-y-7 items-start">
           {/* Headline + Lead (1st on Mobile, Col 1 Row 1 on Desktop) */}
-          <div className="space-y-3 lg:col-start-1 lg:row-start-1 lg:self-end">
-            <h1 className="text-[1.65rem] sm:text-[2.15rem] lg:text-[2.65rem] font-semibold tracking-[-0.03em] leading-[1.12] max-w-[19ch] text-[var(--ink-primary)]">
+          <div className="space-y-3.5 lg:col-start-1 lg:row-start-1 lg:self-end">
+            <Badge
+              variant="outline"
+              className="font-mono-metric text-[11px] uppercase tracking-[0.06em] px-2.5 py-1 bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              <span>A1–C2 independent CEFR grading</span>
+            </Badge>
+            <h1 className="text-[1.75rem] sm:text-[2.25rem] lg:text-[2.6rem] font-semibold tracking-[-0.03em] leading-[1.12] max-w-[18ch] text-[var(--ink-primary)]">
               Practice English by producing it, not studying flashcards.
             </h1>
             <p className="text-sm sm:text-[15px] lg:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
@@ -328,107 +325,117 @@ export function AuthScreen() {
               <span>See how Cadence works</span>
               <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
             </div>
-            <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 sm:p-5 studio-grid-bg shadow-[var(--surface-shadow)]">
-              <div className="space-y-3">
-                {/* 4-Skill CEFR Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {PREVIEW_SKILLS.map((skill) => {
-                    const Icon = skill.icon;
-                    return (
-                      <div
-                        key={skill.label}
-                        className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <Icon
-                            size={14}
-                            strokeWidth={1.75}
-                            className="text-[var(--ink-tertiary)]"
-                            aria-hidden="true"
-                          />
-                          <span className="font-mono-metric text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded-full px-1.5 py-0.5 leading-none">
-                            {skill.cefr}
-                          </span>
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-[var(--ink-primary)] leading-tight">
-                            {skill.label}
-                          </p>
-                          <p className="font-mono-metric text-[11px] text-[var(--ink-tertiary)] mt-0.5">
-                            {skill.score}/100
-                          </p>
-                        </div>
-                        <div className="h-1 w-full rounded-full bg-[var(--bg-inset)] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--accent)]"
-                            style={{ width: `${skill.score}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+            <div className="rounded-[var(--radius-frame)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--surface-shadow)] space-y-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-[var(--ink-secondary)]">
+                  Live studio diagnostic preview
+                </span>
+                <span className="font-mono-metric text-[11px] font-medium text-[var(--on-accent-soft)]">
+                  4 independent skills
+                </span>
+              </div>
 
-                {/* 60s Clip Preview + Acoustic Strip */}
-                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1.5 min-w-0">
-                      <p className="text-[13px] font-semibold text-[var(--ink-primary)] truncate">
-                        Cut corners or bite the bullet
+              {/* 4-Skill CEFR Strip (Thinking highlighted as Focus Next) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-hairline)] rounded-[10px] border border-[var(--border-hairline)] overflow-hidden bg-[var(--bg-elevated)]">
+                {PREVIEW_SKILLS.map((skill) => {
+                  const isFocus = skill.label === 'Thinking';
+                  return (
+                    <div
+                      key={skill.label}
+                      className={
+                        isFocus
+                          ? 'px-3 py-2.5 bg-[var(--accent-soft)] space-y-1.5'
+                          : 'px-3 py-2.5 space-y-1.5'
+                      }
+                    >
+                      <p
+                        className={
+                          isFocus
+                            ? 'text-xs font-semibold text-[var(--on-accent-soft)] leading-tight'
+                            : 'text-xs font-medium text-[var(--ink-secondary)] leading-tight'
+                        }
+                      >
+                        {skill.label}
                       </p>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
-                          60s clip
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span
+                          className={
+                            isFocus
+                              ? 'font-mono-metric text-xs font-semibold text-[var(--on-accent-soft)]'
+                              : 'font-mono-metric text-xs font-semibold text-[var(--ink-primary)]'
+                          }
+                        >
+                          {skill.cefr}
                         </span>
-                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
-                          154 WPM
-                        </span>
-                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
-                          C1 idioms
+                        <span className="font-mono-metric text-[11px] text-[var(--ink-tertiary)]">
+                          {skill.score}
                         </span>
                       </div>
                     </div>
-                    <Badge variant="outline" className="font-mono-metric text-[11px]">
-                      <EyeOff size={12} strokeWidth={1.75} aria-hidden="true" />
+                  );
+                })}
+              </div>
+
+              {/* Bottom 2-column studio snippet: 60s Clip + Inline Transfer Diff */}
+              <div className="grid gap-3 sm:grid-cols-[1.15fr_0.85fr]">
+                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+                      60s clip · Founder debrief
+                    </p>
+                    <Badge variant="outline" className="font-mono-metric text-[10px] px-2 py-0.5">
+                      <EyeOff size={11} strokeWidth={1.75} aria-hidden="true" />
                       <span>Subtitles off</span>
                     </Badge>
                   </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="flex items-end gap-[3px] h-7 flex-1" aria-hidden="true">
-                      {PREVIEW_WAVE.map((height, idx) => (
-                        <span
-                          key={idx}
-                          className="flex-1 max-w-[6px] rounded-full"
-                          style={{
-                            height: `${height}%`,
-                            backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
-                            opacity: idx < 11 ? 0.85 : 0.65,
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <span className="font-mono-metric text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 rounded-[6px] shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">
+                      154 WPM
+                    </span>
+                    <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-[var(--ink-secondary)] border border-[var(--border-hairline)]">
+                      C1 idioms
+                    </span>
+                    <span className="font-mono-metric text-[10px] font-medium px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border border-[var(--accent-border)]">
                       1.2s latency
                     </span>
                   </div>
+                  <div className="flex items-end gap-[3px] h-7 pt-0.5" aria-hidden="true">
+                    {PREVIEW_WAVE.map((height, idx) => (
+                      <span
+                        key={idx}
+                        className="flex-1 max-w-[6px] rounded-full"
+                        style={{
+                          height: `${height}%`,
+                          backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
+                          opacity: idx < 11 ? 0.9 : 0.65,
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
 
-                {/* Compact Inline Transfer Correction */}
-                <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center flex-wrap gap-1.5 font-mono-metric">
-                    <span className="text-[var(--ink-secondary)]">The launch</span>
-                    <del className="px-1.5 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--status-danger)] line-through">
-                      depends of
-                    </del>
-                    <ins className="px-1.5 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--status-positive)] underline underline-offset-2">
-                      depends on
-                    </ins>
-                    <span className="text-[var(--ink-secondary)]">QA.</span>
+                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 flex flex-col justify-between gap-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[var(--ink-tertiary)]">
+                      Inline diff
+                    </span>
+                    <Badge variant="warning" className="text-[10px] px-2 py-0.5">
+                      French transfer
+                    </Badge>
                   </div>
-                  <Badge variant="danger" className="text-[11px]">
-                    French transfer
-                  </Badge>
+                  <p className="font-mono-metric text-[11px] leading-relaxed text-[var(--ink-primary)]">
+                    &ldquo;The rollout{' '}
+                    <del className="px-1 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)] line-through">
+                      depends of
+                    </del>{' '}
+                    <ins className="px-1 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] underline underline-offset-2">
+                      depends on
+                    </ins>{' '}
+                    QA.&rdquo;
+                  </p>
+                  <p className="font-mono-metric text-[10px] text-[var(--ink-tertiary)]">
+                    dépendre de → depend on
+                  </p>
                 </div>
               </div>
             </div>

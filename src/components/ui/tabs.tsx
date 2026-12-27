@@ -26,7 +26,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex flex-1 min-h-[38px] items-center justify-center whitespace-nowrap rounded-[6px] border border-transparent px-3 py-1.5 text-xs font-medium cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-[var(--border-hairline)] data-[state=active]:bg-[var(--bg-surface)] data-[state=active]:text-[var(--ink-primary)] data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:text-[var(--ink-primary)]',
+      'inline-flex flex-1 min-h-[38px] items-center justify-center whitespace-nowrap rounded-[var(--radius-thumb)] border border-transparent px-3 py-1.5 text-xs font-medium cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-[var(--border-hairline)] data-[state=active]:bg-[var(--bg-surface)] data-[state=active]:text-[var(--ink-primary)] data-[state=active]:shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:text-[var(--ink-primary)]',
       className,
     )}
     {...props}

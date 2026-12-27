@@ -15,6 +15,7 @@ interface AudioRecorderProps {
   countdownSeconds?: number;
   promptKey: string;
   disabled?: boolean;
+  compact?: boolean;
   onComplete: (capture: RecordingCapture) => void;
 }
 
@@ -33,6 +34,7 @@ export function AudioRecorder({
   countdownSeconds,
   promptKey,
   disabled = false,
+  compact = false,
   onComplete,
 }: AudioRecorderProps) {
   const [status, setStatus] = useState<'idle' | 'recording' | 'done'>('idle');
@@ -159,99 +161,120 @@ export function AudioRecorder({
   const remainingSec = Math.max(0, limitSec - elapsedSec);
   const urgent = status === 'recording' && countdownSeconds !== undefined && remainingSec <= 5;
 
+  const actionButton = (
+    <>
+      {status === 'idle' ? (
+        <Button
+          disabled={disabled}
+          onClick={() => void startRecording()}
+          className="w-full sm:w-auto shrink-0"
+        >
+          <Mic size={15} strokeWidth={1.75} aria-hidden="true" />
+          <span>Start recording</span>
+        </Button>
+      ) : null}
+
+      {status === 'recording' ? (
+        <Button variant="destructive" onClick={stopRecording} className="w-full sm:w-auto shrink-0">
+          <Square size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>Stop &amp; analyze</span>
+        </Button>
+      ) : null}
+
+      {status === 'done' ? (
+        <Button variant="secondary" onClick={reset} className="w-full sm:w-auto shrink-0">
+          <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>Record again</span>
+        </Button>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+    <div className="rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-4 sm:px-5 sm:py-4 space-y-3">
+      <div
+        className={
+          compact
+            ? 'space-y-3'
+            : 'flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4'
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <span
-            className="h-2.5 w-2.5 rounded-full transition-colors"
+            className="h-2.5 w-2.5 shrink-0 rounded-full transition-colors"
             style={{
               backgroundColor:
                 status === 'recording'
                   ? urgent
                     ? 'var(--status-danger)'
                     : 'var(--status-warning)'
-                  : 'var(--border-strong)',
+                  : status === 'done'
+                    ? 'var(--accent)'
+                    : 'var(--border-strong)',
             }}
             aria-hidden="true"
           />
-          <span className="text-sm font-medium">
+          <span className="text-sm font-semibold whitespace-nowrap">
             {status === 'recording'
               ? 'Recording'
               : status === 'done'
                 ? 'Capture complete'
                 : 'Ready to record'}
           </span>
-        </div>
-
-        <div className="flex items-center gap-3 font-mono-metric text-xs">
           {latencyMs !== null ? (
-            <span className="px-2 py-0.5 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)]">
+            <span className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--ink-primary)] whitespace-nowrap">
               Latency {(latencyMs / 1000).toFixed(2)}s
             </span>
           ) : null}
           <span
             aria-live="polite"
-            className="font-semibold"
-            style={{ color: urgent ? 'var(--status-danger)' : 'var(--ink-primary)' }}
+            className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full border whitespace-nowrap"
+            style={{
+              backgroundColor: urgent ? 'var(--status-danger-bg)' : 'var(--status-warning-bg)',
+              borderColor: urgent ? 'var(--status-danger-border)' : 'var(--status-warning-border)',
+              color: urgent ? 'var(--on-danger-soft)' : 'var(--on-warning-soft)',
+            }}
           >
             {countdownSeconds !== undefined
               ? `${remainingSec}s left`
               : `${elapsedSec}s / ${maxSeconds}s`}
           </span>
         </div>
-      </div>
 
-      {/* Studio Waveform Strip */}
-      <div
-        className="h-14 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center gap-1.5 px-4"
-        aria-hidden="true"
-      >
-        {BAR_HEIGHTS.map((height, idx) => (
-          <span
-            key={idx}
-            className={`w-1.5 rounded-full transition-all duration-200 ${status === 'recording' ? 'waveform-bar' : ''}`}
-            style={{
-              height: status === 'recording' ? `${height}%` : '22%',
-              backgroundColor: status === 'recording' ? 'var(--accent)' : 'var(--border-strong)',
-              animationDelay: `${idx * 65}ms`,
-            }}
-          />
-        ))}
+        {/* Studio Waveform Strip */}
+        <div
+          className="h-10 flex items-center justify-center gap-[4px] px-2 lg:flex-1 lg:max-w-[260px]"
+          aria-hidden="true"
+        >
+          {BAR_HEIGHTS.map((height, idx) => (
+            <span
+              key={idx}
+              className={`w-[4px] rounded-full transition-all duration-150 ${status === 'recording' ? 'waveform-bar' : ''}`}
+              style={{
+                height:
+                  status === 'recording'
+                    ? `${height}%`
+                    : status === 'done'
+                      ? `${Math.max(24, Math.round(height * 0.72))}%`
+                      : '24%',
+                backgroundColor:
+                  status === 'recording' || (status === 'done' && idx < 11)
+                    ? 'var(--accent)'
+                    : 'var(--border-strong)',
+                animationDelay: `${idx * 60}ms`,
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="shrink-0">{actionButton}</div>
       </div>
 
       {usedMock ? (
-        <p className="text-xs text-[var(--ink-secondary)]">
+        <p className="text-xs text-[var(--ink-tertiary)]">
           Microphone unavailable — using mock audio capture so you can test the full coaching flow.
         </p>
       ) : null}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {status === 'idle' ? (
-          <Button
-            disabled={disabled}
-            onClick={() => void startRecording()}
-            className="flex-1 sm:flex-none"
-          >
-            <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
-            <span>Start recording</span>
-          </Button>
-        ) : null}
-
-        {status === 'recording' ? (
-          <Button variant="destructive" onClick={stopRecording} className="flex-1 sm:flex-none">
-            <Square size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>Stop &amp; analyze</span>
-          </Button>
-        ) : null}
-
-        {status === 'done' ? (
-          <Button variant="secondary" onClick={reset}>
-            <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>Record again</span>
-          </Button>
-        ) : null}
-      </div>
     </div>
   );
 }

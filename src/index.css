@@ -3,7 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   Layer 1 & 2: Primitive & Semantic Tokens (Warm Paper Light / Obsidian Dark)
+   Cadence v3 Tokens — Warm Architectural Paper (Light) / Crisp Obsidian (Dark)
+   Single source of truth: ./DESIGN.md
    ========================================================================== */
 
 :root {
@@ -13,7 +14,7 @@
   /* Light Mode — Warm Architectural Paper */
   --bg-canvas: #f6f5f1;
   --bg-surface: #ffffff;
-  --bg-surface-glass: rgba(255, 255, 255, 0.88);
+  --bg-surface-glass: rgba(255, 255, 255, 0.9);
   --bg-elevated: #faf9f6;
   --bg-inset: #efece6;
   --border-subtle: #e7e5de;
@@ -22,40 +23,55 @@
 
   --ink-primary: #14171a;
   --ink-secondary: #4e5661;
-  --ink-tertiary: #6c7480;
+  --ink-tertiary: #666e7a;
 
-  /* Single high-contrast Editorial Forest Pine accent */
+  /* Single high-contrast accent — Forest Pine */
   --accent: #0e5a43;
   --accent-hover: #0a4634;
   --accent-soft: #e7f3ee;
+  --on-accent-soft: #0e5a43;
   --accent-border: #bfd9ce;
   --ring-accent: rgba(14, 90, 67, 0.18);
   --on-accent: #ffffff;
 
   /* Semantic functional colors (diffs, rubric bands, L1 transfer flags) */
   --status-positive: #136c48;
-  --status-positive-bg: #e6f4ed;
-  --status-positive-border: #badec9;
+  --status-positive-bg: #e8f5ee;
+  --on-positive-soft: #136c48;
+  --status-positive-border: #b7dfca;
+
   --status-warning: #9c5706;
-  --status-warning-bg: #fef5e5;
-  --status-warning-border: #f0d7a3;
+  --status-warning-bg: #fdf4e7;
+  --on-warning-soft: #7c4404;
+  --status-warning-border: #f0d1a5;
+
   --status-danger: #b42318;
-  --status-danger-bg: #fef0ee;
-  --status-danger-border: #f3c6c1;
+  --status-danger-bg: #fdecec;
+  --on-danger-soft: #b42318;
+  --status-danger-border: #f5c2be;
+
+  /* Dedicated studio monitor frame (always obsidian for clip focus) */
+  --media-surface: #0b0d10;
+  --media-surface-elevated: #13161b;
+  --media-border: #1f252e;
+  --media-ink: #f2f4f7;
+  --media-ink-muted: #9aa3b0;
 
   --surface-shadow: 0 1px 2px rgba(20, 23, 26, 0.03);
   --button-shadow: 0 1px 2px rgba(14, 90, 67, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --grid-dot: rgba(20, 23, 26, 0.085);
+  --grid-dot: rgba(20, 23, 26, 0.075);
 
+  --radius-thumb: 6px;
   --radius-control: 9px;
   --radius-card: 14px;
+  --radius-frame: 16px;
 }
 
 .dark {
   /* Dark Mode — Crisp Obsidian */
   --bg-canvas: #0b0d10;
   --bg-surface: #13161b;
-  --bg-surface-glass: rgba(19, 22, 27, 0.88);
+  --bg-surface-glass: rgba(19, 22, 27, 0.9);
   --bg-elevated: #181c23;
   --bg-inset: #1a1f26;
   --border-subtle: #1f252e;
@@ -64,32 +80,45 @@
 
   --ink-primary: #f2f4f7;
   --ink-secondary: #9aa3b0;
-  --ink-tertiary: #7d8796;
+  --ink-tertiary: #848e9d;
 
+  /* Single high-contrast accent — Studio Emerald */
   --accent: #23a87d;
   --accent-hover: #2db98b;
   --accent-soft: #0e261e;
+  --on-accent-soft: #5ce0b1;
   --accent-border: #1d483a;
   --ring-accent: rgba(35, 168, 125, 0.24);
   --on-accent: #041911;
 
   --status-positive: #34c78d;
-  --status-positive-bg: #0e281e;
-  --status-positive-border: #1e4a38;
+  --status-positive-bg: #0f291f;
+  --on-positive-soft: #34c78d;
+  --status-positive-border: #1c4d3b;
+
   --status-warning: #f2b84b;
-  --status-warning-bg: #2b2110;
-  --status-warning-border: #4d3917;
+  --status-warning-bg: #2b200b;
+  --on-warning-soft: #f2b84b;
+  --status-warning-border: #523b12;
+
   --status-danger: #f26d62;
-  --status-danger-bg: #2e1614;
-  --status-danger-border: #552622;
+  --status-danger-bg: #2d1311;
+  --on-danger-soft: #f26d62;
+  --status-danger-border: #5c221e;
+
+  --media-surface: #07080a;
+  --media-surface-elevated: #13161b;
+  --media-border: #262c35;
+  --media-ink: #f2f4f7;
+  --media-ink-muted: #9aa3b0;
 
   --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.35);
   --button-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --grid-dot: rgba(242, 244, 247, 0.075);
+  --grid-dot: rgba(242, 244, 247, 0.07);
 }
 
 /* ==========================================================================
-   Layer 3: Base, Studio Surfaces & Safe-Area Utilities
+   Base, Studio Surfaces & Instant Theme Switching Contract
    ========================================================================== */
 
 @layer base {
@@ -107,6 +136,7 @@
     min-height: 100dvh;
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
+    overflow-x: hidden;
   }
 
   button,
@@ -164,6 +194,13 @@
   border-radius: var(--radius-control);
 }
 
+.media-monitor {
+  background-color: var(--media-surface);
+  border: 1px solid var(--media-border);
+  border-radius: var(--radius-frame);
+  color: var(--media-ink);
+}
+
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -175,14 +212,14 @@
   background-color: var(--accent);
   color: var(--on-accent);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
   border: 1px solid transparent;
   box-shadow: var(--button-shadow);
   cursor: pointer;
   transition:
-    background-color 140ms ease-out,
-    opacity 140ms ease-out,
-    transform 140ms ease-out;
+    background-color 100ms ease-out,
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -214,9 +251,9 @@
   box-shadow: 0 1px 1px rgba(20, 23, 26, 0.03);
   cursor: pointer;
   transition:
-    background-color 140ms ease-out,
-    border-color 140ms ease-out,
-    transform 140ms ease-out;
+    background-color 100ms ease-out,
+    border-color 100ms ease-out,
+    transform 100ms ease-out;
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -248,6 +285,21 @@
 .waveform-bar {
   animation: cadence-pulse 900ms ease-in-out infinite;
   transform-origin: center;
+}
+
+@keyframes cadence-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.surface-enter {
+  animation: cadence-enter 200ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

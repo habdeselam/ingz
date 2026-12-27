@@ -4,7 +4,7 @@ import * as React from 'react';
 import { cn } from '../../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] text-sm font-medium cursor-pointer transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] text-sm font-medium cursor-pointer transition-[background-color,border-color,color,box-shadow,transform] duration-100 ease-out active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
@@ -19,7 +19,7 @@ const buttonVariants = cva(
         ghost:
           'bg-transparent text-[var(--ink-secondary)] border border-transparent hover:bg-[var(--bg-inset)] hover:text-[var(--ink-primary)]',
         destructive:
-          'bg-[var(--status-danger)] text-white border border-transparent shadow-sm hover:opacity-90',
+          'bg-[var(--status-danger)] text-white dark:text-[#230604] font-semibold border border-transparent shadow-sm hover:opacity-90',
       },
       size: {
         default: 'min-h-[44px] px-4 py-2',

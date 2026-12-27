@@ -15,7 +15,7 @@ import { AppProvider, useApp } from './state/AppContext';
 function ProfileView() {
   const { profile, signOut, isOfflineMode } = useApp();
   return (
-    <div className="space-y-6 max-w-xl">
+    <div className="space-y-6 max-w-xl surface-enter">
       <header className="space-y-1">
         <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Learner profile</h1>
         <p className="text-sm text-[var(--ink-secondary)]">

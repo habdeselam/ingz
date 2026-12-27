@@ -73,7 +73,7 @@ export function WeaknessDrillQueue() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl surface-enter">
       <header className="space-y-1">
         <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Drill my weaknesses</h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
@@ -85,7 +85,7 @@ export function WeaknessDrillQueue() {
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
+          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
         >
           {errorMsg}
         </p>
@@ -115,20 +115,36 @@ export function WeaknessDrillQueue() {
           ))}
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
-          <span>Transfer:</span>
-          <select
-            value={l1Filter}
-            onChange={(e) => setL1Filter(e.target.value as 'all' | L1Transfer)}
-            className="min-h-[38px] px-3 rounded-[var(--radius-control)] text-xs bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--ink-primary)]"
-          >
-            <option value="all">All origins</option>
-            <option value="french">French</option>
-            <option value="arabic">Arabic</option>
-            <option value="darja">Darja</option>
-            <option value="none">General English</option>
-          </select>
-        </label>
+        <div
+          role="group"
+          aria-label="Filter by transfer origin"
+          className="inline-flex flex-wrap gap-1 p-1 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-inset)]"
+        >
+          {(
+            [
+              { id: 'all', label: 'All origins' },
+              { id: 'french', label: 'French' },
+              { id: 'arabic', label: 'Arabic' },
+              { id: 'darja', label: 'Darja' },
+              { id: 'none', label: 'General' },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={l1Filter === option.id}
+              onClick={() => setL1Filter(option.id)}
+              className={cn(
+                'min-h-[36px] px-3 rounded-[var(--radius-thumb)] text-xs font-medium cursor-pointer border transition-colors duration-100',
+                l1Filter === option.id
+                  ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] border-[var(--border-hairline)] shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  : 'bg-transparent text-[var(--ink-secondary)] border-transparent hover:text-[var(--ink-primary)]',
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
@@ -182,11 +198,11 @@ export function WeaknessDrillQueue() {
                   </div>
 
                   <div className="grid gap-2 sm:grid-cols-2 text-xs">
-                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]">
+                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]">
                       <p className="font-medium mb-0.5">Avoid</p>
                       <p className="font-mono-metric">{item.badExample}</p>
                     </div>
-                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--status-positive)]">
+                    <div className="p-3 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
                       <p className="font-medium mb-0.5">Natural</p>
                       <p className="font-mono-metric">{item.goodExample}</p>
                     </div>

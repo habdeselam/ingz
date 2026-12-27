@@ -8,16 +8,18 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: 'bg-[var(--bg-inset)] text-[var(--ink-primary)] border-[var(--border-hairline)]',
-        accent: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
+        accent:
+          'bg-[var(--accent-soft)] text-[var(--on-accent-soft)] border-[var(--accent-border)]',
+        solidAccent: 'bg-[var(--accent)] text-[var(--on-accent)] border-transparent font-semibold',
         secondary:
           'bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--border-hairline)]',
         outline: 'bg-transparent text-[var(--ink-secondary)] border-[var(--border-hairline)]',
         positive:
-          'bg-[var(--status-positive-bg)] text-[var(--status-positive)] border-[var(--status-positive-border)]',
+          'bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)] border-[var(--status-positive-border)]',
         warning:
-          'bg-[var(--status-warning-bg)] text-[var(--status-warning)] border-[var(--status-warning-border)]',
+          'bg-[var(--status-warning-bg)] text-[var(--on-warning-soft)] border-[var(--status-warning-border)]',
         danger:
-          'bg-[var(--status-danger-bg)] text-[var(--status-danger)] border-[var(--status-danger-border)]',
+          'bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)] border-[var(--status-danger-border)]',
       },
     },
     defaultVariants: {

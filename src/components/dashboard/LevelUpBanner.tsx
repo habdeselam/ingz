@@ -14,10 +14,12 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
   return (
     <section
       aria-label="Level-up re-test ready"
-      className="p-4 sm:p-5 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+      className="px-4 py-3.5 sm:px-5 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
     >
       <div className="space-y-0.5">
-        <p className="text-sm font-semibold text-[var(--accent)]">Level-up re-test unlocked</p>
+        <p className="text-sm font-semibold text-[var(--on-accent-soft)]">
+          Level-up re-test unlocked
+        </p>
         <p className="text-xs leading-relaxed text-[var(--ink-primary)]">
           You hit your session threshold for{' '}
           {dueSkills.map((s) => `${SKILL_LABELS[s.skill]} (${s.cefrLevel})`).join(', ')}. Take a

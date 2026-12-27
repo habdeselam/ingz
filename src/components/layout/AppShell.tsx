@@ -73,9 +73,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => setRoute(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex items-center gap-3 min-h-[42px] px-3 rounded-[9px] text-sm font-medium cursor-pointer transition-colors duration-150',
+                    'relative flex items-center gap-3 min-h-[42px] px-3 rounded-[9px] text-sm font-medium cursor-pointer transition-colors duration-100',
                     active
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--on-accent-soft)]'
                       : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink-primary)]',
                   )}
                 >
@@ -115,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="w-full flex items-center gap-2.5 p-2 rounded-[10px] hover:bg-[var(--bg-inset)] transition-colors cursor-pointer text-left"
           >
             <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] font-mono-metric text-xs font-semibold"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--on-accent-soft)] font-mono-metric text-xs font-semibold"
               aria-hidden="true"
             >
               {getInitials(profile?.displayName)}
@@ -124,7 +124,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <p className="text-xs font-semibold text-[var(--ink-primary)] truncate">
                 {profile?.displayName ?? 'Learner'}
               </p>
-              <p className="text-[11px] text-[var(--ink-tertiary)] truncate">Output studio</p>
+              <p className="text-[11px] font-mono-metric text-[var(--ink-tertiary)] truncate">
+                {(profile?.nativeLanguages ?? []).length > 0
+                  ? `${profile!.nativeLanguages.map((l) => l.slice(0, 2).toUpperCase()).join(' / ')} → EN`
+                  : 'Output studio'}
+              </p>
             </div>
           </button>
         </div>
@@ -156,8 +160,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-64 px-4 py-5 sm:px-6 md:px-10 md:py-7 pb-24 md:pb-10">
-        <div className="mx-auto w-full max-w-5xl">{children}</div>
+      <main className="flex-1 min-w-0 md:ml-64 px-4 py-5 sm:px-6 md:px-10 md:py-8 pb-28 md:pb-12">
+        <div className="mx-auto w-full max-w-[1120px]">{children}</div>
       </main>
 
       {/* Mobile Thumb-Zone Bottom Navigation */}
@@ -176,8 +180,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setRoute(item.id)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex-1 flex flex-col items-center justify-center gap-1 min-h-[58px] py-1.5 text-[11px] font-medium cursor-pointer transition-colors',
-                active ? 'text-[var(--accent)]' : 'text-[var(--ink-secondary)]',
+                'flex-1 flex flex-col items-center justify-center gap-1 min-h-[58px] py-1.5 text-[11px] font-medium cursor-pointer transition-colors duration-100',
+                active ? 'text-[var(--on-accent-soft)]' : 'text-[var(--ink-secondary)]',
               )}
             >
               <span

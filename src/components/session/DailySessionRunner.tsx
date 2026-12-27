@@ -4,7 +4,6 @@ import { SKILL_LABELS } from '../../domain/cefr';
 import type { DailySessionPlan, SkillType } from '../../domain/types';
 import type { LevelUpRetestOutcome } from '../../services/adaptiveEngineService';
 import { useApp, type PracticeTab } from '../../state/AppContext';
-import { CefrBadge } from '../layout/CefrBadge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { Textarea } from '../ui/textarea';
@@ -162,34 +161,35 @@ export function DailySessionRunner({
           {plan ? (
             <div className="grid gap-3 sm:grid-cols-2 pt-1">
               {plan.items.map((item) => (
-                <div
+                <button
                   key={item.itemKey}
-                  className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-3"
+                  type="button"
+                  onClick={() => {
+                    setPracticeTab(item.skill as PracticeTab);
+                    setRoute('practice');
+                  }}
+                  className="group text-left rounded-[11px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-2.5 cursor-pointer transition-colors duration-100"
                 >
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 w-full">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono-metric font-semibold text-[var(--ink-secondary)]">
-                        {SKILL_LABELS[item.skill]}
+                      <span className="text-[11px] font-mono-metric uppercase tracking-[0.05em] font-medium text-[var(--on-accent-soft)]">
+                        {SKILL_LABELS[item.skill]} · {item.targetCefr}
                       </span>
-                      <CefrBadge level={item.targetCefr} size="sm" />
+                      <span
+                        className="text-xs text-[var(--ink-tertiary)] group-hover:text-[var(--on-accent-soft)] transition-colors"
+                        aria-hidden="true"
+                      >
+                        →
+                      </span>
                     </div>
-                    <p className="text-sm font-medium capitalize leading-snug">{item.title}</p>
-                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                    <p className="text-sm font-semibold capitalize leading-snug text-[var(--ink-primary)]">
+                      {item.title}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)] line-clamp-2">
                       {item.promptText}
                     </p>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setPracticeTab(item.skill as PracticeTab);
-                      setRoute('practice');
-                    }}
-                    className="w-full"
-                  >
-                    Start {SKILL_LABELS[item.skill]}
-                  </Button>
-                </div>
+                </button>
               ))}
             </div>
           ) : null}

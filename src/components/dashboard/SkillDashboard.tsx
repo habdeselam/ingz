@@ -1,4 +1,4 @@
-import { ChevronRight, Headphones, Mic, PenLine, Zap } from 'lucide-react';
+import { ArrowRight, Headphones, Mic, PenLine, SlidersHorizontal, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { SkillType } from '../../domain/types';
@@ -14,19 +14,19 @@ import { LevelUpBanner } from './LevelUpBanner';
 const SKILL_META: Record<SkillType, { icon: typeof Headphones; subtitle: string }> = {
   listening: {
     icon: Headphones,
-    subtitle: '60s real YouTube clips with captions hidden by default.',
+    subtitle: 'Subtitle-free 45–90s human clips with implicit comprehension checks.',
   },
   speaking: {
     icon: Mic,
-    subtitle: 'Accent-neutral feedback with native rewrites to shadow.',
+    subtitle: 'Accent-neutral voice rubric with filler annotation and shadow playback.',
   },
   thinking: {
     icon: Zap,
-    subtitle: 'Timed drills that break the habit of translating in your head.',
+    subtitle: 'Timed anti-translation drills measuring start latency and reflexes.',
   },
   writing: {
     icon: PenLine,
-    subtitle: 'Inline diffs that catch French/Arabic phrasing and tune your tone.',
+    subtitle: 'Three-tone rewrites with inline diffs and French, Arabic, and Darja notes.',
   },
 };
 
@@ -54,63 +54,89 @@ export function SkillDashboard() {
         ).skill
       : null;
 
+  const tierSummary = (() => {
+    const counts = new Map<string, number>();
+    for (const s of skills) {
+      counts.set(s.cefrLevel, (counts.get(s.cefrLevel) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([lvl, cnt]) => `${cnt} ${lvl}`)
+      .join(' · ');
+  })();
+
   const handleOpenSkill = (skill: SkillType) => {
     setPracticeTab(skill as PracticeTab);
     setRoute('practice');
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6 surface-enter">
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-[1.75rem] md:text-[1.95rem] font-semibold tracking-[-0.025em] leading-tight">
+          <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em] leading-tight">
             {profile?.displayName ? `${profile.displayName}'s output profile` : 'Output profile'}
           </h1>
-          <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
-            Each skill is graded independently from A1 to C2. Re-tests unlock every 10–15 completed
-            sessions to verify real gains.
+          <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
+            Independent A1–C2 CEFR diagnostics across four real-time output skills.
           </p>
         </div>
 
         <Button
           variant={placementDone ? 'secondary' : 'default'}
           onClick={() => setRoute('placement')}
-          className="shrink-0"
+          className="w-full sm:w-auto shrink-0"
         >
-          {placementDone ? 'Retake placement test' : 'Start placement test'}
+          <SlidersHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+          <span>{placementDone ? 'Retake placement test' : 'Start placement test'}</span>
         </Button>
       </header>
 
-      {/* Baseline-Aligned Compact Metrics Strip */}
+      {/* Hairline 3-Column Metrics Strip */}
       <section
         aria-label="Output summary"
         className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
       >
-        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
-          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Avg score</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
-            {avgScore}
-            <span className="text-xs font-normal text-[var(--ink-tertiary)]">/100</span>
-          </p>
+        <div className="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between gap-1.5 min-w-0">
+          <p className="text-xs text-[var(--ink-secondary)] truncate">Avg score /100</p>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
+              {avgScore}
+            </p>
+            <span className="hidden sm:inline font-mono-metric text-[11px] text-[var(--on-accent-soft)]">
+              CEFR avg
+            </span>
+          </div>
         </div>
-        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
-          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Skills</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
-            {skills.length || 4}
-          </p>
+        <div className="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between gap-1.5 min-w-0">
+          <p className="text-xs text-[var(--ink-secondary)] truncate">Skills</p>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
+              {skills.length || 4}
+            </p>
+            {tierSummary ? (
+              <span className="hidden sm:inline font-mono-metric text-[11px] text-[var(--ink-tertiary)] truncate">
+                {tierSummary}
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
-          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Next re-test</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
-            {dueSkills.length > 0 ? (
-              <span className="text-[var(--accent)]">Ready</span>
-            ) : (
-              <>
-                {minSessionsRemaining}
-                <span className="text-xs font-normal text-[var(--ink-tertiary)]"> left</span>
-              </>
-            )}
-          </p>
+        <div className="px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between gap-1.5 min-w-0">
+          <p className="text-xs text-[var(--ink-secondary)] truncate">Next re-test</p>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
+              {dueSkills.length > 0 ? (
+                <span className="text-[var(--on-accent-soft)]">Ready</span>
+              ) : (
+                <>
+                  {minSessionsRemaining}
+                  <span className="text-xs font-normal text-[var(--ink-tertiary)]"> left</span>
+                </>
+              )}
+            </p>
+            <span className="hidden sm:inline text-[11px] text-[var(--ink-tertiary)] truncate">
+              {dueSkills.length > 0 ? `${dueSkills.length} unlocked` : 'Every 10–15'}
+            </span>
+          </div>
         </div>
       </section>
 
@@ -122,6 +148,7 @@ export function SkillDashboard() {
         isPrimary={placementDone}
       />
 
+      {/* 2x2 Independent CEFR Skill Cards */}
       <section aria-label="Independent skill CEFR levels" className="grid gap-4 sm:grid-cols-2">
         {skills.map((item) => {
           const meta = SKILL_META[item.skill];
@@ -134,64 +161,90 @@ export function SkillDashboard() {
               type="button"
               onClick={() => handleOpenSkill(item.skill)}
               className={cn(
-                'group w-full h-full text-left rounded-[var(--radius-card)] border bg-[var(--bg-surface)] shadow-[var(--surface-shadow)] p-4 sm:p-5 flex flex-col justify-between gap-4 cursor-pointer transition-[border-color,background-color] duration-150 hover:bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
-                isFocus ? 'border-[var(--accent-border)]' : 'border-[var(--border-hairline)]',
+                'group w-full h-full text-left rounded-[var(--radius-card)] border shadow-[var(--surface-shadow)] p-5 flex flex-col justify-between gap-5 cursor-pointer transition-[border-color,background-color] duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+                isFocus
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] hover:border-[var(--accent)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]',
               )}
             >
-              <div className="w-full space-y-3">
+              <div className="w-full space-y-3.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <span
                       className={cn(
-                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border transition-colors',
+                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border',
                         isFocus
-                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[var(--ink-primary)]',
+                          ? 'border-[var(--accent-border)] bg-[var(--bg-surface)] text-[var(--on-accent-soft)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--ink-primary)]',
                       )}
                       aria-hidden="true"
                     >
                       <Icon size={17} strokeWidth={1.75} />
                     </span>
-                    <div className="min-w-0">
-                      <h2 className="text-base font-semibold tracking-[-0.015em] leading-tight">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <h2 className="text-[15px] font-semibold tracking-[-0.015em] leading-tight">
                         {SKILL_LABELS[item.skill]}
                       </h2>
-                      <p className="text-xs font-mono-metric text-[var(--ink-tertiary)] mt-0.5">
-                        Score {Math.round(item.numericScore)}/100
-                      </p>
+                      {isFocus ? (
+                        <Badge variant="solidAccent" className="text-[11px] px-2 py-0.5">
+                          Focus next
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {isFocus ? (
-                      <Badge variant="warning" className="text-[11px] px-2 py-0.5">
-                        Focus next
-                      </Badge>
-                    ) : null}
-                    <CefrBadge level={item.cefrLevel} size="md" />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={cn(
+                        'font-mono-metric text-xl font-semibold tracking-tight leading-none',
+                        isFocus ? 'text-[var(--on-accent-soft)]' : 'text-[var(--ink-primary)]',
+                      )}
+                    >
+                      {Math.round(item.numericScore)}
+                    </span>
+                    <CefrBadge
+                      level={item.cefrLevel}
+                      size="sm"
+                      className={isFocus ? 'bg-[var(--bg-surface)]' : undefined}
+                    />
                   </div>
                 </div>
 
-                <p className="text-sm leading-snug text-[var(--ink-secondary)]">{meta.subtitle}</p>
+                <p
+                  className={cn(
+                    'text-sm leading-relaxed',
+                    isFocus ? 'text-[var(--ink-primary)]/85' : 'text-[var(--ink-secondary)]',
+                  )}
+                >
+                  {meta.subtitle}
+                </p>
               </div>
 
-              <div className="w-full space-y-2.5 pt-1">
+              <div className="w-full space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span
+                    className={cn(
+                      'font-mono-metric',
+                      isFocus ? 'text-[var(--on-accent-soft)]' : 'text-[var(--ink-tertiary)]',
+                    )}
+                  >
+                    Re-test progress {item.sessionsSinceRetest}/{item.retestThreshold}
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 font-medium transition-transform duration-100 group-hover:translate-x-0.5',
+                      isFocus ? 'text-[var(--on-accent-soft)]' : 'text-[var(--on-accent-soft)]',
+                    )}
+                  >
+                    <span>Open</span>
+                    <ArrowRight size={13} strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                </div>
                 <Progress
                   value={item.sessionsSinceRetest}
                   max={item.retestThreshold}
+                  className={isFocus ? 'bg-[var(--bg-surface)]/80' : undefined}
                   aria-label={`${SKILL_LABELS[item.skill]} sessions until re-test`}
                 />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--ink-tertiary)]">
-                    Re-test progress{' '}
-                    <span className="font-mono-metric text-[var(--ink-secondary)]">
-                      {item.sessionsSinceRetest}/{item.retestThreshold}
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 font-medium text-[var(--ink-secondary)] transition-colors group-hover:text-[var(--accent)]">
-                    <span>Open</span>
-                    <ChevronRight size={14} strokeWidth={1.75} aria-hidden="true" />
-                  </span>
-                </div>
               </div>
             </button>
           );
