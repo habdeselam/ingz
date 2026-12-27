@@ -98,3 +98,14 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(hardening-r3): add edgeFunctions tests and service-role isolation security audit`
 - **Checks:** typecheck PASS, lint PASS, tests 55/55 PASS (12 files), build + PWA PASS (dist/assets 439.99 kB), format:check PASS.
 - **Status:** Completed (sending Round 4 packet to Gemini)
+
+## Review Loop Round 4 — PlacementFlow Component Parity, 800ms Pause Contract & Pre-Deploy Hygiene
+- **Branch:** `feat/hardening-r4-placement-parity` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(audio): align pause threshold to shared 800ms contract across client and Edge Function`
+  - `fix(youtube): align ThirdPartyTranscriptApiProvider payload to { video_id }`
+  - `feat(placement): upgrade PlacementFlow with YouTubeClipPlayer, AudioRecorder, and explicit text fallback`
+  - `docs(readme): document all 5 Edge Functions and server-only secrets deploy block`
+  - `test(hardening-r4): add placementFlow parity tests, 800ms pause check, and dist/ + console.log security audit`
+- **Checks:** typecheck PASS, lint PASS, tests 58/58 PASS (13 files), build + PWA PASS (dist/assets 443.32 kB), format:check PASS, post-build `dist/` security audit PASS.
+- **Status:** Completed (sending Round 5 / 5 final sign-off packet to Gemini)
