@@ -8,6 +8,7 @@ import { CefrBadge } from '../layout/CefrBadge';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
+import { Input } from '../ui/input';
 import { Separator } from '../ui/separator';
 import { Textarea } from '../ui/textarea';
 import { YouTubeClipPlayer } from './YouTubeClipPlayer';
@@ -30,6 +31,11 @@ export function ListeningStudio() {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [summaryMode, setSummaryMode] = useState<'written' | 'spoken'>('written');
   const [summaryText, setSummaryText] = useState('');
+  const [predictionText, setPredictionText] = useState('');
+  const [retellCaptured, setRetellCaptured] = useState(false);
+  const [dictationText, setDictationText] = useState('');
+  const [reductionRevealed, setReductionRevealed] = useState(false);
+  const [activeWindowIdx, setActiveWindowIdx] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [summaryScore, setSummaryScore] = useState<number | null>(null);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
@@ -49,6 +55,11 @@ export function ListeningStudio() {
       setAnswers({});
       setSummaryText('');
       setSummaryScore(null);
+      setPredictionText('');
+      setRetellCaptured(false);
+      setDictationText('');
+      setReductionRevealed(false);
+      setActiveWindowIdx(null);
 
       try {
         let built: ListeningClip | null = null;
@@ -243,11 +254,75 @@ export function ListeningStudio() {
             <Badge variant="secondary" className="font-mono-metric">
               {clip.wpm} WPM
             </Badge>
+            {clip.spm ? (
+              <Badge variant="secondary" className="font-mono-metric">
+                {clip.spm} SPM
+              </Badge>
+            ) : null}
+            {clip.lexicalCoverage ? (
+              <Badge variant="secondary" className="font-mono-metric">
+                Coverage {Math.round(clip.lexicalCoverage * 100)}%
+              </Badge>
+            ) : null}
             <Badge variant="secondary" className="font-mono-metric">
               Slang {Math.round(clip.slangDensityScore * 100)}%
             </Badge>
             {cacheHit ? <Badge variant="positive">Questions cached</Badge> : null}
           </div>
+
+          {/* 6-Step Sandwich + Micro-Decoding Sequence */}
+          <ol
+            aria-label="Listening sandwich steps"
+            className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-[11px] font-mono-metric"
+          >
+            {[
+              { label: '1. Predict (10s)', done: predictionText.trim().length > 0 },
+              { label: '2. Play 1', done: retellCaptured || submitted },
+              { label: '3. 30s Retell', done: retellCaptured },
+              { label: '4. Play 2', done: submitted },
+              { label: '5. Check', done: submitted },
+              { label: '6. Micro-Decode', done: reductionRevealed },
+            ].map((step) => (
+              <li
+                key={step.label}
+                className={cn(
+                  'rounded-full px-2.5 py-1.5 text-center border truncate',
+                  step.done
+                    ? 'bg-[var(--status-positive-bg)] border-[var(--status-positive-border)] text-[var(--on-positive-soft)] font-semibold'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] text-[var(--ink-secondary)]',
+                )}
+              >
+                {step.label}
+              </li>
+            ))}
+          </ol>
+
+          <Card>
+            <CardContent className="p-4 sm:p-5 grid gap-4 md:grid-cols-[1fr_1fr] items-start">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                  Step 1 · 10s Topic Prediction (before Play 1)
+                </p>
+                <Input
+                  aria-label="10s topic prediction"
+                  placeholder="Predict 1 point the speaker will argue..."
+                  value={predictionText}
+                  onChange={(e) => setPredictionText(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                  Step 3 · 30s Ungraded Spoken Gist Retell (between Plays 1 &amp; 2)
+                </p>
+                <AudioRecorder
+                  promptKey={`retell-${clip.id}`}
+                  maxSeconds={30}
+                  compact
+                  onComplete={() => setRetellCaptured(true)}
+                />
+              </div>
+            </CardContent>
+          </Card>
 
           <YouTubeClipPlayer
             videoId={clip.youtubeVideoId}
@@ -257,6 +332,15 @@ export function ListeningStudio() {
             speakerLabel={clip.speakerLabel}
             accentRegion={clip.accentRegion}
             offlineMode={isOfflineMode}
+            windowOverride={
+              activeWindowIdx !== null && clip.reductionWindows?.[activeWindowIdx]
+                ? {
+                    startSec: clip.reductionWindows[activeWindowIdx].startSec,
+                    endSec: clip.reductionWindows[activeWindowIdx].endSec,
+                    label: clip.reductionWindows[activeWindowIdx].processLabel,
+                  }
+                : null
+            }
           />
 
           <div className="grid gap-6 lg:grid-cols-[1.22fr_0.78fr] items-start">
@@ -444,6 +528,62 @@ export function ListeningStudio() {
                     <Eye size={14} strokeWidth={2} aria-hidden="true" />
                     <span>{transcriptOpen ? 'Hide transcript' : 'Reveal transcript'}</span>
                   </Button>
+                ) : null}
+
+                {/* Step 6 — 3-8s Window on Speech Micro-Decoding (post-submission only) */}
+                {submitted && clip.reductionWindows && clip.reductionWindows.length > 0 ? (
+                  <div className="pt-3 border-t border-[var(--border-subtle)] space-y-3">
+                    <div className="space-y-1">
+                      <Badge variant="vermilion" className="text-[10px] font-mono-metric">
+                        Step 6 · 3–8s Window on Speech
+                      </Badge>
+                      <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                        Blind micro-dictation on fast reductions
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {clip.reductionWindows.map((win, idx) => (
+                        <Button
+                          key={`${win.startSec}-${win.endSec}`}
+                          variant={activeWindowIdx === idx ? 'default' : 'secondary'}
+                          size="sm"
+                          onClick={() =>
+                            setActiveWindowIdx((prev) => (prev === idx ? null : idx))
+                          }
+                        >
+                          Loop {win.endSec - win.startSec}s window #{idx + 1}
+                        </Button>
+                      ))}
+                    </div>
+                    <Input
+                      aria-label="Micro-dictation attempt"
+                      placeholder="Type the exact words you heard in the fast snippet..."
+                      value={dictationText}
+                      onChange={(e) => setDictationText(e.target.value)}
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setReductionRevealed((prev) => !prev)}
+                    >
+                      {reductionRevealed ? 'Hide reduction map' : 'Decode connected speech'}
+                    </Button>
+                    {reductionRevealed ? (
+                      <ul className="space-y-2 text-xs">
+                        {clip.reductionWindows.map((win, idx) => (
+                          <li key={idx} className="surface-inset p-3 space-y-1">
+                            <p className="font-mono-metric font-semibold text-[var(--on-vermilion-soft)]">
+                              {win.processLabel} ({win.startSec}s–{win.endSec}s)
+                            </p>
+                            <p>
+                              <strong>&ldquo;{win.writtenForm}&rdquo;</strong> →{' '}
+                              <code className="font-mono-metric">{win.reducedHint}</code>
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                 ) : null}
               </CardContent>
             </Card>

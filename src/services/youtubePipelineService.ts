@@ -1,10 +1,17 @@
 import { selectModelTier } from '../config/models';
-import { cefrIndex, computeDualClipCefr } from '../domain/cefr';
+import {
+  cefrIndex,
+  computeSyntacticSubordinationRate,
+  computeUpgradedClipCefr,
+  estimateLexicalCoverage,
+  estimateSyllablesPerMinute,
+} from '../domain/cefr';
 import { ListeningQuestionsResponseSchema, YouTubeVideoIdSchema } from '../domain/schemas';
 import type {
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
+  ReductionWindow,
   TranscriptSegment,
 } from '../domain/types';
 import { sha256Hex, stableId } from '../lib/hash';
@@ -61,6 +68,96 @@ export interface SlicedTranscript {
   text: string;
 }
 
+const CONNECTED_SPEECH_PATTERNS: ReadonlyArray<{
+  regex: RegExp;
+  writtenForm: string;
+  reducedHint: string;
+  processLabel: string;
+}> = [
+  {
+    regex: /\ba lot of\b/i,
+    writtenForm: 'a lot of',
+    reducedHint: 'uh-lo-ɾuv',
+    processLabel: 'Flapping + Weak Form',
+  },
+  {
+    regex: /\bgoing to\b/i,
+    writtenForm: 'going to',
+    reducedHint: 'gonna /gənə/',
+    processLabel: 'Reduction / Elision',
+  },
+  {
+    regex: /\bgot to\b/i,
+    writtenForm: 'got to',
+    reducedHint: 'go-ɾa /gɑːɾə/',
+    processLabel: 'Flapping / Reduction',
+  },
+  {
+    regex: /\bwould you\b/i,
+    writtenForm: 'would you',
+    reducedHint: '/wʊdʒʊ/',
+    processLabel: 'Coalescence',
+  },
+  {
+    regex: /\bkind of\b/i,
+    writtenForm: 'kind of',
+    reducedHint: 'kinda /kaɪndə/',
+    processLabel: 'Weak Form',
+  },
+  {
+    regex: /\bwant to\b/i,
+    writtenForm: 'want to',
+    reducedHint: 'wanna /wɒnə/',
+    processLabel: 'Elision / Assimilation',
+  },
+  {
+    regex: /\bhave to\b/i,
+    writtenForm: 'have to',
+    reducedHint: '/hæftə/',
+    processLabel: 'Devoicing / Weak Form',
+  },
+];
+
+/**
+ * Extracts 1-2 short 3-8s "Window on Speech" reduction segments for post-submission micro-decoding.
+ */
+export function extractReductionWindows(
+  segments: TranscriptSegment[],
+  clipStartSec: number,
+): ReductionWindow[] {
+  const windows: ReductionWindow[] = [];
+  for (const seg of segments) {
+    if (windows.length >= 2) break;
+    const match = CONNECTED_SPEECH_PATTERNS.find((p) => p.regex.test(seg.text));
+    if (!match) continue;
+    const start = Math.max(clipStartSec, Math.floor(seg.startSec));
+    const end = Math.min(start + 8, Math.max(start + 4, Math.ceil(seg.startSec + seg.durationSec)));
+    windows.push({
+      startSec: start,
+      endSec: end,
+      writtenForm: match.writtenForm,
+      reducedHint: match.reducedHint,
+      processLabel: match.processLabel,
+      transcriptSnippet: seg.text.trim(),
+    });
+  }
+
+  if (windows.length === 0 && segments.length > 0) {
+    const first = segments[0];
+    const start = Math.max(clipStartSec, Math.floor(first.startSec));
+    const end = Math.min(start + 6, Math.max(start + 4, Math.ceil(first.startSec + first.durationSec)));
+    windows.push({
+      startSec: start,
+      endSec: end,
+      writtenForm: first.text.trim().split(/\s+/).slice(0, 4).join(' ') || 'opening phrase',
+      reducedHint: 'listen for linked stress & weak function words',
+      processLabel: 'Connected Speech',
+      transcriptSnippet: first.text.trim(),
+    });
+  }
+  return windows;
+}
+
 export class YouTubePipelineService {
   private readonly transcriptProvider: TranscriptProvider;
   private readonly llm: LLMAdapter;
@@ -80,10 +177,13 @@ export class YouTubePipelineService {
   public async fetchCandidateVideos(
     targetCefr: CefrLevel,
     interests: string[],
+    seenAccents: string[] = [],
   ): Promise<YouTubeCandidate[]> {
     const all = this.mockCatalog.getSeededCandidates();
     const targetIdx = cefrIndex(targetCefr);
     const interestSet = new Set(interests.map((tag) => tag.toLowerCase()));
+    const seenAccentSet = new Set(seenAccents.map((a) => a.toLowerCase()));
+    const rotateAccents = targetIdx >= cefrIndex('B2');
 
     return [...all].sort((a, b) => {
       const aOverlap = a.topicTags.filter((tag) => interestSet.has(tag.toLowerCase())).length;
@@ -91,6 +191,11 @@ export class YouTubePipelineService {
       const aDist = Math.abs(cefrIndex(a.cefrHint) - targetIdx);
       const bDist = Math.abs(cefrIndex(b.cefrHint) - targetIdx);
       if (aDist !== bDist) return aDist - bDist;
+      if (rotateAccents) {
+        const aUnseen = seenAccentSet.has(a.accentRegion.toLowerCase()) ? 1 : 0;
+        const bUnseen = seenAccentSet.has(b.accentRegion.toLowerCase()) ? 1 : 0;
+        if (aUnseen !== bUnseen) return aUnseen - bUnseen;
+      }
       return bOverlap - aOverlap;
     });
   }
@@ -190,8 +295,20 @@ export class YouTubePipelineService {
   ): Promise<ListeningClip> {
     YouTubeVideoIdSchema.parse(candidate.youtubeVideoId);
     const wpm = this.estimateWpm(slice.text, slice.durationSec);
+    const spm = estimateSyllablesPerMinute(slice.text, slice.durationSec);
+    const lexicalCoverage = estimateLexicalCoverage(slice.text);
+    const subordinationRate = computeSyntacticSubordinationRate(slice.text);
     const slang = this.analyzeSlangDensity(slice.text);
-    const verifiedCefr = computeDualClipCefr(wpm, slang.slangDensityScore, slang.idiomCount);
+    const verifiedCefr = computeUpgradedClipCefr({
+      wpm,
+      spm,
+      lexicalCoverage,
+      slangDensityScore: slang.slangDensityScore,
+      idiomCount: slang.idiomCount,
+      speakerCount: 1,
+      subordinationRate,
+    });
+    const reductionWindows = extractReductionWindows(slice.segments, slice.startSec);
     const contentHash = await sha256Hex(
       `clip:${candidate.youtubeVideoId}:${slice.startSec}:${slice.endSec}:${verifiedCefr}`,
     );
@@ -212,6 +329,10 @@ export class YouTubePipelineService {
       transcriptSegments: slice.segments,
       transcriptSource: this.transcriptProvider.source,
       wpm,
+      spm,
+      lexicalCoverage,
+      speakerCount: 1,
+      reductionWindows,
       slangDensityScore: slang.slangDensityScore,
       idiomCount: slang.idiomCount,
       verifiedCefr,
@@ -299,7 +420,9 @@ export class YouTubePipelineService {
 
 /**
  * Constructs a strictly sanitized, privacy-enhanced YouTube embed URL with
- * subtitles forced off by default (`cc_load_policy=0`).
+ * subtitles forced off by default (`cc_load_policy=0`) and native controls/keyboard shortcuts
+ * disabled (`controls=0`, `disablekb=1`, `fs=0`) so logged-in caption preferences cannot leak
+ * captions during blind Plays 1-2.
  */
 export function buildSubtitleFreeYouTubeEmbedUrl(
   videoId: string,
@@ -314,6 +437,9 @@ export function buildSubtitleFreeYouTubeEmbedUrl(
     end: String(safeEnd),
     cc_load_policy: '0',
     iv_load_policy: '3',
+    controls: '0',
+    disablekb: '1',
+    fs: '0',
     rel: '0',
     modestbranding: '1',
     enablejsapi: '1',

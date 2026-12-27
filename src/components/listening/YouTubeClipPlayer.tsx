@@ -1,5 +1,5 @@
 import { EyeOff, Pause, Play, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buildSubtitleFreeYouTubeEmbedUrl } from '../../services/youtubePipelineService';
 
 interface YouTubeClipPlayerProps {
@@ -10,6 +10,7 @@ interface YouTubeClipPlayerProps {
   speakerLabel: string;
   accentRegion: string;
   offlineMode?: boolean;
+  windowOverride?: { startSec: number; endSec: number; label?: string } | null;
 }
 
 function formatClock(sec: number): string {
@@ -27,18 +28,35 @@ export function YouTubeClipPlayer({
   speakerLabel,
   accentRegion,
   offlineMode = true,
+  windowOverride = null,
 }: YouTubeClipPlayerProps) {
-  const durationSec = Math.max(1, endSec - startSec);
+  const activeStart = windowOverride ? windowOverride.startSec : startSec;
+  const activeEnd = windowOverride ? windowOverride.endSec : endSec;
+  const durationSec = Math.max(1, activeEnd - activeStart);
   const [embedKey, setEmbedKey] = useState(0);
   const [simPlaying, setSimPlaying] = useState(false);
   const [simElapsed, setSimElapsed] = useState(0);
+  const [iframePlaying, setIframePlaying] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  const embedUrl = buildSubtitleFreeYouTubeEmbedUrl(videoId, startSec, endSec);
+  const embedUrl = buildSubtitleFreeYouTubeEmbedUrl(videoId, activeStart, activeEnd);
+
+  const postPlayerCommand = (func: 'playVideo' | 'pauseVideo' | 'seekTo', args: unknown[] = []) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args }),
+        'https://www.youtube-nocookie.com',
+      );
+    } catch {
+      // Ignore cross-origin postMessage restrictions.
+    }
+  };
 
   useEffect(() => {
     setSimElapsed(0);
     setSimPlaying(false);
-  }, [videoId, startSec, endSec]);
+    setIframePlaying(false);
+  }, [videoId, activeStart, activeEnd]);
 
   useEffect(() => {
     if (!simPlaying) return;
@@ -73,7 +91,11 @@ export function YouTubeClipPlayer({
                   className="h-1.5 w-1.5 rounded-full bg-[#FF5232] shrink-0"
                   aria-hidden="true"
                 />
-                <span>Subtitles locked off · cc_load_policy=0</span>
+                <span>
+                  {windowOverride?.label
+                    ? `Window on Speech · ${windowOverride.label}`
+                    : 'Subtitles locked off · cc_load_policy=0'}
+                </span>
               </span>
               <span className="font-mono-metric text-[11px] font-medium text-[var(--media-ink-muted)] shrink-0">
                 {formatClock(simElapsed)} / {formatClock(durationSec)}
@@ -131,7 +153,7 @@ export function YouTubeClipPlayer({
                     {title}
                   </p>
                   <p className="font-mono-metric text-[11px] text-[var(--media-ink-muted)] truncate">
-                    Speaker: {speakerLabel} · {accentRegion} · {startSec}s–{endSec}s
+                    Speaker: {speakerLabel} · {accentRegion} · {activeStart}s–{activeEnd}s
                   </p>
                 </div>
                 <button
@@ -149,34 +171,74 @@ export function YouTubeClipPlayer({
             </div>
           </>
         ) : (
-          <iframe
-            key={embedKey}
-            src={embedUrl}
-            title={title}
-            className="w-full h-full border-0"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
+          <div className="relative w-full h-full">
+            <iframe
+              ref={iframeRef}
+              key={embedKey}
+              src={embedUrl}
+              title={title}
+              className="w-full h-full border-0"
+              tabIndex={-1}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            />
+            {/* Non-focusable click shield prevents toggling native YouTube CC during blind listens */}
+            <div
+              className="absolute inset-0 z-10 bg-transparent"
+              aria-hidden="true"
+              onClick={() => {
+                if (iframePlaying) {
+                  postPlayerCommand('pauseVideo');
+                  setIframePlaying(false);
+                } else {
+                  postPlayerCommand('playVideo');
+                  setIframePlaying(true);
+                }
+              }}
+            />
+          </div>
         )}
       </div>
 
+      {/* Accessible Custom JS Playback Controls (never swallows keyboard focus) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-medium">
         <span className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
           <EyeOff size={13} strokeWidth={2} aria-hidden="true" />
           <span>Subtitles hidden until submission</span>
         </span>
-        <div className="flex items-center gap-3 font-mono-metric">
+        <div className="flex items-center gap-2 font-mono-metric">
           <span className="text-[var(--ink-tertiary)]">
             Slice {simElapsed}s / {durationSec}s
           </span>
           {!offlineMode ? (
-            <button
-              type="button"
-              onClick={() => setEmbedKey((prev) => prev + 1)}
-              className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
-            >
-              Replay slice
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (iframePlaying) {
+                    postPlayerCommand('pauseVideo');
+                    setIframePlaying(false);
+                  } else {
+                    postPlayerCommand('playVideo');
+                    setIframePlaying(true);
+                  }
+                }}
+                className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
+              >
+                {iframePlaying ? 'Pause' : 'Play'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  postPlayerCommand('seekTo', [activeStart, true]);
+                  postPlayerCommand('playVideo');
+                  setIframePlaying(true);
+                  setEmbedKey((prev) => prev + 1);
+                }}
+                className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
+              >
+                Replay slice
+              </button>
+            </>
           ) : null}
         </div>
       </div>

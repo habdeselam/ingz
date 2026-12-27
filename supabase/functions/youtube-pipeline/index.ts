@@ -77,6 +77,61 @@ function slice45to90(segments: RawSegment[]): {
   };
 }
 
+function countApproxSyllables(text: string): number {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  let total = 0;
+  for (const w of words) {
+    const clean = w.replace(/[^a-z]/g, '');
+    if (!clean) continue;
+    if (clean.length <= 3) {
+      total += 1;
+      continue;
+    }
+    const trimmed = clean.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+    total += Math.max(1, (trimmed.match(/[aeiouy]{1,2}/g) ?? []).length);
+  }
+  return total;
+}
+
+function estimateLexicalCoverageEdge(text: string): number {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z'\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 0.95;
+  const shortRatio = words.filter((w) => w.length <= 5).length / words.length;
+  return Math.max(0.7, Math.min(0.99, Math.round((0.76 + shortRatio * 0.22) * 1000) / 1000));
+}
+
+function extractEdgeReductionWindows(segments: RawSegment[], clipStartSec: number) {
+  const patterns: Array<{ regex: RegExp; written: string; hint: string; process: string }> = [
+    { regex: /\ba lot of\b/i, written: 'a lot of', hint: 'uh-lo-ɾuv', process: 'Flapping + Weak Form' },
+    { regex: /\bgoing to\b/i, written: 'going to', hint: 'gonna /gənə/', process: 'Reduction / Elision' },
+    { regex: /\bgot to\b/i, written: 'got to', hint: 'go-ɾa /gɑːɾə/', process: 'Flapping / Reduction' },
+    { regex: /\bwould you\b/i, written: 'would you', hint: '/wʊdʒʊ/', process: 'Coalescence' },
+    { regex: /\bkind of\b/i, written: 'kind of', hint: 'kinda /kaɪndə/', process: 'Weak Form' },
+    { regex: /\bwant to\b/i, written: 'want to', hint: 'wanna /wɒnə/', process: 'Elision / Assimilation' },
+  ];
+  const out = [];
+  for (const seg of segments) {
+    if (out.length >= 2) break;
+    const match = patterns.find((p) => p.regex.test(seg.text));
+    if (!match) continue;
+    const startSec = Math.max(clipStartSec, Math.floor(seg.startSec));
+    const endSec = Math.min(startSec + 8, Math.max(startSec + 4, Math.ceil(seg.startSec + seg.durationSec)));
+    out.push({
+      startSec,
+      endSec,
+      writtenForm: match.written,
+      reducedHint: match.hint,
+      processLabel: match.process,
+      transcriptSnippet: seg.text.trim(),
+    });
+  }
+  return out;
+}
+
 Deno.serve(async (req: Request) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -257,6 +312,12 @@ Deno.serve(async (req: Request) => {
       (sliced.text.split(/\s+/).filter(Boolean).length / sliced.durationSec) * 60,
     );
     const wpm = Math.max(40, Math.min(300, rawWpm));
+    const spm = Math.max(
+      60,
+      Math.min(450, Math.round((countApproxSyllables(sliced.text) / sliced.durationSec) * 60)),
+    );
+    const lexicalCoverage = estimateLexicalCoverageEdge(sliced.text);
+    const reductionWindows = extractEdgeReductionWindows(sliced.segments, sliced.startSec);
 
     // Run dual WPM + slang/idiom density check & implicit-meaning Q generation on FAST_MODEL.
     const fastModel = resolveModelName('FAST_MODEL');
@@ -375,6 +436,10 @@ Deno.serve(async (req: Request) => {
           transcript_segments: sliced.segments,
           transcript_source: 'third_party_api',
           wpm,
+          spm,
+          lexical_coverage: lexicalCoverage,
+          speaker_count: 1,
+          reduction_windows: reductionWindows,
           slang_density_score: difficulty.slangDensityScore,
           idiom_count: difficulty.idiomCount,
           verified_cefr: difficulty.verifiedCefr,
@@ -425,6 +490,14 @@ Deno.serve(async (req: Request) => {
       transcriptSegments: (clipRow.transcript_segments as RawSegment[]) ?? sliced.segments,
       transcriptSource: clipRow.transcript_source as 'third_party_api',
       wpm: Number(clipRow.wpm),
+      spm: clipRow.spm !== null && clipRow.spm !== undefined ? Number(clipRow.spm) : spm,
+      lexicalCoverage:
+        clipRow.lexical_coverage !== null && clipRow.lexical_coverage !== undefined
+          ? Number(clipRow.lexical_coverage)
+          : lexicalCoverage,
+      speakerCount: Number(clipRow.speaker_count ?? 1),
+      reductionWindows:
+        (clipRow.reduction_windows as typeof reductionWindows | undefined) ?? reductionWindows,
       slangDensityScore: Number(clipRow.slang_density_score),
       idiomCount: Number(clipRow.idiom_count),
       verifiedCefr: clipRow.verified_cefr as string,

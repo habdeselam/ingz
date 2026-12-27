@@ -8,10 +8,12 @@ import { MockLLMAdapter } from '../services/adapters/llmAdapter';
 import { MockYouTubeTranscriptProvider } from '../services/adapters/youtubeAdapter';
 import {
   buildSubtitleFreeYouTubeEmbedUrl,
+  extractReductionWindows,
   MAX_CLIP_SEC,
   MIN_CLIP_SEC,
   YouTubePipelineService,
 } from '../services/youtubePipelineService';
+import { estimateSyllablesPerMinute } from '../domain/cefr';
 import { AppProvider } from '../state/AppContext';
 
 describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () => {
@@ -83,16 +85,44 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     expect(first.data.questions.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('builds sanitized privacy-enhanced YouTube URL with cc_load_policy=0', () => {
+  it('builds sanitized privacy-enhanced YouTube URL with cc_load_policy=0, controls=0, and disablekb=1', () => {
     const url = buildSubtitleFreeYouTubeEmbedUrl('dQw4w9WgXcQ', 12, 74);
     expect(url).toContain('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?');
     expect(url).toContain('cc_load_policy=0');
+    expect(url).toContain('controls=0');
+    expect(url).toContain('disablekb=1');
+    expect(url).toContain('fs=0');
     expect(url).toContain('start=12');
     expect(url).toContain('end=74');
     expect(() => buildSubtitleFreeYouTubeEmbedUrl('bad/id?x=1', 0, 60)).toThrow();
   });
 
-  it('keeps transcript hidden inside ListeningStudio until user submits answers', async () => {
+  it('estimates SPM and extracts 3-8s Window on Speech reduction segments', () => {
+    const spm = estimateSyllablesPerMinute(
+      'We have to ship a lot of clean improvements before the weekend starts.',
+      20,
+    );
+    expect(spm).toBeGreaterThanOrEqual(60);
+
+    const windows = extractReductionWindows(
+      [
+        {
+          text: 'We have a lot of engineers going to ship Friday.',
+          startSec: 12,
+          durationSec: 5,
+        },
+        { text: 'Would you like to test it early?', startSec: 18, durationSec: 6 },
+      ],
+      10,
+    );
+    expect(windows.length).toBeGreaterThanOrEqual(1);
+    for (const win of windows) {
+      expect(win.endSec - win.startSec).toBeGreaterThanOrEqual(3);
+      expect(win.endSec - win.startSec).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('keeps transcript hidden inside ListeningStudio until submit, then unlocks Step 6 micro-decoding', async () => {
     mockDb.ensureDemoUser('Amine');
     const user = userEvent.setup();
 
@@ -103,11 +133,16 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     );
 
     expect(await screen.findByText(/subtitles locked off/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/10s topic prediction/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^reveal transcript$/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /submit answers & reveal transcript/i }));
     const revealBtn = await screen.findByRole('button', { name: /^reveal transcript$/i });
     await user.click(revealBtn);
     expect(screen.getByText(/hide transcript/i)).toBeInTheDocument();
+
+    const decodeBtn = await screen.findByRole('button', { name: /decode connected speech/i });
+    await user.click(decodeBtn);
+    expect(screen.getByText(/step 6 · 3–8s window on speech/i)).toBeInTheDocument();
   });
 });
