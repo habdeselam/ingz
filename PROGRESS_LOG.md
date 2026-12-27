@@ -78,3 +78,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(hardening-r1): add runtimeFactory, authScreen, onboarding trigger, and mockDb-boundary audit tests`
 - **Checks:** typecheck PASS, lint PASS, tests 43/43 PASS (10 files), build + PWA PASS (dist/assets 439.90 kB), format:check PASS.
 - **Status:** Completed (sending Round 2 packet to Gemini)
+
+## Review Loop Round 2 — Shared Edge Function Security Layer & Hardened `grade-attempt`
+- **Branch:** `feat/hardening-r2-edge-security` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(edge): add shared CORS allow-list, JWT auth, byte-limited HTTP helpers, and Zod schemas`
+  - `feat(edge): harden grade-attempt and stub functions with server-side tier routing and schema checks`
+  - `refactor(llm): stop sending client-side tier/model overrides from EdgeFunctionLLMAdapter`
+  - `test(hardening-r2): add Edge security tests and token/stack-trace static audit`
+- **Checks:** typecheck PASS, lint PASS, tests 49/49 PASS (11 files), build + PWA PASS (dist/assets 439.94 kB), format:check PASS.
+- **Status:** Completed (sending Round 3 packet to Gemini)
