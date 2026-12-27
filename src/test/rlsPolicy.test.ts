@@ -1,0 +1,68 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const EXPECTED_TABLES = [
+  'profiles',
+  'skill_levels',
+  'youtube_channels',
+  'listening_clips',
+  'listening_questions',
+  'practice_sessions',
+  'session_attempts',
+  'mistake_patterns',
+  'user_seen_items',
+  'tts_audio_cache',
+];
+
+function readSql(relativePath: string): string {
+  return readFileSync(resolve(process.cwd(), relativePath), 'utf8');
+}
+
+describe('PostgreSQL schema & RLS policy assertions', () => {
+  const docsSql = readSql('docs/03_DATABASE_SCHEMA.sql');
+  const migrationSql = readSql('supabase/migrations/20261227000001_initial_schema.sql');
+
+  it('defines all required tables and enables RLS on every public table', () => {
+    for (const sql of [docsSql, migrationSql]) {
+      for (const table of EXPECTED_TABLES) {
+        expect(sql).toContain(`create table if not exists public.${table}`);
+        expect(sql).toContain(`alter table public.${table} enable row level security;`);
+      }
+    }
+  });
+
+  it('uses (select auth.uid()), TO authenticated, and never uses deprecated auth.role()', () => {
+    for (const sql of [docsSql, migrationSql]) {
+      expect(sql).not.toMatch(/auth\.role\s*\(\)/i);
+      const policyMatches = sql.match(/create policy[\s\S]*?;/gi) ?? [];
+      expect(policyMatches.length).toBeGreaterThanOrEqual(18);
+
+      for (const policy of policyMatches) {
+        expect(policy).toMatch(/to authenticated/i);
+        if (/for update/i.test(policy)) {
+          expect(policy).toMatch(/using\s*\(/i);
+          expect(policy).toMatch(/with check\s*\(/i);
+        }
+        if (/auth\.uid\(\)/.test(policy)) {
+          expect(policy).toContain('(select auth.uid())');
+        }
+      }
+    }
+  });
+
+  it('enforces 45-90s clip duration check, pgvector HNSW indexes, and FK indexes', () => {
+    expect(migrationSql).toContain('check (duration_sec between 45 and 90)');
+    expect(migrationSql).toContain('using hnsw (embedding vector_cosine_ops)');
+    expect(migrationSql).toContain('skill_levels_user_id_idx');
+    expect(migrationSql).toContain('listening_clips_channel_id_idx');
+    expect(migrationSql).toContain('listening_questions_clip_id_idx');
+    expect(migrationSql).toContain('practice_sessions_user_id_idx');
+    expect(migrationSql).toContain('session_attempts_session_id_idx');
+    expect(migrationSql).toContain('session_attempts_user_id_idx');
+    expect(migrationSql).toContain('session_attempts_clip_id_idx');
+    expect(migrationSql).toContain('mistake_patterns_user_id_idx');
+    expect(migrationSql).toContain('user_seen_items_user_id_idx');
+    expect(migrationSql).toContain('user_seen_items_clip_id_idx');
+  });
+});
