@@ -1,5 +1,6 @@
 import { Mic, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '../ui/button';
 
 export interface RecordingCapture {
   blob: Blob | null;
@@ -25,7 +26,7 @@ function negotiateMimeType(): string {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? '';
 }
 
-const BAR_HEIGHTS = [35, 65, 90, 50, 80, 45, 70, 95, 55, 40, 75, 60];
+const BAR_HEIGHTS = [30, 58, 86, 46, 78, 42, 68, 96, 56, 36, 74, 62, 88, 48, 64, 38];
 
 export function AudioRecorder({
   maxSeconds = 60,
@@ -159,11 +160,11 @@ export function AudioRecorder({
   const urgent = status === 'recording' && countdownSeconds !== undefined && remainingSec <= 5;
 
   return (
-    <div className="surface-inset p-4 space-y-4">
+    <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <span
-            className="h-2.5 w-2.5 rounded-full"
+            className="h-2.5 w-2.5 rounded-full transition-colors"
             style={{
               backgroundColor:
                 status === 'recording'
@@ -185,14 +186,14 @@ export function AudioRecorder({
 
         <div className="flex items-center gap-3 font-mono-metric text-xs">
           {latencyMs !== null ? (
-            <span style={{ color: 'var(--accent)' }}>Latency {(latencyMs / 1000).toFixed(2)}s</span>
+            <span className="px-2 py-0.5 rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)]">
+              Latency {(latencyMs / 1000).toFixed(2)}s
+            </span>
           ) : null}
           <span
             aria-live="polite"
-            style={{
-              color: urgent ? 'var(--status-danger)' : 'var(--ink-primary)',
-              fontWeight: 600,
-            }}
+            className="font-semibold"
+            style={{ color: urgent ? 'var(--status-danger)' : 'var(--ink-primary)' }}
           >
             {countdownSeconds !== undefined
               ? `${remainingSec}s left`
@@ -201,57 +202,54 @@ export function AudioRecorder({
         </div>
       </div>
 
-      {/* Waveform strip */}
-      <div className="h-12 flex items-center justify-center gap-1.5" aria-hidden="true">
+      {/* Studio Waveform Strip */}
+      <div
+        className="h-14 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-center gap-1.5 px-4"
+        aria-hidden="true"
+      >
         {BAR_HEIGHTS.map((height, idx) => (
           <span
             key={idx}
-            className={`w-1.5 rounded-full ${status === 'recording' ? 'waveform-bar' : ''}`}
+            className={`w-1.5 rounded-full transition-all duration-200 ${status === 'recording' ? 'waveform-bar' : ''}`}
             style={{
-              height: status === 'recording' ? `${height}%` : '20%',
+              height: status === 'recording' ? `${height}%` : '22%',
               backgroundColor: status === 'recording' ? 'var(--accent)' : 'var(--border-strong)',
-              animationDelay: `${idx * 70}ms`,
+              animationDelay: `${idx * 65}ms`,
             }}
           />
         ))}
       </div>
 
       {usedMock ? (
-        <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
+        <p className="text-xs text-[var(--ink-secondary)]">
           Microphone unavailable — using mock audio capture so you can test the full coaching flow.
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         {status === 'idle' ? (
-          <button
-            type="button"
+          <Button
             disabled={disabled}
             onClick={() => void startRecording()}
-            className="btn-primary flex-1 sm:flex-none"
+            className="flex-1 sm:flex-none"
           >
             <Mic size={16} strokeWidth={1.75} aria-hidden="true" />
             <span>Start recording</span>
-          </button>
+          </Button>
         ) : null}
 
         {status === 'recording' ? (
-          <button
-            type="button"
-            onClick={stopRecording}
-            className="btn-primary flex-1 sm:flex-none"
-            style={{ backgroundColor: 'var(--status-danger)', color: '#FFFFFF' }}
-          >
+          <Button variant="destructive" onClick={stopRecording} className="flex-1 sm:flex-none">
             <Square size={15} strokeWidth={1.75} aria-hidden="true" />
             <span>Stop &amp; analyze</span>
-          </button>
+          </Button>
         ) : null}
 
         {status === 'done' ? (
-          <button type="button" onClick={reset} className="btn-secondary">
+          <Button variant="secondary" onClick={reset}>
             <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
             <span>Record again</span>
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>

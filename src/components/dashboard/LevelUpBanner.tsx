@@ -1,6 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { SkillLevel, SkillType } from '../../domain/types';
+import { Button } from '../ui/button';
 
 interface LevelUpBannerProps {
   dueSkills: SkillLevel[];
@@ -13,33 +14,22 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
   return (
     <section
       aria-label="Level-up re-test ready"
-      className="p-4 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-      style={{
-        backgroundColor: 'var(--accent-soft)',
-        border: '1px solid var(--accent)',
-      }}
+      className="p-4 sm:p-5 rounded-[var(--radius-card)] border border-[var(--accent-border)] bg-[var(--accent-soft)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
     >
-      <div>
-        <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>
-          Level-up re-test unlocked
-        </p>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--ink-primary)' }}>
+      <div className="space-y-0.5">
+        <p className="text-sm font-semibold text-[var(--accent)]">Level-up re-test unlocked</p>
+        <p className="text-xs leading-relaxed text-[var(--ink-primary)]">
           You hit your session threshold for{' '}
           {dueSkills.map((s) => `${SKILL_LABELS[s.skill]} (${s.cefrLevel})`).join(', ')}. Take a
           short EVAL_MODEL check to confirm promotion.
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 shrink-0">
         {dueSkills.map((row) => (
-          <button
-            key={row.skill}
-            type="button"
-            onClick={() => onStartRetest(row.skill)}
-            className="btn-primary"
-          >
+          <Button key={row.skill} size="sm" onClick={() => onStartRetest(row.skill)}>
             <span>Test {SKILL_LABELS[row.skill]}</span>
-            <ArrowUpRight size={15} strokeWidth={1.75} aria-hidden="true" />
-          </button>
+            <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden="true" />
+          </Button>
         ))}
       </div>
     </section>

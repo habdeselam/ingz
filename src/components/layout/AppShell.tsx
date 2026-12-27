@@ -1,6 +1,11 @@
 import { LayoutDashboard, Mic, Moon, Sun, Target, User } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { cn } from '../../lib/utils';
 import { useApp, type AppRoute } from '../../state/AppContext';
+import { Badge } from '../ui/badge';
+import { BrandMark } from '../ui/brand-mark';
+import { Button } from '../ui/button';
+import { Separator } from '../ui/separator';
 
 interface NavItem {
   id: AppRoute;
@@ -15,39 +20,46 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: 'profile', label: 'Profile', icon: User },
 ];
 
+function getInitials(name?: string): string {
+  const cleaned = (name ?? 'Learner').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { route, setRoute, theme, toggleTheme, profile, isOfflineMode } = useApp();
 
   return (
-    <div
-      className="min-h-[100dvh] flex flex-col md:flex-row"
-      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-primary)' }}
-    >
+    <div className="min-h-[100dvh] flex flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       {/* Desktop Left Rail */}
       <aside
-        className="hidden md:flex md:w-60 md:flex-col md:justify-between md:fixed md:inset-y-0 md:left-0 px-4 py-6"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderRight: '1px solid var(--border-hairline)',
-        }}
+        className="hidden md:flex md:w-64 md:flex-col md:justify-between md:fixed md:inset-y-0 md:left-0 px-4 py-5 bg-[var(--bg-surface)] border-r border-[var(--border-hairline)]"
         aria-label="Primary navigation"
       >
-        <div>
-          <div className="flex items-center gap-2.5 px-2 mb-8">
-            <span
-              className="flex h-8 w-8 items-center justify-center rounded-lg font-mono-metric text-sm font-semibold"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}
-              aria-hidden="true"
-            >
-              C
-            </span>
-            <div>
-              <p className="text-sm font-semibold leading-tight tracking-tight">Cadence</p>
-              <p className="text-xs leading-tight" style={{ color: 'var(--ink-secondary)' }}>
-                Output coach
-              </p>
+        <div className="space-y-6">
+          <div className="flex items-center justify-between px-2 pt-1">
+            <div className="flex items-center gap-2.5">
+              <BrandMark />
+              <div>
+                <p className="text-[15px] font-semibold leading-tight tracking-[-0.02em]">
+                  Cadence
+                </p>
+                <p className="text-[11px] leading-tight text-[var(--ink-tertiary)] mt-0.5">
+                  Output coach
+                </p>
+              </div>
             </div>
+            {isOfflineMode ? (
+              <Badge variant="outline" className="font-mono-metric text-[10px] px-2 py-0.5">
+                Demo
+              </Badge>
+            ) : null}
           </div>
+
+          <Separator />
 
           <nav className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
@@ -60,13 +72,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => setRoute(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className="flex items-center gap-3 min-h-[44px] px-3 rounded-lg text-sm font-medium cursor-pointer transition-colors"
-                  style={{
-                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                    color: active ? 'var(--accent)' : 'var(--ink-secondary)',
-                  }}
+                  className={cn(
+                    'relative flex items-center gap-3 min-h-[42px] px-3 rounded-[9px] text-sm font-medium cursor-pointer transition-colors duration-150',
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink-primary)]',
+                  )}
                 >
-                  <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+                  {active ? (
+                    <span
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--accent)]"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <Icon size={17} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
                   <span>{item.label}</span>
                 </button>
               );
@@ -74,68 +93,58 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
-        <div
-          className="flex flex-col gap-3 pt-4"
-          style={{ borderTop: '1px solid var(--border-hairline)' }}
-        >
-          {isOfflineMode ? (
-            <p
-              className="px-3 py-1.5 rounded-lg text-xs font-mono-metric"
-              style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--ink-secondary)' }}
-            >
-              Local mock mode
-            </p>
-          ) : null}
-          <button
-            type="button"
+        <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={toggleTheme}
-            className="btn-secondary w-full justify-start"
+            className="w-full justify-start min-h-[40px]"
             aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           >
             {theme === 'light' ? (
-              <Moon size={16} strokeWidth={1.75} aria-hidden="true" />
+              <Moon size={15} strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <Sun size={16} strokeWidth={1.75} aria-hidden="true" />
+              <Sun size={15} strokeWidth={1.75} aria-hidden="true" />
             )}
             <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setRoute('profile')}
+            className="w-full flex items-center gap-2.5 p-2 rounded-[10px] hover:bg-[var(--bg-inset)] transition-colors cursor-pointer text-left"
+          >
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] font-mono-metric text-xs font-semibold"
+              aria-hidden="true"
+            >
+              {getInitials(profile?.displayName)}
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[var(--ink-primary)] truncate">
+                {profile?.displayName ?? 'Learner'}
+              </p>
+              <p className="text-[11px] text-[var(--ink-tertiary)] truncate">Output studio</p>
+            </div>
           </button>
-          <p className="px-2 text-xs truncate" style={{ color: 'var(--ink-secondary)' }}>
-            Signed in as {profile?.displayName ?? 'Learner'}
-          </p>
         </div>
       </aside>
 
       {/* Mobile Top Header */}
-      <header
-        className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 h-14 pt-safe"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderBottom: '1px solid var(--border-hairline)',
-        }}
-      >
+      <header className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 h-14 pt-safe bg-[var(--bg-surface-glass)] backdrop-blur-md border-b border-[var(--border-hairline)]">
         <div className="flex items-center gap-2">
-          <span
-            className="flex h-7 w-7 items-center justify-center rounded-md font-mono-metric text-xs font-semibold"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}
-            aria-hidden="true"
-          >
-            C
-          </span>
-          <span className="text-sm font-semibold tracking-tight">Cadence</span>
+          <BrandMark size="sm" />
+          <span className="text-[15px] font-semibold tracking-[-0.02em]">Cadence</span>
           {isOfflineMode ? (
-            <span
-              className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-mono-metric"
-              style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--ink-secondary)' }}
-            >
-              Mock
-            </span>
+            <Badge variant="outline" className="ml-1 font-mono-metric text-[10px] px-2 py-0">
+              Demo
+            </Badge>
           ) : null}
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
           onClick={toggleTheme}
-          className="flex h-11 w-11 items-center justify-center rounded-lg cursor-pointer"
-          style={{ color: 'var(--ink-secondary)' }}
           aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
         >
           {theme === 'light' ? (
@@ -143,37 +152,42 @@ export function AppShell({ children }: { children: ReactNode }) {
           ) : (
             <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
           )}
-        </button>
+        </Button>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-60 px-4 py-6 md:px-10 md:py-8 pb-24 md:pb-12">
+      <main className="flex-1 md:ml-64 px-4 py-6 sm:px-6 md:px-10 md:py-10 pb-24 md:pb-14">
         <div className="mx-auto w-full max-w-5xl">{children}</div>
       </main>
 
       {/* Mobile Thumb-Zone Bottom Navigation */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 flex items-stretch justify-around pb-safe"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderTop: '1px solid var(--border-hairline)',
-          minHeight: '64px',
-        }}
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 flex items-stretch justify-around px-2 pb-safe bg-[var(--bg-surface-glass)] backdrop-blur-md border-t border-[var(--border-hairline)]"
+        style={{ minHeight: '64px' }}
         aria-label="Mobile navigation"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
-          const active = route === item.id;
+          const active = route === item.id || (item.id === 'dashboard' && route === 'placement');
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => setRoute(item.id)}
               aria-current={active ? 'page' : undefined}
-              className="flex-1 flex flex-col items-center justify-center gap-1 min-h-[56px] text-xs font-medium cursor-pointer"
-              style={{ color: active ? 'var(--accent)' : 'var(--ink-secondary)' }}
+              className={cn(
+                'flex-1 flex flex-col items-center justify-center gap-1 min-h-[58px] py-1.5 text-[11px] font-medium cursor-pointer transition-colors',
+                active ? 'text-[var(--accent)]' : 'text-[var(--ink-secondary)]',
+              )}
             >
-              <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+              <span
+                className={cn(
+                  'inline-flex items-center justify-center h-7 w-12 rounded-full transition-colors',
+                  active ? 'bg-[var(--accent-soft)]' : 'bg-transparent',
+                )}
+              >
+                <Icon size={18} strokeWidth={active ? 2 : 1.75} aria-hidden="true" />
+              </span>
               <span>{item.label}</span>
             </button>
           );
