@@ -18,3 +18,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(sprint-1): add unit tests for domain models, CEFR helpers, and SQL RLS assertions`
 - **Checks:** typecheck PASS, lint PASS, tests 10/10 PASS, build + PWA PASS (dist/assets 256.07 kB).
 - **Status:** Completed
+
+## Sprint 2 — Placement Engine & Atomic CEFR Updates
+- **Branch:** `feat/sprint-2-placement-engine` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(db): add atomic placement RPC, counter increment RPC, and storage RLS policies`
+  - `feat(placement): implement AIGradingService.gradePlacement with Zod validation and atomic skill updates`
+  - `feat(ui): build 4-stage performance-based Placement Test flow`
+  - `test(sprint-2): add placement grading, Zod resilience, and atomic counter tests`
+- **Checks:** typecheck PASS, lint PASS, tests 15/15 PASS, build + PWA PASS (dist/assets 339.35 kB).
+- **Status:** Completed
