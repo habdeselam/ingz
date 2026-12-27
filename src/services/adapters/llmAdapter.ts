@@ -1,0 +1,541 @@
+import { getClientEnv } from '../../config/env';
+import type { ModelTier } from '../../config/models';
+import { getSupabaseClient } from '../../lib/supabase';
+import { scoreToCefr } from '../../domain/cefr';
+import type { CefrLevel, DetectedMistake, L1Transfer } from '../../domain/types';
+
+export type LLMTask =
+  | 'placement'
+  | 'attempt'
+  | 'writing'
+  | 'listening_verify'
+  | 'listening_questions';
+
+export interface LLMJsonRequest {
+  tier: ModelTier;
+  task: LLMTask;
+  systemPrompt: string;
+  userPrompt: string;
+  repairAttempt?: number;
+}
+
+export interface LLMJsonResponse {
+  rawJson: string;
+  modelUsed: string;
+}
+
+export interface LLMAdapter {
+  completeJson(request: LLMJsonRequest): Promise<LLMJsonResponse>;
+}
+
+/**
+ * Production adapter calling the Supabase Edge Function `grade-attempt`.
+ * Zero provider API keys ever exist in the client bundle.
+ */
+export class EdgeFunctionLLMAdapter implements LLMAdapter {
+  public async completeJson(request: LLMJsonRequest): Promise<LLMJsonResponse> {
+    const env = getClientEnv();
+    const supabase = getSupabaseClient();
+    if (!supabase || !env.edgeFunctionBaseUrl) {
+      throw new Error('Live Edge Function endpoint is not configured.');
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const token = sessionData.session?.access_token;
+    if (!token) {
+      throw new Error('Authenticated session required for Edge Function calls.');
+    }
+
+    const res = await fetch(`${env.edgeFunctionBaseUrl}/grade-attempt`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(request),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Edge grading endpoint failed with HTTP ${res.status}`);
+    }
+
+    const payload = (await res.json()) as { content: string; modelUsed: string };
+    return {
+      rawJson: payload.content,
+      modelUsed: payload.modelUsed,
+    };
+  }
+}
+
+export function detectL1TransfersInText(text: string): {
+  mistakes: DetectedMistake[];
+  explanations: Array<{ original: string; revised: string; why: string; l1Transfer: L1Transfer }>;
+  rewritten: string;
+} {
+  const rules: Array<{
+    regex: RegExp;
+    code: string;
+    category: string;
+    label: string;
+    l1: L1Transfer;
+    bad: string;
+    good: string;
+    why: string;
+  }> = [
+    {
+      regex: /\bdepends? of\b/gi,
+      code: 'prep_depend_of',
+      category: 'preposition_transfer',
+      label: "Preposition 'depend of' instead of 'depend on'",
+      l1: 'french',
+      bad: 'depends of',
+      good: 'depends on',
+      why: "Direct transfer from French 'dépendre de'. English always uses 'depend on'.",
+    },
+    {
+      regex: /\bsince (\d+|one|two|three|four|five|several|many) (years?|months?|weeks?|days?)\b/gi,
+      code: 'tense_since_duration',
+      category: 'duration_transfer',
+      label: "Using 'since' with a duration instead of 'for'",
+      l1: 'french',
+      bad: 'since three years',
+      good: 'for three years',
+      why: "Transfers from French 'depuis'. Use 'for' with durations and 'since' with starting points.",
+    },
+    {
+      regex: /\bmake a photo\b/gi,
+      code: 'colloc_make_photo',
+      category: 'collocation_transfer',
+      label: "Using 'make a photo' instead of 'take a photo'",
+      l1: 'french',
+      bad: 'make a photo',
+      good: 'take a photo',
+      why: "Literal translation of French 'prendre/faire une photo'. English collocates 'take a photo'.",
+    },
+    {
+      regex: /\bdo a delay\b/gi,
+      code: 'colloc_do_delay',
+      category: 'collocation_transfer',
+      label: "Using 'do a delay' instead of 'push back / delay'",
+      l1: 'arabic',
+      bad: 'do a delay',
+      good: 'delay',
+      why: "Direct verb-noun calque from Arabic/Darja. Use 'delay' or 'push back' directly.",
+    },
+    {
+      regex: /\bopen the light\b/gi,
+      code: 'verb_open_light',
+      category: 'verb_transfer',
+      label: "Using 'open the light' instead of 'turn on the light'",
+      l1: 'arabic',
+      bad: 'open the light',
+      good: 'turn on the light',
+      why: "Direct translation from Arabic/Darja 'fatah / che3el'. English uses 'turn on' for electronics.",
+    },
+    {
+      regex: /\bi am agree\b/gi,
+      code: 'verb_am_agree',
+      category: 'copula_transfer',
+      label: "Using 'I am agree' instead of 'I agree'",
+      l1: 'french',
+      bad: 'I am agree',
+      good: 'I agree',
+      why: "Transfers from 'je suis d'accord'. 'Agree' is already a verb in English, not an adjective.",
+    },
+    {
+      regex: /\binformations\b/gi,
+      code: 'uncount_informations',
+      category: 'uncountable_noun',
+      label: "Pluralizing uncountable 'informations'",
+      l1: 'french',
+      bad: 'informations',
+      good: 'information',
+      why: "'Information' is uncountable in English — never add a plural -s.",
+    },
+    {
+      regex: /\bexplain me\b/gi,
+      code: 'prep_explain_me',
+      category: 'preposition_omission',
+      label: "Missing 'to' in 'explain me'",
+      l1: 'darja',
+      bad: 'explain me',
+      good: 'explain to me',
+      why: "Transfers from Arabic/Darja indirect pronoun phrasing. English requires 'explain it to me'.",
+    },
+  ];
+
+  const mistakes: DetectedMistake[] = [];
+  const explanations: Array<{
+    original: string;
+    revised: string;
+    why: string;
+    l1Transfer: L1Transfer;
+  }> = [];
+  let rewritten = text;
+
+  for (const rule of rules) {
+    const match = text.match(rule.regex);
+    if (match) {
+      const original = match[0];
+      const replacement =
+        rule.code === 'tense_since_duration'
+          ? original.replace(/^since/i, 'for')
+          : rule.good;
+
+      mistakes.push({
+        patternCode: rule.code,
+        skill: 'writing',
+        category: rule.category,
+        label: rule.label,
+        l1Transfer: rule.l1,
+        badExample: original,
+        goodExample: replacement,
+        explanation: rule.why,
+      });
+
+      explanations.push({
+        original,
+        revised: replacement,
+        why: rule.why,
+        l1Transfer: rule.l1,
+      });
+
+      rewritten = rewritten.replace(rule.regex, replacement);
+    }
+  }
+
+  return { mistakes, explanations, rewritten };
+}
+
+function estimateTextScore(text: string, penaltyCount = 0): number {
+  const words = text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const wordCount = words.length;
+  const uniqueRatio = wordCount > 0 ? new Set(words.map((w) => w.toLowerCase())).size / wordCount : 0;
+  const hasDiscourseMarkers =
+    /\b(however|although|instead|because|basically|actually|trade-off|meanwhile|therefore|unless)\b/i.test(
+      text,
+    );
+  let score = 46;
+  score += Math.min(28, wordCount * 0.75);
+  score += uniqueRatio * 14;
+  if (hasDiscourseMarkers) score += 6;
+  score -= penaltyCount * 5;
+  return Math.max(25, Math.min(95, Math.round(score)));
+}
+
+/**
+ * Deterministic offline mock adapter supporting scripted invalid responses
+ * to verify Zod retry and fallback behavior in automated tests.
+ */
+export class MockLLMAdapter implements LLMAdapter {
+  public callHistory: LLMJsonRequest[] = [];
+  private scriptedResponses: string[];
+
+  constructor(scriptedResponses: string[] = []) {
+    this.scriptedResponses = [...scriptedResponses];
+  }
+
+  public async completeJson(request: LLMJsonRequest): Promise<LLMJsonResponse> {
+    this.callHistory.push(request);
+    const modelUsed =
+      request.tier === 'EVAL_MODEL' ? 'mock-eval-model' : 'mock-fast-model';
+
+    if (this.scriptedResponses.length > 0) {
+      return { rawJson: this.scriptedResponses.shift()!, modelUsed };
+    }
+
+    if (request.task === 'placement') {
+      const payload = JSON.parse(request.userPrompt) as {
+        listeningScore: number;
+        speakingTranscript: string;
+        thinkingAnswers: Array<{ text: string; latencyMs: number }>;
+        writingDraft: string;
+      };
+
+      const listeningScore = Math.max(20, Math.min(95, Math.round(payload.listeningScore)));
+      const speakingHits = detectL1TransfersInText(payload.speakingTranscript);
+      const speakingScore = estimateTextScore(payload.speakingTranscript, speakingHits.mistakes.length);
+      const avgLatency =
+        payload.thinkingAnswers.length > 0
+          ? payload.thinkingAnswers.reduce((sum, item) => sum + item.latencyMs, 0) /
+            payload.thinkingAnswers.length
+          : 2500;
+      const combinedThinking = payload.thinkingAnswers.map((a) => a.text).join(' ');
+      const latencyPenalty = avgLatency > 3500 ? 12 : avgLatency > 2000 ? 5 : 0;
+      const thinkingScore = Math.max(
+        22,
+        Math.min(94, estimateTextScore(combinedThinking, 0) - latencyPenalty),
+      );
+      const writingHits = detectL1TransfersInText(payload.writingDraft);
+      const writingScore = estimateTextScore(payload.writingDraft, writingHits.mistakes.length);
+
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          overallSummary:
+            'Independent profile built from real output across comprehension, spontaneous speech, latency pressure, and written register.',
+          skills: {
+            listening: {
+              cefrLevel: scoreToCefr(listeningScore),
+              numericScore: listeningScore,
+              confidence: 0.84,
+              rationale: `Evaluated implicit inference and summary clarity (${listeningScore}/100).`,
+            },
+            speaking: {
+              cefrLevel: scoreToCefr(speakingScore),
+              numericScore: speakingScore,
+              confidence: 0.81,
+              rationale: 'Accent-neutral evaluation focused on intelligibility, pacing, and phrasing.',
+            },
+            thinking: {
+              cefrLevel: scoreToCefr(thinkingScore),
+              numericScore: thinkingScore,
+              confidence: 0.78,
+              rationale: `Average response latency ${(avgLatency / 1000).toFixed(1)}s under countdown pressure.`,
+            },
+            writing: {
+              cefrLevel: scoreToCefr(writingScore),
+              numericScore: writingScore,
+              confidence: 0.86,
+              rationale:
+                writingHits.mistakes.length > 0
+                  ? `Detected ${writingHits.mistakes.length} L1 transfer pattern(s) to target in daily drills.`
+                  : 'Clear structure with natural phrasing and low L1 transfer.',
+            },
+          },
+          detectedMistakes: [
+            ...speakingHits.mistakes.map((m) => ({ ...m, skill: 'speaking' as const })),
+            ...writingHits.mistakes,
+          ],
+        }),
+      };
+    }
+
+    if (request.task === 'attempt') {
+      const payload = JSON.parse(request.userPrompt) as {
+        skill: 'speaking' | 'thinking' | 'listening';
+        transcript: string;
+        fillerCount: number;
+        pauseCount: number;
+        responseLatencyMs: number | null;
+      };
+      const transfer = detectL1TransfersInText(payload.transcript);
+      const baseScore = estimateTextScore(
+        payload.transcript,
+        transfer.mistakes.length + Math.min(2, Math.floor(payload.fillerCount / 3)),
+      );
+      const intelligibility = Math.min(96, baseScore + 8);
+      const fluency = Math.max(30, baseScore - Math.min(18, payload.fillerCount * 2 + payload.pauseCount * 3));
+      const phrasing = Math.max(30, baseScore - transfer.mistakes.length * 4);
+      const range = Math.min(94, baseScore + 2);
+      const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
+      const rewriteBase = transfer.rewritten.trim() || payload.transcript.trim();
+      const cleaned = rewriteBase
+        .replace(/\b(um|uh|er|like,?\s*you know)\b,?\s*/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const latencyMs = payload.responseLatencyMs;
+      const latencyAssessment =
+        latencyMs === null
+          ? undefined
+          : latencyMs < 1500
+            ? {
+                band: 'instinctive' as const,
+                label: `Instinctive start (${(latencyMs / 1000).toFixed(1)}s)`,
+                coachingTip: 'You answered directly in English with minimal mental translation.',
+              }
+            : latencyMs <= 3500
+              ? {
+                  band: 'translation_drag' as const,
+                  label: `Slight translation drag (${(latencyMs / 1000).toFixed(1)}s)`,
+                  coachingTip: 'Open with a short anchor phrase within 1.5s to bypass L1 drafting.',
+                }
+              : {
+                  band: 'l1_bottleneck' as const,
+                  label: `Translation bottleneck (${(latencyMs / 1000).toFixed(1)}s)`,
+                  coachingTip: 'Shorten your opening sentence and commit to the first English verb.',
+                };
+
+      const nativeRewrite = cleaned.length > 0
+        ? `Honestly, ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.?$/, '.')} That keeps the trade-off clear.`
+        : "I'd keep the scope focused this week and ship the cleanest version first.";
+
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          rubric: {
+            overallScore: overall,
+            assignedCefr: scoreToCefr(overall),
+            dimensions: {
+              intelligibility,
+              fluencyAndPacing: fluency,
+              naturalPhrasing: phrasing,
+              lexicalGrammarRange: range,
+            },
+            accentNeutralNote:
+              'Scored solely on intelligibility, pacing, phrasing, and range. Accent is never penalized.',
+            strengths: ['Main point lands clearly without ambiguity'],
+            priorityFixes:
+              transfer.mistakes.length > 0
+                ? [transfer.mistakes[0].label]
+                : payload.fillerCount > 2
+                  ? ['Replace hesitation fillers with a brief silent breath before key verbs']
+                  : ['Add one concrete example to elevate precision toward C1'],
+          },
+          nativeRewrite,
+          highlightedSpans: transfer.explanations.map((item) => ({
+            phrase: item.original,
+            reason: item.why,
+            l1Transfer: item.l1Transfer,
+          })),
+          latencyAssessment,
+          detectedMistakes: transfer.mistakes.map((m) => ({
+            ...m,
+            skill: payload.skill,
+          })),
+        }),
+      };
+    }
+
+    if (request.task === 'writing') {
+      const payload = JSON.parse(request.userPrompt) as {
+        draft: string;
+        targetCefr: CefrLevel;
+      };
+      const transfer = detectL1TransfersInText(payload.draft);
+      const clean = transfer.rewritten.trim() || 'This update depends on the team timeline.';
+      const score = estimateTextScore(payload.draft, transfer.mistakes.length);
+      const intelligibility = Math.min(96, score + 8);
+      const fluency = Math.max(32, score);
+      const phrasing = Math.max(30, score - transfer.mistakes.length * 4);
+      const range = Math.min(95, score + 3);
+      const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
+      const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
+      const conciseRewrite = sentences.slice(0, Math.max(1, Math.min(2, sentences.length))).join(' ');
+
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          rubric: {
+            overallScore: overall,
+            assignedCefr: scoreToCefr(overall),
+            dimensions: {
+              intelligibility,
+              fluencyAndPacing: fluency,
+              naturalPhrasing: phrasing,
+              lexicalGrammarRange: range,
+            },
+            accentNeutralNote: 'Evaluated on written clarity, natural collocations, and register fit.',
+            strengths: ['Direct intent communicated early'],
+            priorityFixes:
+              transfer.mistakes.length > 0
+                ? transfer.mistakes.map((m) => m.label).slice(0, 2)
+                : ['Tighten clause transitions for a sharper executive rhythm'],
+          },
+          tones: {
+            conversational: {
+              rewrite: `Honestly, ${clean.charAt(0).toLowerCase()}${clean.slice(1)}`,
+              summary: 'Natural everyday tone with softer lead-in.',
+            },
+            concise: {
+              rewrite: conciseRewrite.replace(/\b(really|very|actually|basically|in my opinion)\s+/gi, ''),
+              summary: 'Cuts filler words for rapid scanning.',
+            },
+            professional: {
+              rewrite: `From my perspective, ${clean.charAt(0).toLowerCase()}${clean.slice(1).replace(/\bcan't\b/gi, 'cannot').replace(/\bdon't\b/gi, 'do not').replace(/\.?$/, '.')}`,
+              summary: 'Composed workplace register without sounding robotic.',
+            },
+          },
+          explanations:
+            transfer.explanations.length > 0
+              ? transfer.explanations
+              : [
+                  {
+                    original: clean.split(/\s+/).slice(0, 4).join(' '),
+                    revised: `From my perspective, ${clean.split(/\s+/).slice(0, 4).join(' ').toLowerCase()}`,
+                    why: 'Optional discourse framing elevates register for professional readers.',
+                    l1Transfer: 'none',
+                  },
+                ],
+          detectedMistakes: transfer.mistakes,
+        }),
+      };
+    }
+
+    if (request.task === 'listening_questions') {
+      const payload = JSON.parse(request.userPrompt) as {
+        title: string;
+        wpm: number;
+        slangDensityScore: number;
+        idiomCount: number;
+        idiomsFound: string[];
+        verifiedCefr: CefrLevel;
+        transcriptText: string;
+      };
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          difficultyVerification: {
+            wpm: Math.max(40, Math.min(300, Math.round(payload.wpm))),
+            slangDensityScore: Math.max(0, Math.min(1, payload.slangDensityScore)),
+            idiomCount: Math.max(0, Math.round(payload.idiomCount)),
+            idiomsFound: payload.idiomsFound,
+            verifiedCefr: payload.verifiedCefr,
+            rationale: `Combined ${Math.round(payload.wpm)} WPM with slang density ${Math.round(payload.slangDensityScore * 100)}% (${payload.idiomCount} idiom(s)) -> ${payload.verifiedCefr}.`,
+          },
+          questions: [
+            {
+              id: 'q1',
+              type: 'implicit_inference',
+              prompt: `What underlying tension does the speaker highlight in "${payload.title}"?`,
+              options: [
+                'Short-term convenience often hides a long-term trade-off.',
+                'The topic has no practical impact on daily decisions.',
+                'Everyone in the field already agrees on one fixed rule.',
+                'Metrics should be ignored completely when evaluating progress.',
+              ],
+              correctIndex: 0,
+              explanation:
+                'Rather than stating it as a headline, the speaker implies easy wins introduce downstream costs.',
+            },
+            {
+              id: 'q2',
+              type: 'speaker_attitude',
+              prompt: 'Which best describes the speaker’s attitude toward quick fixes?',
+              options: [
+                'Unreservedly enthusiastic',
+                'Pragmatically skeptical and nuanced',
+                'Completely indifferent',
+                'Hostile toward any experimentation',
+              ],
+              correctIndex: 1,
+              explanation:
+                'The phrasing balances acknowledgment of upside with caution about unexamined side effects.',
+            },
+            {
+              id: 'q3',
+              type: 'implied_consequence',
+              prompt: 'If a listener followed the speaker’s implicit advice, what would they do first?',
+              options: [
+                'Rush the decision without asking why',
+                'Pause to examine second-order effects before committing',
+                'Outsource the problem to someone else',
+                'Stop taking action until perfection is guaranteed',
+              ],
+              correctIndex: 1,
+              explanation:
+                'The clip rewards deliberate judgment over reflexive shortcuts.',
+            },
+          ],
+          summaryPrompt:
+            'In 2–3 sentences, summarize the speaker’s main point and the implied warning behind it.',
+        }),
+      };
+    }
+
+    return { modelUsed, rawJson: '{}' };
+  }
+}
