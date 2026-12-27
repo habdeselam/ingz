@@ -1,18 +1,23 @@
 import { CheckCircle2, Headphones, Mic, PenLine, Zap } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import { SKILL_LABELS } from '../../domain/cefr';
-import type { PlacementResult, SkillType } from '../../domain/types';
+import type { ListeningClip, PlacementResult, SkillType } from '../../domain/types';
+import { stableId } from '../../lib/hash';
+import { uploadRecordingBlob } from '../../lib/storage';
 import { useApp } from '../../state/AppContext';
+import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
 import { CefrBadge } from '../layout/CefrBadge';
+import { YouTubeClipPlayer } from '../listening/YouTubeClipPlayer';
 
-const LISTENING_STUB_QUESTIONS = [
+const LISTENING_DIAGNOSTIC_QUESTIONS = [
   {
     id: 'pq1',
-    prompt: 'Why did the speaker hesitate to celebrate the initial traffic spike?',
+    prompt: 'Why did the speaker hesitate to celebrate an early surface-level win?',
     options: [
-      'Most visitors bounced before finishing onboarding.',
-      'The server crashed permanently.',
-      'Marketing refused to share the data.',
+      'Short-term vanity metrics often mask real downstream friction.',
+      'The speaker believes teams should ignore all feedback.',
+      'No real users ever tried the product.',
     ],
     correctIndex: 0,
   },
@@ -20,11 +25,11 @@ const LISTENING_STUB_QUESTIONS = [
     id: 'pq2',
     prompt: 'What trade-off does the speaker imply matters most?',
     options: [
-      'Hiring faster instead of interviewing carefully.',
-      'Shipping fewer features that users actually retain.',
-      'Adding extra pop-ups for new signups.',
+      'Shipping fewer, clearer outcomes that genuinely hold up.',
+      'Moving fast without checking side effects.',
+      'Adding extra features before testing any hypothesis.',
     ],
-    correctIndex: 1,
+    correctIndex: 0,
   },
 ];
 
@@ -35,15 +40,32 @@ const THINKING_PROMPTS = [
 
 type PlacementStage = 0 | 1 | 2 | 3 | 4;
 
+interface SpeakingTelemetryState {
+  durationMs: number;
+  responseLatencyMs: number;
+  fillerCount: number;
+  pauseCount: number;
+}
+
 export function PlacementFlow() {
-  const { runtime, profile, refreshSkills, setRoute } = useApp();
+  const { runtime, profile, refreshSkills, setRoute, isOfflineMode } = useApp();
   const [stage, setStage] = useState<PlacementStage>(0);
+  const [clip, setClip] = useState<ListeningClip | null>(null);
+  const [loadingClip, setLoadingClip] = useState(true);
+
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [listeningSummary, setListeningSummary] = useState('');
+
+  const [speakingTypeMode, setSpeakingTypeMode] = useState(false);
   const [speakingText, setSpeakingText] = useState('');
+  const [speakingTelemetry, setSpeakingTelemetry] = useState<SpeakingTelemetryState | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+
+  const [thinkingTypeMode, setThinkingTypeMode] = useState(false);
   const [thinkingTexts, setThinkingTexts] = useState<string[]>(['', '']);
   const [thinkingLatencies, setThinkingLatencies] = useState<number[]>([0, 0]);
   const thinkingStartRef = useRef<number[]>([0, 0]);
+
   const [writingDraft, setWritingDraft] = useState('');
   const [grading, setGrading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -52,6 +74,112 @@ export function PlacementFlow() {
     modelUsed: string;
     usedFallback: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadDiagnosticClip() {
+      setLoadingClip(true);
+      try {
+        let chosen: ListeningClip | null = null;
+        if (!runtime.useMocks && profile) {
+          const unseen = await runtime.repository.getUnseenListeningClips(
+            profile.id,
+            'B2',
+            profile.interests,
+            1,
+          );
+          chosen = unseen[0] ?? null;
+        }
+        if (!chosen && runtime.useMocks) {
+          const candidates = await runtime.youtube.fetchCandidateVideos(
+            'B2',
+            profile?.interests ?? ['technology', 'career'],
+          );
+          if (candidates[0]) {
+            chosen = await runtime.youtube.buildClipFromCandidate(candidates[0], 0);
+          }
+        }
+        if (active) setClip(chosen);
+      } catch {
+        // Leave clip null and show friendly fallback message in stage 0.
+      } finally {
+        if (active) setLoadingClip(false);
+      }
+    }
+    void loadDiagnosticClip();
+    return () => {
+      active = false;
+    };
+  }, [profile, runtime]);
+
+  const handleSpeakingCapture = async (capture: RecordingCapture) => {
+    if (!profile) return;
+    setErrorMsg(null);
+    setTranscribing(true);
+    try {
+      const attemptId = stableId('pl_spk');
+      const uploaded = capture.blob
+        ? await uploadRecordingBlob(profile.id, attemptId, capture.blob)
+        : {
+            storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
+            mimeType: capture.mimeType,
+            sizeBytes: 0,
+            offlineMock: true,
+          };
+
+      const stt = await runtime.stt.transcribe({
+        audioBlob: capture.blob,
+        audioStoragePath: uploaded.offlineMock ? undefined : uploaded.storagePath,
+        rawTranscriptHint: runtime.useMocks
+          ? speakingText.trim() ||
+            'Recently I finished a small web tool, um, and the main trade-off was cutting extra features so we could ship on time.'
+          : undefined,
+        durationMs: capture.durationMs,
+      });
+
+      setSpeakingText(stt.transcriptText);
+      setSpeakingTelemetry({
+        durationMs: capture.durationMs,
+        responseLatencyMs: capture.responseLatencyMs,
+        fillerCount: stt.fillerCount,
+        pauseCount: stt.pauseEvents.length,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to transcribe speaking sample.');
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const handleThinkingCapture = async (idx: number, capture: RecordingCapture) => {
+    if (!profile) return;
+    setErrorMsg(null);
+    setTranscribing(true);
+    try {
+      const stt = await runtime.stt.transcribe({
+        audioBlob: capture.blob,
+        rawTranscriptHint: runtime.useMocks
+          ? thinkingTexts[idx].trim() ||
+            'Let us flag the slip to the client early and share a clear revised milestone.'
+          : undefined,
+        durationMs: capture.durationMs,
+      });
+      setThinkingTexts((prev) => {
+        const next = [...prev];
+        next[idx] = stt.transcriptText;
+        return next;
+      });
+      setThinkingLatencies((prev) => {
+        const next = [...prev];
+        next[idx] = capture.responseLatencyMs;
+        return next;
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to transcribe thinking sample.');
+    } finally {
+      setTranscribing(false);
+    }
+  };
 
   const handleGoToThinking = () => {
     const now = performance.now();
@@ -83,16 +211,17 @@ export function PlacementFlow() {
     setErrorMsg(null);
     setGrading(true);
     try {
-      const correctCount = LISTENING_STUB_QUESTIONS.filter(
+      const correctCount = LISTENING_DIAGNOSTIC_QUESTIONS.filter(
         (q) => answers[q.id] === q.correctIndex,
       ).length;
 
       const graded = await runtime.grading.gradePlacement({
         userId: profile.id,
         listeningCorrectCount: correctCount,
-        listeningTotalQuestions: LISTENING_STUB_QUESTIONS.length,
+        listeningTotalQuestions: LISTENING_DIAGNOSTIC_QUESTIONS.length,
         listeningSummaryText: listeningSummary,
         speakingTranscript: speakingText,
+        speakingTelemetry: speakingTelemetry ?? undefined,
         thinkingAnswers: THINKING_PROMPTS.map((prompt, idx) => ({
           prompt,
           text: thinkingTexts[idx],
@@ -186,11 +315,33 @@ export function PlacementFlow() {
           <div>
             <h2 className="text-lg font-semibold">1. Listening (subtitles hidden)</h2>
             <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              Sample clip stub: a product lead reflects on why a 40% signup spike still left weekly
-              retention flat. Answer the implicit questions below.
+              Watch the real human clip slice below with captions locked off, then answer the
+              implicit questions.
             </p>
           </div>
-          {LISTENING_STUB_QUESTIONS.map((q) => (
+
+          {loadingClip ? (
+            <div className="surface-inset p-6 text-sm" style={{ color: 'var(--ink-secondary)' }}>
+              Loading diagnostic YouTube clip...
+            </div>
+          ) : clip ? (
+            <YouTubeClipPlayer
+              videoId={clip.youtubeVideoId}
+              title={clip.title}
+              startSec={clip.startSec}
+              endSec={clip.endSec}
+              speakerLabel={clip.speakerLabel}
+              accentRegion={clip.accentRegion}
+              offlineMode={isOfflineMode}
+            />
+          ) : (
+            <div className="surface-inset p-4 text-sm" style={{ color: 'var(--ink-secondary)' }}>
+              No live clip seeded yet — answer based on the prompt below or seed{' '}
+              <code>listening_clips</code>.
+            </div>
+          )}
+
+          {LISTENING_DIAGNOSTIC_QUESTIONS.map((q) => (
             <fieldset key={q.id} className="space-y-2">
               <legend className="text-sm font-medium">{q.prompt}</legend>
               <div className="space-y-2">
@@ -225,7 +376,7 @@ export function PlacementFlow() {
               rows={3}
               value={listeningSummary}
               onChange={(e) => setListeningSummary(e.target.value)}
-              placeholder="Summarize what the speaker implies about raw signups vs real retention."
+              placeholder="Summarize what the speaker implies about trade-offs and long-term outcomes."
               className="w-full p-3 rounded-lg text-sm"
               style={{
                 backgroundColor: 'var(--bg-inset)',
@@ -244,31 +395,65 @@ export function PlacementFlow() {
 
       {stage === 1 ? (
         <section className="surface-card p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold">2. Speaking output</h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              Prompt: Describe one technical or personal project you recently finished and the main
-              trade-off you had to make. (Text transcript fallback available when mic is offline.)
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">2. Speaking output</h2>
+              <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
+                Prompt: Describe one technical or personal project you recently finished and the
+                main trade-off you had to make.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSpeakingTypeMode((prev) => !prev)}
+              className="btn-secondary shrink-0"
+            >
+              {speakingTypeMode ? 'Use microphone' : 'Type response instead'}
+            </button>
           </div>
-          <textarea
-            rows={4}
-            value={speakingText}
-            onChange={(e) => setSpeakingText(e.target.value)}
-            aria-label="Spoken response transcript"
-            placeholder="Speak naturally — or type how you would say it aloud..."
-            className="w-full p-3 rounded-lg text-sm"
-            style={{
-              backgroundColor: 'var(--bg-inset)',
-              border: '1px solid var(--border-hairline)',
-              color: 'var(--ink-primary)',
-            }}
-          />
+
+          {!speakingTypeMode ? (
+            <AudioRecorder
+              promptKey="placement-speaking"
+              maxSeconds={45}
+              disabled={transcribing}
+              onComplete={(capture) => void handleSpeakingCapture(capture)}
+            />
+          ) : (
+            <textarea
+              rows={4}
+              value={speakingText}
+              onChange={(e) => setSpeakingText(e.target.value)}
+              aria-label="Spoken response transcript"
+              placeholder="Type how you would say it aloud..."
+              className="w-full p-3 rounded-lg text-sm"
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                border: '1px solid var(--border-hairline)',
+                color: 'var(--ink-primary)',
+              }}
+            />
+          )}
+
+          {speakingTelemetry ? (
+            <p className="text-xs font-mono-metric" style={{ color: 'var(--ink-secondary)' }}>
+              Captured: {(speakingTelemetry.durationMs / 1000).toFixed(1)}s · Latency{' '}
+              {(speakingTelemetry.responseLatencyMs / 1000).toFixed(2)}s · Fillers{' '}
+              {speakingTelemetry.fillerCount} · Pauses (&gt;= {PAUSE_EVENT_THRESHOLD_MS}ms){' '}
+              {speakingTelemetry.pauseCount}
+            </p>
+          ) : null}
+
           <div className="flex justify-between">
             <button type="button" onClick={() => setStage(0)} className="btn-secondary">
               Back
             </button>
-            <button type="button" onClick={handleGoToThinking} className="btn-primary">
+            <button
+              type="button"
+              disabled={transcribing}
+              onClick={handleGoToThinking}
+              className="btn-primary"
+            >
               Continue to Thinking
             </button>
           </div>
@@ -277,14 +462,24 @@ export function PlacementFlow() {
 
       {stage === 2 ? (
         <section className="surface-card p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold">3. Thinking in English (latency check)</h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              React immediately without translating mentally. Time to first keystroke is tracked.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">3. Thinking in English (latency check)</h2>
+              <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
+                React immediately without translating mentally. Start latency is tracked
+                automatically.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setThinkingTypeMode((prev) => !prev)}
+              className="btn-secondary shrink-0"
+            >
+              {thinkingTypeMode ? 'Use microphone' : 'Type response instead'}
+            </button>
           </div>
           {THINKING_PROMPTS.map((prompt, idx) => (
-            <div key={prompt} className="space-y-1.5">
+            <div key={prompt} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor={`thinking-${idx}`} className="text-sm font-medium">
                   {prompt}
@@ -295,26 +490,40 @@ export function PlacementFlow() {
                   </span>
                 ) : null}
               </div>
-              <textarea
-                id={`thinking-${idx}`}
-                rows={2}
-                value={thinkingTexts[idx]}
-                onChange={(e) => handleThinkingChange(idx, e.target.value)}
-                placeholder="Start immediately in English..."
-                className="w-full p-3 rounded-lg text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-hairline)',
-                  color: 'var(--ink-primary)',
-                }}
-              />
+              {!thinkingTypeMode ? (
+                <AudioRecorder
+                  promptKey={`placement-thinking-${idx}`}
+                  countdownSeconds={20}
+                  disabled={transcribing}
+                  onComplete={(capture) => void handleThinkingCapture(idx, capture)}
+                />
+              ) : (
+                <textarea
+                  id={`thinking-${idx}`}
+                  rows={2}
+                  value={thinkingTexts[idx]}
+                  onChange={(e) => handleThinkingChange(idx, e.target.value)}
+                  placeholder="Start immediately in English..."
+                  className="w-full p-3 rounded-lg text-sm"
+                  style={{
+                    backgroundColor: 'var(--bg-inset)',
+                    border: '1px solid var(--border-hairline)',
+                    color: 'var(--ink-primary)',
+                  }}
+                />
+              )}
             </div>
           ))}
           <div className="flex justify-between">
             <button type="button" onClick={() => setStage(1)} className="btn-secondary">
               Back
             </button>
-            <button type="button" onClick={() => setStage(3)} className="btn-primary">
+            <button
+              type="button"
+              disabled={transcribing}
+              onClick={() => setStage(3)}
+              className="btn-primary"
+            >
               Continue to Writing
             </button>
           </div>

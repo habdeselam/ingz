@@ -27,6 +27,12 @@ export interface PlacementSubmission {
   listeningTotalQuestions: number;
   listeningSummaryText: string;
   speakingTranscript: string;
+  speakingTelemetry?: {
+    durationMs: number;
+    responseLatencyMs: number;
+    fillerCount: number;
+    pauseCount: number;
+  };
   thinkingAnswers: Array<{ prompt: string; text: string; latencyMs: number }>;
   writingDraft: string;
 }
@@ -159,6 +165,7 @@ export class AIGradingService {
     const userPrompt = JSON.stringify({
       listeningScore,
       speakingTranscript: submission.speakingTranscript,
+      speakingTelemetry: submission.speakingTelemetry,
       thinkingAnswers: submission.thinkingAnswers,
       writingDraft: submission.writingDraft,
     });
