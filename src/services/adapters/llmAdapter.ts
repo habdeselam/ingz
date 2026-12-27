@@ -2,7 +2,7 @@ import { getClientEnv } from '../../config/env';
 import type { ModelTier } from '../../config/models';
 import { getSupabaseClient } from '../../lib/supabase';
 import { scoreToCefr } from '../../domain/cefr';
-import type { CefrLevel, DetectedMistake, L1Transfer } from '../../domain/types';
+import type { CefrLevel, DetectedMistake, L1Transfer, SessionType } from '../../domain/types';
 
 export type LLMTask =
   'placement' | 'attempt' | 'writing' | 'listening_verify' | 'listening_questions';
@@ -10,6 +10,7 @@ export type LLMTask =
 export interface LLMJsonRequest {
   tier: ModelTier;
   task: LLMTask;
+  sessionType?: SessionType;
   systemPrompt: string;
   userPrompt: string;
   repairAttempt?: number;
@@ -47,7 +48,14 @@ export class EdgeFunctionLLMAdapter implements LLMAdapter {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(request),
+      // Do NOT send client-selected model/tier — Edge Function derives tier server-side.
+      body: JSON.stringify({
+        task: request.task,
+        sessionType: request.sessionType,
+        systemPrompt: request.systemPrompt,
+        userPrompt: request.userPrompt,
+        repairAttempt: request.repairAttempt,
+      }),
     });
 
     if (!res.ok) {
