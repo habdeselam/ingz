@@ -146,10 +146,14 @@ Deno.serve(async (req: Request) => {
         throw new HttpError(503, 'service_unavailable', 'YOUTUBE_API_KEY is not configured.');
       }
 
-      const { data: channelRows } = await admin
+      const { data: channelRows, error: channelError } = await admin
         .from('youtube_channels')
         .select('id, channel_id, title, topic_tags, accent_region')
         .eq('is_active', true);
+
+      if (channelError) {
+        console.error('youtube-pipeline:channel_query_failed', channelError.code ?? 'db_error');
+      }
 
       const activeChannels = (channelRows ?? []) as ChannelRow[];
       const requestedIds = parsed.data.channel_ids ?? [];
@@ -173,7 +177,8 @@ Deno.serve(async (req: Request) => {
           type: 'video',
           videoEmbeddable: 'true',
           videoCaption: 'closedCaption',
-          maxResults: String(parsed.data.max_candidates),
+          videoDuration: 'medium',
+          maxResults: String(Math.max(parsed.data.max_candidates, 6)),
           q: `${interest ?? 'technology'} English`,
           key: youtubeApiKey,
         });
@@ -184,6 +189,7 @@ Deno.serve(async (req: Request) => {
           `https://www.googleapis.com/youtube/v3/search?${params.toString()}`,
         );
         if (!searchRes.ok) {
+          console.error('youtube-pipeline:search_failed', searchRes.status);
           throw new HttpError(502, 'upstream_youtube_error', 'YouTube metadata lookup failed.');
         }
         const searchJson = (await searchRes.json()) as {
@@ -226,6 +232,7 @@ Deno.serve(async (req: Request) => {
       const reqSpec = buildTranscriptRequest(transcriptApiUrl, transcriptApiKey, candidate.videoId);
       const transcriptRes = await fetch(reqSpec.url, { headers: reqSpec.headers });
       if (!transcriptRes.ok) {
+        console.error('youtube-pipeline:transcript_failed', transcriptRes.status, candidate.videoId);
         lastUpstreamFailed = true;
         continue;
       }
@@ -298,6 +305,7 @@ Deno.serve(async (req: Request) => {
       });
 
       if (!llmRes.ok) {
+        console.error('youtube-pipeline:llm_failed', llmRes.status);
         throw new HttpError(502, 'upstream_llm_error', 'Clip difficulty verification failed.');
       }
 
@@ -309,7 +317,19 @@ Deno.serve(async (req: Request) => {
       try {
         parsedOutput = JSON.parse(stripJsonFences(rawContent));
       } catch {
+        console.error('youtube-pipeline:llm_json_parse_failed', attempt);
         continue;
+      }
+
+      if (parsedOutput && typeof parsedOutput === 'object') {
+        const obj = parsedOutput as { difficultyVerification?: Record<string, unknown> };
+        if (obj.difficultyVerification && typeof obj.difficultyVerification === 'object') {
+          obj.difficultyVerification.wpm = wpm;
+          obj.difficultyVerification.idiomCount = Math.max(
+            0,
+            Math.round(Number(obj.difficultyVerification.idiomCount ?? 0)),
+          );
+        }
       }
 
       const check = ListeningQuestionsOutputSchema.safeParse(parsedOutput);
@@ -317,6 +337,10 @@ Deno.serve(async (req: Request) => {
         validatedOutput = check;
         break;
       }
+      console.error(
+        'youtube-pipeline:llm_schema_failed',
+        check.error.issues.map((i) => i.path.join('.')).join(','),
+      );
     }
 
     if (!validatedOutput || !validatedOutput.success) {
@@ -363,6 +387,7 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (clipError || !clipRow) {
+      console.error('youtube-pipeline:clip_upsert_failed', clipError?.code ?? 'no_row');
       throw new HttpError(502, 'storage_write_failed', 'Failed to persist listening clip.');
     }
 
@@ -383,6 +408,7 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (qError || !qRow) {
+      console.error('youtube-pipeline:questions_upsert_failed', qError?.code ?? 'no_row');
       throw new HttpError(502, 'storage_write_failed', 'Failed to persist listening questions.');
     }
 

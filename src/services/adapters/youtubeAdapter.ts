@@ -84,7 +84,18 @@ export class LocalYoutubeTranscriptApiProvider implements TranscriptProvider {
       }),
     });
     if (!res.ok) {
-      throw new Error(`YouTube pipeline failed (HTTP ${res.status})`);
+      let detail = '';
+      try {
+        const errBody = (await res.json()) as { error?: string; message?: string };
+        detail = errBody.message ?? errBody.error ?? '';
+      } catch {
+        // Ignore non-JSON error body.
+      }
+      throw new Error(
+        detail
+          ? `YouTube pipeline failed (HTTP ${res.status}): ${detail}`
+          : `YouTube pipeline failed (HTTP ${res.status})`,
+      );
     }
     const payload = (await res.json()) as {
       clip?: ListeningClip;
@@ -161,7 +172,18 @@ export class ThirdPartyTranscriptApiProvider implements TranscriptProvider {
       }),
     });
     if (!res.ok) {
-      throw new Error(`YouTube pipeline failed (HTTP ${res.status})`);
+      let detail = '';
+      try {
+        const errBody = (await res.json()) as { error?: string; message?: string };
+        detail = errBody.message ?? errBody.error ?? '';
+      } catch {
+        // Ignore non-JSON error body.
+      }
+      throw new Error(
+        detail
+          ? `YouTube pipeline failed (HTTP ${res.status}): ${detail}`
+          : `YouTube pipeline failed (HTTP ${res.status})`,
+      );
     }
     const payload = (await res.json()) as {
       clip?: ListeningClip;
