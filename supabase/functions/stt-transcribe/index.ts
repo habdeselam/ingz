@@ -1,9 +1,18 @@
 import { requireAuthenticatedUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
-import { errorResponse, HttpError, jsonResponse } from '../_shared/http.ts';
+import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
+import { SttRequestSchema } from '../_shared/schemas.ts';
 
-// Edge Function stub: forwards learner audio to Whisper/Deepgram preserving filler words
-// and word-level timestamps so pause events (>= 700ms) can be extracted accurately.
+const PAUSE_THRESHOLD_MS = 800;
+const FILLER_SET = new Set(['um', 'uh', 'er', 'ah', 'like', 'basically', 'actually', 'literally']);
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
+
+interface WhisperWord {
+  word: string;
+  start: number;
+  end: number;
+}
+
 Deno.serve(async (req: Request) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -14,16 +23,103 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    await requireAuthenticatedUser(req);
+    const { user, supabase } = await requireAuthenticatedUser(req);
+
+    const rawBody = await readJsonWithLimit(req, 64_000);
+    const parsed = SttRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new HttpError(400, 'invalid_request', 'STT request failed validation.');
+    }
+
+    const audioPath = parsed.data.audio_path;
+    // Strict folder ownership guard — users may only transcribe their own recordings.
+    if (audioPath.includes('..') || !audioPath.startsWith(`${user.id}/`)) {
+      throw new HttpError(403, 'forbidden', 'You can only transcribe your own recordings.');
+    }
 
     const sttKey = Deno.env.get('STT_API_KEY');
     if (!sttKey) {
-      throw new HttpError(503, 'service_unavailable', 'STT provider secret not configured.');
+      throw new HttpError(503, 'service_unavailable', 'STT provider is not configured.');
     }
 
+    const { data: audioBlob, error: downloadError } = await supabase.storage
+      .from('recordings')
+      .download(audioPath);
+    if (downloadError || !audioBlob) {
+      throw new HttpError(404, 'recording_not_found', 'Recording not found in storage.');
+    }
+
+    if (audioBlob.size > MAX_AUDIO_BYTES) {
+      throw new HttpError(413, 'audio_too_large', 'Audio file exceeds 10 MB limit.');
+    }
+
+    const sttUrl =
+      Deno.env.get('STT_API_URL') ?? 'https://api.openai.com/v1/audio/transcriptions';
+    const sttModel = Deno.env.get('STT_MODEL') ?? 'whisper-1';
+
+    const form = new FormData();
+    form.append('file', audioBlob, audioPath.split('/').pop() ?? 'attempt.mp4');
+    form.append('model', sttModel);
+    form.append('language', parsed.data.language);
+    form.append('response_format', 'verbose_json');
+    form.append('timestamp_granularities[]', 'word');
+    form.append(
+      'prompt',
+      'Verbatim transcript preserving filler words such as um, uh, er, like, you know, basically, actually.',
+    );
+
+    const upstream = await fetch(sttUrl, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sttKey}` },
+      body: form,
+    });
+
+    if (!upstream.ok) {
+      throw new HttpError(502, 'upstream_stt_error', 'Transcription provider failed.');
+    }
+
+    const data = (await upstream.json()) as {
+      text?: string;
+      words?: WhisperWord[];
+    };
+
+    const transcriptText = (data.text ?? '').trim();
+    const rawWords = Array.isArray(data.words) ? data.words : [];
+    const words = rawWords.map((w) => {
+      const clean = w.word.toLowerCase().replace(/[^a-z']/g, '');
+      return {
+        word: w.word,
+        startMs: Math.round(w.start * 1000),
+        endMs: Math.round(w.end * 1000),
+        isFiller: FILLER_SET.has(clean),
+      };
+    });
+
+    const pauseEvents = [];
+    for (let i = 1; i < words.length; i += 1) {
+      const gap = words[i].startMs - words[i - 1].endMs;
+      if (gap >= PAUSE_THRESHOLD_MS) {
+        pauseEvents.push({
+          startMs: words[i - 1].endMs,
+          endMs: words[i].startMs,
+          durationMs: gap,
+          beforeWord: words[i - 1].word,
+          afterWord: words[i].word,
+        });
+      }
+    }
+
+    const multiWordFillers = (transcriptText.toLowerCase().match(/\b(you know|i mean|sort of|kind of)\b/g) ?? []).length;
+    const fillerCount = words.filter((w) => w.isFiller).length + multiWordFillers;
+
     return jsonResponse(
-      { error: 'not_implemented', message: 'Connect preferred Whisper/Deepgram provider using STT_API_KEY.' },
-      501,
+      {
+        transcriptText,
+        words,
+        filler_count: fillerCount,
+        pause_events: pauseEvents,
+      },
+      200,
       corsHeaders,
     );
   } catch (err) {
