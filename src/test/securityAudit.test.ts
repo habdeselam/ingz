@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -102,6 +102,28 @@ describe('Sprint 6 — Automated Security & Secret Audit', () => {
       expect(content, `Service role key referenced in client file ${file}`).not.toMatch(
         /SUPABASE_SERVICE_ROLE_KEY/,
       );
+    }
+  });
+
+  it('prevents debug console.log calls in src/ and checks built dist/ bundle for secret leaks', () => {
+    const uiAndServiceFiles = [
+      ...walkFiles(resolve(process.cwd(), 'src/components'), /\.(ts|tsx)$/),
+      ...walkFiles(resolve(process.cwd(), 'src/services'), /\.(ts|tsx)$/),
+    ];
+    for (const file of uiAndServiceFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `Debug console.log found in ${file}`).not.toMatch(/\bconsole\.log\s*\(/);
+    }
+
+    const distDir = resolve(process.cwd(), 'dist');
+    if (existsSync(distDir)) {
+      const distAssets = walkFiles(distDir, /\.(js|css|html)$/);
+      for (const file of distAssets) {
+        const content = readFileSync(file, 'utf8');
+        expect(content, `Secret pattern leaked into dist file ${file}`).not.toMatch(
+          /\bsk-[A-Za-z0-9]{20,}\b|\bAIza[0-9A-Za-z_-]{35}\b|SUPABASE_SERVICE_ROLE_KEY|VITE_[A-Z_]*SECRET/,
+        );
+      }
     }
   });
 });
