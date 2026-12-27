@@ -2,6 +2,7 @@ import { LogOut } from 'lucide-react';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { SkillDashboard } from './components/dashboard/SkillDashboard';
 import { AppShell } from './components/layout/AppShell';
+import { PlacementFlow } from './components/placement/PlacementFlow';
 import { AppProvider, useApp } from './state/AppContext';
 
 function StudioPlaceholder({ title, description }: { title: string; description: string }) {
@@ -78,12 +79,7 @@ function AppContent() {
   return (
     <AppShell>
       {route === 'dashboard' ? <SkillDashboard /> : null}
-      {route === 'placement' ? (
-        <StudioPlaceholder
-          title="Placement diagnostic"
-          description="Four-stage performance diagnostic initializing in Sprint 2."
-        />
-      ) : null}
+      {route === 'placement' ? <PlacementFlow /> : null}
       {route === 'practice' ? (
         <StudioPlaceholder
           title={`${practiceTab.charAt(0).toUpperCase() + practiceTab.slice(1)} studio`}
