@@ -156,8 +156,19 @@ export function PlacementFlow() {
     setErrorMsg(null);
     setTranscribing(true);
     try {
+      const attemptId = stableId('pl_thk');
+      const uploaded = capture.blob
+        ? await uploadRecordingBlob(profile.id, attemptId, capture.blob)
+        : {
+            storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
+            mimeType: capture.mimeType,
+            sizeBytes: 0,
+            offlineMock: true,
+          };
+
       const stt = await runtime.stt.transcribe({
         audioBlob: capture.blob,
+        audioStoragePath: uploaded.offlineMock ? undefined : uploaded.storagePath,
         rawTranscriptHint: runtime.useMocks
           ? thinkingTexts[idx].trim() ||
             'Let us flag the slip to the client early and share a clear revised milestone.'

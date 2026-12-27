@@ -1,5 +1,6 @@
 import { requireAuthenticatedUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
+import { normalizeEmbeddingTo384 } from '../_shared/embedding.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { EmbedRequestSchema, EmbedResponseSchema } from '../_shared/schemas.ts';
 
@@ -30,17 +31,22 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('EMBEDDING_API_URL') ?? 'https://api.openai.com/v1/embeddings';
     const model = Deno.env.get('EMBEDDING_MODEL') ?? 'text-embedding-3-small';
 
+    const isGeminiCompat = apiUrl.includes('generativelanguage.googleapis.com');
+    const requestBody: Record<string, unknown> = {
+      model,
+      input: parsed.data.text,
+    };
+    if (!isGeminiCompat) {
+      requestBody.dimensions = 384;
+    }
+
     const upstream = await fetch(apiUrl, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model,
-        input: parsed.data.text,
-        dimensions: 384,
-      }),
+      body: JSON.stringify(requestBody),
     });
 
     if (!upstream.ok) {
@@ -50,8 +56,8 @@ Deno.serve(async (req: Request) => {
     const payload = (await upstream.json()) as {
       data?: Array<{ embedding?: unknown }>;
     };
-    const vector = payload.data?.[0]?.embedding;
-    const validated = EmbedResponseSchema.safeParse({ embedding: vector });
+    const normalized = normalizeEmbeddingTo384(payload.data?.[0]?.embedding);
+    const validated = EmbedResponseSchema.safeParse({ embedding: normalized });
     if (!validated.success) {
       throw new HttpError(
         502,

@@ -3,6 +3,7 @@ import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { resolveModelName } from '../_shared/models.ts';
 import {
+  buildSchemaPromptAppendix,
   GradeAttemptRequestSchema,
   resolveServerTier,
   validateGradeOutput,
@@ -36,7 +37,11 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(503, 'service_unavailable', 'LLM provider is not configured.');
     }
 
-    const llmBaseUrl = Deno.env.get('LLM_BASE_URL') ?? 'https://api.openai.com/v1';
+    const llmBaseUrl = (Deno.env.get('LLM_BASE_URL') ?? 'https://api.openai.com/v1').replace(
+      /\/+$/,
+      '',
+    );
+    const schemaSystemPrompt = `${systemPrompt}\n\n${buildSchemaPromptAppendix(task)}`;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const upstream = await fetch(`${llmBaseUrl}/chat/completions`, {
@@ -54,8 +59,8 @@ Deno.serve(async (req: Request) => {
               role: 'system',
               content:
                 attempt === 0
-                  ? systemPrompt
-                  : `${systemPrompt} Previous output failed JSON schema validation. Emit strict valid JSON only.`,
+                  ? schemaSystemPrompt
+                  : `${schemaSystemPrompt} Previous output failed JSON schema validation. Emit strict valid JSON only.`,
             },
             { role: 'user', content: userPrompt },
           ],

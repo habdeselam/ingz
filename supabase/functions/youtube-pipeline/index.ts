@@ -1,16 +1,44 @@
+import { createServiceWriteClient } from '../_shared/admin.ts';
 import { requireAuthenticatedUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { resolveModelName } from '../_shared/models.ts';
 import {
+  buildSchemaPromptAppendix,
   ListeningQuestionsOutputSchema,
+  stripJsonFences,
   YoutubePipelineRequestSchema,
 } from '../_shared/schemas.ts';
+import {
+  buildTranscriptRequest,
+  parseTranscriptSegments,
+  type RawSegment,
+} from '../_shared/transcript.ts';
 
-interface RawSegment {
-  text: string;
-  startSec: number;
-  durationSec: number;
+interface CandidateMeta {
+  videoId: string;
+  title: string;
+  channelUuid: string | null;
+  speakerLabel: string;
+  accentRegion: string;
+  topicTags: string[];
+}
+
+interface ChannelRow {
+  id: string;
+  channel_id: string;
+  title: string;
+  topic_tags: string[] | null;
+  accent_region: string | null;
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const normalized = input.trim().toLowerCase().replace(/\s+/g, ' ');
+  const encoded = new TextEncoder().encode(normalized);
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 function slice45to90(segments: RawSegment[]): {
@@ -80,108 +108,218 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    let videoId = parsed.data.video_id;
-    let videoTitle = 'Real English Clip';
-
-    // Use YouTube Data API v3 strictly for search.list / videos.list metadata only.
-    if (!videoId) {
-      if (!youtubeApiKey) {
-        throw new HttpError(503, 'service_unavailable', 'YOUTUBE_API_KEY is not configured.');
-      }
-      const query = encodeURIComponent(
-        `${parsed.data.interest ?? 'technology'} English interview`,
-      );
-      const searchRes = await fetch(
-        `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${parsed.data.max_candidates}&q=${query}&key=${youtubeApiKey}`,
-      );
-      if (!searchRes.ok) {
-        throw new HttpError(502, 'upstream_youtube_error', 'YouTube metadata lookup failed.');
-      }
-      const searchJson = (await searchRes.json()) as {
-        items?: Array<{ id?: { videoId?: string }; snippet?: { title?: string } }>;
-      };
-      const first = searchJson.items?.find((item) => Boolean(item.id?.videoId));
-      videoId = first?.id?.videoId;
-      videoTitle = first?.snippet?.title ?? videoTitle;
-      if (!videoId) {
-        throw new HttpError(404, 'no_candidates', 'No embeddable YouTube clips matched.');
-      }
-    }
-
-    // Fetch public transcript via pluggable third-party transcript API.
-    const transcriptRes = await fetch(
-      `${transcriptApiUrl}?videoId=${encodeURIComponent(videoId)}`,
-      {
-        headers: { Authorization: `Bearer ${transcriptApiKey}` },
-      },
-    );
-    if (!transcriptRes.ok) {
-      throw new HttpError(502, 'upstream_transcript_error', 'Transcript provider failed.');
-    }
-
-    const transcriptPayload = (await transcriptRes.json()) as { segments?: RawSegment[] };
-    const sliced = slice45to90(transcriptPayload.segments ?? []);
-    if (!sliced) {
-      throw new HttpError(422, 'invalid_clip_duration', 'Transcript cannot yield a 45-90s clip.');
-    }
-
-    const wordCount = sliced.text.split(/\s+/).filter(Boolean).length;
-    const wpm = Math.round((wordCount / sliced.durationSec) * 60);
-
     if (!llmApiKey) {
       throw new HttpError(503, 'service_unavailable', 'LLM_API_KEY is not configured.');
     }
 
+    const admin = createServiceWriteClient();
+    const interest = parsed.data.interest?.trim().toLowerCase();
+    const targetCefr = parsed.data.target_cefr ?? 'B2';
+    const candidates: CandidateMeta[] = [];
+
+    if (parsed.data.video_id) {
+      let title = 'Real English Clip';
+      let speakerLabel = 'Speaker';
+      if (youtubeApiKey) {
+        const metaRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${encodeURIComponent(parsed.data.video_id)}&key=${youtubeApiKey}`,
+        );
+        if (metaRes.ok) {
+          const metaJson = (await metaRes.json()) as {
+            items?: Array<{ snippet?: { title?: string; channelTitle?: string } }>;
+          };
+          const snippet = metaJson.items?.[0]?.snippet;
+          if (snippet?.title) title = snippet.title;
+          if (snippet?.channelTitle) speakerLabel = snippet.channelTitle;
+        }
+      }
+      candidates.push({
+        videoId: parsed.data.video_id,
+        title,
+        channelUuid: null,
+        speakerLabel,
+        accentRegion: 'international',
+        topicTags: interest ? [interest] : ['general'],
+      });
+    } else {
+      if (!youtubeApiKey) {
+        throw new HttpError(503, 'service_unavailable', 'YOUTUBE_API_KEY is not configured.');
+      }
+
+      const { data: channelRows } = await admin
+        .from('youtube_channels')
+        .select('id, channel_id, title, topic_tags, accent_region')
+        .eq('is_active', true);
+
+      const activeChannels = (channelRows ?? []) as ChannelRow[];
+      const requestedIds = parsed.data.channel_ids ?? [];
+      let matchedChannel: ChannelRow | undefined;
+
+      if (requestedIds.length > 0) {
+        matchedChannel = activeChannels.find((ch) => requestedIds.includes(ch.channel_id));
+      } else if (interest) {
+        matchedChannel = activeChannels.find((ch) =>
+          (ch.topic_tags ?? []).some((tag) => tag.toLowerCase() === interest),
+        );
+      }
+      if (!matchedChannel && activeChannels.length > 0) {
+        matchedChannel = activeChannels[Math.floor(Math.random() * activeChannels.length)];
+      }
+
+      // Use YouTube Data API v3 strictly for search.list / videos.list metadata only.
+      const runSearch = async (channelId?: string) => {
+        const params = new URLSearchParams({
+          part: 'snippet',
+          type: 'video',
+          videoEmbeddable: 'true',
+          videoCaption: 'closedCaption',
+          maxResults: String(parsed.data.max_candidates),
+          q: `${interest ?? 'technology'} English`,
+          key: youtubeApiKey,
+        });
+        if (channelId) {
+          params.set('channelId', channelId);
+        }
+        const searchRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/search?${params.toString()}`,
+        );
+        if (!searchRes.ok) {
+          throw new HttpError(502, 'upstream_youtube_error', 'YouTube metadata lookup failed.');
+        }
+        const searchJson = (await searchRes.json()) as {
+          items?: Array<{
+            id?: { videoId?: string };
+            snippet?: { title?: string; channelTitle?: string };
+          }>;
+        };
+        return (searchJson.items ?? [])
+          .filter((item) => Boolean(item.id?.videoId))
+          .map((item) => ({
+            videoId: item.id!.videoId!,
+            title: item.snippet?.title ?? 'Real English Clip',
+            channelUuid: channelId && matchedChannel ? matchedChannel.id : null,
+            speakerLabel: item.snippet?.channelTitle ?? matchedChannel?.title ?? 'Speaker',
+            accentRegion: matchedChannel?.accent_region ?? 'international',
+            topicTags:
+              matchedChannel?.topic_tags && matchedChannel.topic_tags.length > 0
+                ? matchedChannel.topic_tags
+                : [interest ?? 'general'],
+          }));
+      };
+
+      if (matchedChannel) {
+        candidates.push(...(await runSearch(matchedChannel.channel_id)));
+      }
+      if (candidates.length === 0) {
+        candidates.push(...(await runSearch()));
+      }
+      if (candidates.length === 0) {
+        throw new HttpError(404, 'no_candidates', 'No embeddable YouTube clips matched.');
+      }
+    }
+
+    let chosenCandidate: CandidateMeta | null = null;
+    let sliced: ReturnType<typeof slice45to90> = null;
+    let lastUpstreamFailed = false;
+
+    for (const candidate of candidates) {
+      const reqSpec = buildTranscriptRequest(transcriptApiUrl, transcriptApiKey, candidate.videoId);
+      const transcriptRes = await fetch(reqSpec.url, { headers: reqSpec.headers });
+      if (!transcriptRes.ok) {
+        lastUpstreamFailed = true;
+        continue;
+      }
+      const transcriptPayload = (await transcriptRes.json()) as unknown;
+      const rawSegments = parseTranscriptSegments(transcriptPayload);
+      const maybeSlice = slice45to90(rawSegments);
+      if (maybeSlice) {
+        chosenCandidate = candidate;
+        sliced = maybeSlice;
+        break;
+      }
+    }
+
+    if (!chosenCandidate || !sliced) {
+      if (lastUpstreamFailed && candidates.length === 1) {
+        throw new HttpError(502, 'upstream_transcript_error', 'Transcript provider failed.');
+      }
+      throw new HttpError(422, 'invalid_clip_duration', 'Transcript cannot yield a 45-90s clip.');
+    }
+
+    const rawWpm = Math.round(
+      (sliced.text.split(/\s+/).filter(Boolean).length / sliced.durationSec) * 60,
+    );
+    const wpm = Math.max(40, Math.min(300, rawWpm));
+
     // Run dual WPM + slang/idiom density check & implicit-meaning Q generation on FAST_MODEL.
     const fastModel = resolveModelName('FAST_MODEL');
-    const llmBaseUrl = Deno.env.get('LLM_BASE_URL') ?? 'https://api.openai.com/v1';
-    const llmRes = await fetch(`${llmBaseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${llmApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: fastModel,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Assess BOTH WPM and slang/idiom density to assign verifiedCefr (A1-C2), and generate 2-5 implicit-meaning listening questions plus summaryPrompt. Return strict JSON matching ListeningQuestionsOutputSchema.',
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              videoId,
-              title: videoTitle,
-              wpm,
-              durationSec: sliced.durationSec,
-              transcriptText: sliced.text,
-            }),
-          },
-        ],
-      }),
-    });
+    const llmBaseUrl = (Deno.env.get('LLM_BASE_URL') ?? 'https://api.openai.com/v1').replace(
+      /\/+$/,
+      '',
+    );
+    const baseSystemPrompt = [
+      'Assess BOTH WPM and slang/idiom density to assign verifiedCefr (A1-C2), and generate 2-5 implicit-meaning listening questions plus summaryPrompt.',
+      buildSchemaPromptAppendix('listening_questions'),
+    ].join('\n\n');
 
-    if (!llmRes.ok) {
-      throw new HttpError(502, 'upstream_llm_error', 'Clip difficulty verification failed.');
+    let validatedOutput: ReturnType<typeof ListeningQuestionsOutputSchema.safeParse> | null =
+      null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const llmRes = await fetch(`${llmBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${llmApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: fastModel,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            {
+              role: 'system',
+              content:
+                attempt === 0
+                  ? baseSystemPrompt
+                  : `${baseSystemPrompt} Previous output failed JSON schema validation. Emit strict valid JSON only.`,
+            },
+            {
+              role: 'user',
+              content: JSON.stringify({
+                videoId: chosenCandidate.videoId,
+                title: chosenCandidate.title,
+                wpm,
+                durationSec: sliced.durationSec,
+                transcriptText: sliced.text,
+              }),
+            },
+          ],
+        }),
+      });
+
+      if (!llmRes.ok) {
+        throw new HttpError(502, 'upstream_llm_error', 'Clip difficulty verification failed.');
+      }
+
+      const llmJson = (await llmRes.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const rawContent = llmJson.choices?.[0]?.message?.content ?? '';
+      let parsedOutput: unknown;
+      try {
+        parsedOutput = JSON.parse(stripJsonFences(rawContent));
+      } catch {
+        continue;
+      }
+
+      const check = ListeningQuestionsOutputSchema.safeParse(parsedOutput);
+      if (check.success) {
+        validatedOutput = check;
+        break;
+      }
     }
 
-    const llmJson = (await llmRes.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const rawContent = llmJson.choices?.[0]?.message?.content ?? '';
-    let parsedOutput: unknown;
-    try {
-      parsedOutput = JSON.parse(rawContent);
-    } catch {
-      throw new HttpError(502, 'invalid_llm_output', 'Clip verification returned malformed JSON.');
-    }
-
-    const validated = ListeningQuestionsOutputSchema.safeParse(parsedOutput);
-    if (!validated.success) {
+    if (!validatedOutput || !validatedOutput.success) {
       throw new HttpError(
         502,
         'invalid_llm_output',
@@ -189,17 +327,108 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const difficulty = validatedOutput.data.difficultyVerification;
+    const contentHash = await sha256Hex(
+      `clip:${chosenCandidate.videoId}:${sliced.startSec}:${sliced.endSec}:${difficulty.verifiedCefr}`,
+    );
+    const cacheHash = await sha256Hex(
+      `lq:${chosenCandidate.videoId}:${sliced.startSec}:${sliced.endSec}:${difficulty.verifiedCefr}:${targetCefr}`,
+    );
+
+    // Do NOT pass generated column `duration_sec` on insert/upsert.
+    const { data: clipRow, error: clipError } = await admin
+      .from('listening_clips')
+      .upsert(
+        {
+          channel_id: chosenCandidate.channelUuid,
+          youtube_video_id: chosenCandidate.videoId,
+          title: chosenCandidate.title,
+          speaker_label: chosenCandidate.speakerLabel,
+          accent_region: chosenCandidate.accentRegion,
+          start_sec: sliced.startSec,
+          end_sec: sliced.endSec,
+          transcript_text: sliced.text,
+          transcript_segments: sliced.segments,
+          transcript_source: 'third_party_api',
+          wpm,
+          slang_density_score: difficulty.slangDensityScore,
+          idiom_count: difficulty.idiomCount,
+          verified_cefr: difficulty.verifiedCefr,
+          topic_tags: chosenCandidate.topicTags,
+          content_hash: contentHash,
+        },
+        { onConflict: 'content_hash' },
+      )
+      .select('*')
+      .single();
+
+    if (clipError || !clipRow) {
+      throw new HttpError(502, 'storage_write_failed', 'Failed to persist listening clip.');
+    }
+
+    const { data: qRow, error: qError } = await admin
+      .from('listening_questions')
+      .upsert(
+        {
+          clip_id: clipRow.id as string,
+          target_cefr: targetCefr,
+          cache_hash: cacheHash,
+          questions_json: validatedOutput.data.questions,
+          summary_prompt: validatedOutput.data.summaryPrompt,
+          model_used: fastModel,
+        },
+        { onConflict: 'cache_hash' },
+      )
+      .select('*')
+      .single();
+
+    if (qError || !qRow) {
+      throw new HttpError(502, 'storage_write_failed', 'Failed to persist listening questions.');
+    }
+
+    const clip = {
+      id: clipRow.id as string,
+      youtubeVideoId: clipRow.youtube_video_id as string,
+      title: clipRow.title as string,
+      speakerLabel: clipRow.speaker_label as string,
+      accentRegion: clipRow.accent_region as string,
+      startSec: Number(clipRow.start_sec),
+      endSec: Number(clipRow.end_sec),
+      durationSec: Number(clipRow.duration_sec),
+      transcriptText: clipRow.transcript_text as string,
+      transcriptSegments: (clipRow.transcript_segments as RawSegment[]) ?? sliced.segments,
+      transcriptSource: clipRow.transcript_source as 'third_party_api',
+      wpm: Number(clipRow.wpm),
+      slangDensityScore: Number(clipRow.slang_density_score),
+      idiomCount: Number(clipRow.idiom_count),
+      verifiedCefr: clipRow.verified_cefr as string,
+      topicTags: (clipRow.topic_tags as string[]) ?? chosenCandidate.topicTags,
+      contentHash: clipRow.content_hash as string,
+    };
+
+    const questionSet = {
+      id: qRow.id as string,
+      clipId: qRow.clip_id as string,
+      targetCefr: qRow.target_cefr as string,
+      cacheHash: qRow.cache_hash as string,
+      questions: validatedOutput.data.questions,
+      summaryPrompt: validatedOutput.data.summaryPrompt,
+      modelUsed: fastModel,
+    };
+
     return jsonResponse(
       {
-        videoId,
-        title: videoTitle,
+        clip,
+        questionSet,
+        videoId: chosenCandidate.videoId,
+        title: chosenCandidate.title,
         startSec: sliced.startSec,
         endSec: sliced.endSec,
         durationSec: sliced.durationSec,
         wpm,
         transcriptText: sliced.text,
         segments: sliced.segments,
-        ...validated.data,
+        ...validatedOutput.data,
         modelUsed: fastModel,
       },
       200,

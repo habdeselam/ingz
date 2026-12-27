@@ -13,6 +13,8 @@ import type { CoachRepository } from '../repositories/types';
 import type { LLMAdapter } from './adapters/llmAdapter';
 import {
   MockYouTubeTranscriptProvider,
+  type LiveClipIngestParams,
+  type LiveClipIngestResult,
   type TranscriptProvider,
   type YouTubeCandidate,
 } from './adapters/youtubeAdapter';
@@ -230,6 +232,13 @@ export class YouTubePipelineService {
     return this.verifyClipDifficulty(slice, candidate);
   }
 
+  public async ingestLiveClip(params: LiveClipIngestParams): Promise<LiveClipIngestResult> {
+    if (!this.transcriptProvider.ingestLiveClip) {
+      throw new Error('Live clip ingestion is not supported by the active transcript provider.');
+    }
+    return this.transcriptProvider.ingestLiveClip(params);
+  }
+
   /**
    * Generates implicit-meaning comprehension questions + summary prompt.
    * Cached by normalized SHA-256 hash of (videoId, startSec, endSec, verifiedCefr)
@@ -245,6 +254,14 @@ export class YouTubePipelineService {
     const cached = await this.repository.getListeningQuestionsByHash(cacheHash);
     if (cached) {
       return { data: cached, fromCache: true };
+    }
+
+    if (this.repository.mode === 'supabase' && this.transcriptProvider.ingestLiveClip) {
+      const ingested = await this.transcriptProvider.ingestLiveClip({
+        videoId: clip.youtubeVideoId,
+        targetCefr,
+      });
+      return { data: ingested.questionSet, fromCache: false };
     }
 
     const slang = this.analyzeSlangDensity(clip.transcriptText);

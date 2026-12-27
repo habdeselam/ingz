@@ -1,12 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { normalizeEmbeddingTo384 } from '../../supabase/functions/_shared/embedding';
 import {
+  buildSchemaPromptAppendix,
   EmbedRequestSchema,
+  stripJsonFences,
   SttRequestSchema,
   TtsRequestSchema,
   YoutubePipelineRequestSchema,
 } from '../../supabase/functions/_shared/schemas';
+import {
+  buildTranscriptRequest,
+  parseTranscriptSegments,
+} from '../../supabase/functions/_shared/transcript';
 
 function readEdge(relPath: string): string {
   return readFileSync(resolve(process.cwd(), 'supabase/functions', relPath), 'utf8');
@@ -98,5 +105,86 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         video_id: 'bad/id',
       }).success,
     ).toBe(false);
+  });
+
+  it('strips markdown JSON fences and provides exact schema appendices for all task types', () => {
+    expect(stripJsonFences('```json\n{"ok":true}\n```')).toBe('{"ok":true}');
+    expect(stripJsonFences('  ```\n{"ok":1}\n```  ')).toBe('{"ok":1}');
+    expect(stripJsonFences('{"plain":true}')).toBe('{"plain":true}');
+
+    const tasks = [
+      'placement',
+      'attempt',
+      'daily_drill',
+      'writing',
+      'writing_diff',
+      'listening_questions',
+      'slang_check',
+      'listening_verify',
+    ] as const;
+    for (const task of tasks) {
+      const appendix = buildSchemaPromptAppendix(task);
+      expect(appendix).toContain('strict valid JSON');
+      expect(appendix).toContain('camelCase');
+    }
+    expect(buildSchemaPromptAppendix('placement')).toContain('"overallSummary"');
+    expect(buildSchemaPromptAppendix('writing_diff')).toContain('"conversational"');
+    expect(buildSchemaPromptAppendix('listening_questions')).toContain('"difficultyVerification"');
+    expect(buildSchemaPromptAppendix('slang_check')).toContain('"slangDensityScore"');
+  });
+
+  it('normalizes 3072-d MRL vectors to unit-norm 384-d and rejects invalid embeddings', () => {
+    const exact = Array.from({ length: 384 }, (_, i) => i * 0.01);
+    expect(normalizeEmbeddingTo384(exact)).toEqual(exact);
+
+    const mrl3072 = Array.from({ length: 3072 }, (_, i) => (i < 384 ? 3 : 99));
+    const truncated = normalizeEmbeddingTo384(mrl3072);
+    expect(truncated).not.toBeNull();
+    expect(truncated).toHaveLength(384);
+    const norm = Math.sqrt(truncated!.reduce((sum, val) => sum + val * val, 0));
+    expect(norm).toBeCloseTo(1.0, 6);
+
+    expect(normalizeEmbeddingTo384(Array.from({ length: 383 }, () => 1))).toBeNull();
+    expect(normalizeEmbeddingTo384(Array.from({ length: 384 }, () => 0))).toHaveLength(384);
+    const withNaN = Array.from({ length: 384 }, () => 1);
+    withNaN[10] = Number.NaN;
+    expect(normalizeEmbeddingTo384(withNaN)).toBeNull();
+    expect(normalizeEmbeddingTo384(Array.from({ length: 768 }, () => 0))).toBeNull();
+  });
+
+  it('builds Supadata vs generic transcript requests and parses ms vs sec segments', () => {
+    const supadataReq = buildTranscriptRequest(
+      'https://api.supadata.ai/v1/transcript/',
+      'sd_test',
+      'M7lc1UVf-VE',
+    );
+    expect(supadataReq.url).toBe(
+      'https://api.supadata.ai/v1/transcript?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DM7lc1UVf-VE&lang=en&text=false',
+    );
+    expect(supadataReq.headers).toEqual({ 'x-api-key': 'sd_test' });
+
+    const genericReq = buildTranscriptRequest(
+      'https://transcript.example.com/v1',
+      'tok_123',
+      'M7lc1UVf-VE',
+    );
+    expect(genericReq.url).toBe('https://transcript.example.com/v1?videoId=M7lc1UVf-VE');
+    expect(genericReq.headers).toEqual({ Authorization: 'Bearer tok_123' });
+
+    expect(
+      parseTranscriptSegments({
+        lang: 'en',
+        content: [
+          { text: 'Hello world', offset: 2500, duration: 4000 },
+          { text: '   ', offset: 6500, duration: 1000 },
+        ],
+      }),
+    ).toEqual([{ text: 'Hello world', startSec: 2.5, durationSec: 4 }]);
+
+    expect(
+      parseTranscriptSegments({
+        segments: [{ text: 'Second format', startSec: 10, durationSec: 8 }],
+      }),
+    ).toEqual([{ text: 'Second format', startSec: 10, durationSec: 8 }]);
   });
 });

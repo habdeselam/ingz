@@ -185,13 +185,55 @@ export const SlangCheckOutputSchema = z.object({
   rationale: z.string().min(4),
 });
 
+export function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+export function buildSchemaPromptAppendix(task: GradeAttemptRequest['task']): string {
+  if (task === 'placement') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"overallSummary":"string","skills":{"listening":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"speaking":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"thinking":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"writing":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"}},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+      'numericScore is 0-100, confidence is 0-1.',
+    ].join(' ');
+  }
+  if (task === 'writing' || task === 'writing_diff') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"tones":{"conversational":{"rewrite":"string","summary":"string"},"concise":{"rewrite":"string","summary":"string"},"professional":{"rewrite":"string","summary":"string"}},"explanations":[{"original":"string","revised":"string","why":"string","l1Transfer":"none|french|arabic|darja"}],"detectedMistakes":[{"patternCode":"snake_case","skill":"writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+      'All rubric scores are 0-100.',
+    ].join(' ');
+  }
+  if (task === 'listening_questions') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"difficultyVerification":{"wpm":140,"slangDensityScore":0.2,"idiomCount":1,"idiomsFound":["string"],"verifiedCefr":"A1|A2|B1|B2|C1|C2","rationale":"string"},"questions":[{"id":"q1","type":"implicit_inference|speaker_attitude|implied_consequence","prompt":"string","options":["A","B","C","D"],"correctIndex":0,"explanation":"string"}],"summaryPrompt":"string"}',
+      'Include 2 to 5 questions; each options array must have exactly 4 strings; wpm is integer 40-300; slangDensityScore is 0-1; correctIndex is 0-3.',
+    ].join(' ');
+  }
+  if (task === 'slang_check' || task === 'listening_verify') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"slangDensityScore":0.2,"idiomCount":1,"idiomsFound":["string"],"verifiedCefr":"A1|A2|B1|B2|C1|C2","rationale":"string"}',
+      'slangDensityScore is 0-1; idiomCount is non-negative integer.',
+    ].join(' ');
+  }
+  return [
+    'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+    '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"nativeRewrite":"string","highlightedSpans":[{"phrase":"string","reason":"string","l1Transfer":"none|french|arabic|darja"}],"latencyAssessment":{"band":"instinctive|translation_drag|l1_bottleneck","label":"string","coachingTip":"string"},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+    'All rubric scores are 0-100; omit latencyAssessment when responseLatencyMs is null.',
+  ].join(' ');
+}
+
 export function validateGradeOutput(
   task: GradeAttemptRequest['task'],
   rawContent: string,
 ): { ok: true; normalizedJson: string } | { ok: false } {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawContent);
+    parsed = JSON.parse(stripJsonFences(rawContent));
   } catch {
     return { ok: false };
   }

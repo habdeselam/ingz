@@ -15,7 +15,7 @@ import type {
   SkillType,
   WritingGradingResult,
 } from '../domain/types';
-import { stableId } from '../lib/hash';
+import { newUuid } from '../lib/hash';
 import { defaultMockCoachRepository } from '../repositories/mockCoachRepository';
 import type { CoachRepository } from '../repositories/types';
 import { detectL1TransfersInText, type LLMAdapter } from './adapters/llmAdapter';
@@ -208,8 +208,8 @@ export class AIGradingService {
     const finalResult = parsed ?? buildFallbackPlacement(submission);
 
     // Record placement session & commit all 4 skill_levels atomically via repository (fail-closed in live mode).
-    const sessionId = stableId('sess_placement');
-    await this.repository.addSession({
+    const sessionId = newUuid();
+    const createdSession = await this.repository.addSession({
       id: sessionId,
       userId: submission.userId,
       sessionType: 'placement',
@@ -248,7 +248,7 @@ export class AIGradingService {
 
     const updatedSkills = await this.repository.commitPlacementAtomic(
       submission.userId,
-      sessionId,
+      createdSession.id,
       skillPayload,
     );
 

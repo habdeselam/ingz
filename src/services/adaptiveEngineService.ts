@@ -9,7 +9,7 @@ import type {
   SkillLevel,
   SkillType,
 } from '../domain/types';
-import { stableId } from '../lib/hash';
+import { newUuid, stableId } from '../lib/hash';
 import { defaultMockCoachRepository } from '../repositories/mockCoachRepository';
 import type { CoachRepository } from '../repositories/types';
 import {
@@ -501,7 +501,7 @@ export class AdaptiveEngineService {
       items.push(accepted);
     }
 
-    const sessionId = stableId('sess_daily');
+    const sessionId = newUuid();
     const plan: DailySessionPlan = DailySessionPlanSchema.parse({
       sessionId,
       userId,

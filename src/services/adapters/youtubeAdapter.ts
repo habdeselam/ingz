@@ -1,7 +1,12 @@
 import { getClientEnv } from '../../config/env';
 import { SEEDED_YOUTUBE_SOURCES } from '../../data/seededYouTubeClips';
 import { YouTubeVideoIdSchema } from '../../domain/schemas';
-import type { CefrLevel, TranscriptSegment } from '../../domain/types';
+import type {
+  CefrLevel,
+  ListeningClip,
+  ListeningQuestion,
+  TranscriptSegment,
+} from '../../domain/types';
 import { getSupabaseClient } from '../../lib/supabase';
 
 export interface YouTubeCandidate {
@@ -13,9 +18,21 @@ export interface YouTubeCandidate {
   cefrHint: CefrLevel;
 }
 
+export interface LiveClipIngestParams {
+  interest?: string;
+  targetCefr?: CefrLevel;
+  videoId?: string;
+}
+
+export interface LiveClipIngestResult {
+  clip: ListeningClip;
+  questionSet: ListeningQuestion;
+}
+
 export interface TranscriptProvider {
   readonly source: 'youtube_transcript_api' | 'third_party_api' | 'seeded_mock';
   fetchTranscript(videoId: string): Promise<TranscriptSegment[]>;
+  ingestLiveClip?(params: LiveClipIngestParams): Promise<LiveClipIngestResult>;
 }
 
 /**
@@ -38,6 +55,48 @@ export class LocalYoutubeTranscriptApiProvider implements TranscriptProvider {
     }
     const payload = (await res.json()) as { segments: TranscriptSegment[] };
     return payload.segments;
+  }
+
+  public async ingestLiveClip(params: LiveClipIngestParams): Promise<LiveClipIngestResult> {
+    if (params.videoId) {
+      YouTubeVideoIdSchema.parse(params.videoId);
+    }
+    const env = getClientEnv();
+    const supabase = getSupabaseClient();
+    if (!supabase || !env.edgeFunctionBaseUrl) {
+      throw new Error('Production transcript Edge Function is not configured.');
+    }
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error('Authentication required for live clip ingestion.');
+
+    const res = await fetch(`${env.edgeFunctionBaseUrl}/youtube-pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: env.supabasePublishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        interest: params.interest,
+        target_cefr: params.targetCefr,
+        video_id: params.videoId,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`YouTube pipeline failed (HTTP ${res.status})`);
+    }
+    const payload = (await res.json()) as {
+      clip?: ListeningClip;
+      questionSet?: ListeningQuestion;
+    };
+    if (!payload.clip || !payload.questionSet) {
+      throw new Error('YouTube pipeline response missing clip or questionSet.');
+    }
+    return {
+      clip: payload.clip,
+      questionSet: payload.questionSet,
+    };
   }
 }
 
@@ -73,6 +132,48 @@ export class ThirdPartyTranscriptApiProvider implements TranscriptProvider {
     }
     const payload = (await res.json()) as { segments: TranscriptSegment[] };
     return payload.segments;
+  }
+
+  public async ingestLiveClip(params: LiveClipIngestParams): Promise<LiveClipIngestResult> {
+    if (params.videoId) {
+      YouTubeVideoIdSchema.parse(params.videoId);
+    }
+    const env = getClientEnv();
+    const supabase = getSupabaseClient();
+    if (!supabase || !env.edgeFunctionBaseUrl) {
+      throw new Error('Production transcript Edge Function is not configured.');
+    }
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error('Authentication required for live clip ingestion.');
+
+    const res = await fetch(`${env.edgeFunctionBaseUrl}/youtube-pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: env.supabasePublishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        interest: params.interest,
+        target_cefr: params.targetCefr,
+        video_id: params.videoId,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`YouTube pipeline failed (HTTP ${res.status})`);
+    }
+    const payload = (await res.json()) as {
+      clip?: ListeningClip;
+      questionSet?: ListeningQuestion;
+    };
+    if (!payload.clip || !payload.questionSet) {
+      throw new Error('YouTube pipeline response missing clip or questionSet.');
+    }
+    return {
+      clip: payload.clip,
+      questionSet: payload.questionSet,
+    };
   }
 }
 

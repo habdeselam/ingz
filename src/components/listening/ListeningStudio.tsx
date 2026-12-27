@@ -37,6 +37,7 @@ export function ListeningStudio() {
 
       try {
         let built: ListeningClip | null = null;
+        let preloadedQuestions: ListeningQuestion | null = null;
         if (!runtime.useMocks && profile) {
           const unseen = await runtime.repository.getUnseenListeningClips(
             profile.id,
@@ -44,7 +45,16 @@ export function ListeningStudio() {
             interests,
             5,
           );
-          built = unseen[clipIdx % Math.max(1, unseen.length)] ?? null;
+          if (clipIdx < unseen.length) {
+            built = unseen[clipIdx];
+          } else {
+            const ingested = await runtime.youtube.ingestLiveClip({
+              interest: interests[0],
+              targetCefr: learnerCefr,
+            });
+            built = ingested.clip;
+            preloadedQuestions = ingested.questionSet;
+          }
         }
         if (!built && runtime.useMocks) {
           const candidates = await runtime.youtube.fetchCandidateVideos(learnerCefr, interests);
@@ -58,7 +68,9 @@ export function ListeningStudio() {
           }
           return;
         }
-        const qResult = await runtime.youtube.generateQuestions(built, learnerCefr);
+        const qResult = preloadedQuestions
+          ? { data: preloadedQuestions, fromCache: false }
+          : await runtime.youtube.generateQuestions(built, learnerCefr);
         if (!active) return;
         setClip(built);
         setQuestionSet(qResult.data);

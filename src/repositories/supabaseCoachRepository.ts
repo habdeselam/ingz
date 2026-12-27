@@ -12,8 +12,28 @@ import type {
   UserProfile,
   UserSeenItem,
 } from '../domain/types';
+import { isUuid } from '../lib/hash';
 import { RepositoryError } from './errors';
 import type { CoachRepository, PlacementLevelUpdate, RedundancyCheckResult } from './types';
+
+function toPgVectorString(embedding: number[]): string {
+  return `[${embedding.join(',')}]`;
+}
+
+function parsePgVector(raw: unknown): number[] {
+  if (Array.isArray(raw)) {
+    return raw.map((v) => Number(v));
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(/^\[/, '').replace(/\]$/, '');
+    if (!trimmed) return [];
+    return trimmed
+      .split(',')
+      .map((part) => Number(part.trim()))
+      .filter((n) => Number.isFinite(n));
+  }
+  return [];
+}
 
 function mapProfile(row: Record<string, unknown>): UserProfile {
   return {
@@ -238,18 +258,22 @@ export class SupabaseCoachRepository implements CoachRepository {
   }
 
   public async addSession(session: PracticeSession): Promise<PracticeSession> {
+    const insertPayload: Record<string, unknown> = {
+      user_id: session.userId,
+      session_type: session.sessionType,
+      status: session.status,
+      target_skills: session.targetSkills,
+      plan_json: session.planJson,
+      started_at: session.startedAt,
+      completed_at: session.completedAt,
+    };
+    if (isUuid(session.id)) {
+      insertPayload.id = session.id;
+    }
+
     const { data, error } = await this.client
       .from('practice_sessions')
-      .insert({
-        id: session.id,
-        user_id: session.userId,
-        session_type: session.sessionType,
-        status: session.status,
-        target_skills: session.targetSkills,
-        plan_json: session.planJson,
-        started_at: session.startedAt,
-        completed_at: session.completedAt,
-      })
+      .insert(insertPayload)
       .select('id')
       .single();
     if (error || !data) {
@@ -390,7 +414,7 @@ export class SupabaseCoachRepository implements CoachRepository {
       itemKey: row.item_key as string,
       clipId: (row.clip_id as string | null) ?? null,
       topicSignature: row.topic_signature as string,
-      embedding: Array.isArray(row.embedding) ? (row.embedding as number[]) : [],
+      embedding: parsePgVector(row.embedding),
       seenAt: row.seen_at as string,
     }));
   }
@@ -405,7 +429,7 @@ export class SupabaseCoachRepository implements CoachRepository {
         item_key: item.itemKey,
         clip_id: item.clipId,
         topic_signature: item.topicSignature,
-        embedding: item.embedding,
+        embedding: toPgVectorString(item.embedding),
       })
       .select('id')
       .single();
@@ -427,7 +451,7 @@ export class SupabaseCoachRepository implements CoachRepository {
     const { data, error } = await this.client.rpc('check_prompt_redundancy', {
       p_skill: skill,
       p_item_key: itemKey,
-      p_embedding: embedding,
+      p_embedding: toPgVectorString(embedding),
       p_similarity_threshold: threshold,
     });
     if (error) {

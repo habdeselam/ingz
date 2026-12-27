@@ -162,6 +162,17 @@ export class CachedEdgeTTSAdapter implements TTSAdapter {
     });
 
     if (!res.ok) {
+      if (res.status === 503 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        return {
+          cacheHash,
+          voiceId,
+          normalizedText,
+          audioUrl: null,
+          mode: 'web_speech',
+          fromCache: false,
+          durationMs: estimateSpeechDurationMs(text),
+        };
+      }
       throw new AdapterError('tts', `TTS Edge Function failed with HTTP ${res.status}`);
     }
 
