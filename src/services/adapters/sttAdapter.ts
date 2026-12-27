@@ -100,6 +100,7 @@ export class EdgeFunctionSTTAdapter implements STTAdapter {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
+        apikey: env.supabasePublishableKey,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({

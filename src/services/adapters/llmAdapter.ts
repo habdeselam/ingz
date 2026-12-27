@@ -46,6 +46,7 @@ export class EdgeFunctionLLMAdapter implements LLMAdapter {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
+        apikey: env.supabasePublishableKey,
         'Content-Type': 'application/json',
       },
       // Do NOT send client-selected model/tier — Edge Function derives tier server-side.

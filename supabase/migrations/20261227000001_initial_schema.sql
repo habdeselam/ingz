@@ -1,8 +1,8 @@
 -- Cadence — Initial Database Schema Migration
 -- Synchronized with docs/03_DATABASE_SCHEMA.sql
 
-create extension if not exists pgcrypto;
-create extension if not exists vector;
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists vector with schema extensions;
 
 -- ============================================================================
 -- ENUMS

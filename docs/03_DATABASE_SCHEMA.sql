@@ -2,8 +2,8 @@
 -- Canonical PostgreSQL + pgvector Schema & Strict RLS Policies
 -- Synchronized with supabase/migrations/20261227000001_initial_schema.sql
 
-create extension if not exists pgcrypto;
-create extension if not exists vector;
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists vector with schema extensions;
 
 -- ============================================================================
 -- ENUMS
