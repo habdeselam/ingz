@@ -1,5 +1,8 @@
 export type SkillType = 'listening' | 'speaking' | 'thinking' | 'writing';
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+export type CefrPlusLevel = 'A1' | 'A2.1' | 'A2.2' | 'B1.1' | 'B1.2' | 'B2.1' | 'B2.2' | 'C1' | 'C2';
+export type PauseLocation = 'mid_clause' | 'end_clause';
+export type ActiveChunkStatus = 'queued' | 're_elicited' | 'mastered';
 export type SessionType = 'placement' | 'daily' | 'weakness_drill' | 'level_up_test';
 export type SessionStatus = 'in_progress' | 'completed' | 'abandoned';
 export type MasteryStatus = 'active' | 'improving' | 'resolved';
@@ -39,6 +42,8 @@ export interface SkillLevel {
   confidence: number;
   sessionsSinceRetest: number;
   retestThreshold: number;
+  consecutiveLowRetests?: number;
+  trailingAvgScore?: number | null;
   lastGradedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -50,6 +55,19 @@ export interface PauseEvent {
   durationMs: number;
   beforeWord: string;
   afterWord: string;
+  location?: PauseLocation;
+  source?: 'vad' | 'asr';
+}
+
+export interface FluencyMetrics {
+  speechRateSpm: number;
+  articulationRateSpm: number;
+  meanLengthOfRun: number;
+  phonationTimeRatio: number;
+  midClausePauseCount: number;
+  endClausePauseCount: number;
+  midClausePauseRatePerMin: number;
+  fillerRatePerMin: number;
 }
 
 export interface WordTimestamp {
@@ -99,6 +117,11 @@ export interface LatencyAssessment {
 }
 
 export interface AttemptGradingResult {
+  evidenceQuotes?: string[];
+  criterionRationales?: Record<string, string>;
+  c1Markers?: string[];
+  unscorableReason?: string | null;
+  fluencyMetrics?: FluencyMetrics;
   rubric: RubricResult;
   nativeRewrite: string;
   naturalRewrite?: string;
@@ -120,15 +143,25 @@ export interface WritingChangeExplanation {
   l1Transfer: L1Transfer;
 }
 
+export interface FocusedWritingRepair extends WritingChangeExplanation {
+  feedbackMode: 'direct' | 'indirect';
+}
+
 export interface WritingToneOutput {
   rewrite: string;
   summary: string;
+  suggestedChunk?: string;
 }
 
 export interface WritingGradingResult {
+  evidenceQuotes?: string[];
+  criterionRationales?: Record<string, string>;
+  c1Markers?: string[];
+  unscorableReason?: string | null;
   rubric: RubricResult;
   tones: Record<WritingTone, WritingToneOutput>;
   explanations: WritingChangeExplanation[];
+  focusedRepairs?: FocusedWritingRepair[];
   issues?: GradingIssue[];
   detectedMistakes: DetectedMistake[];
 }
@@ -152,6 +185,15 @@ export interface TranscriptSegment {
   durationSec: number;
 }
 
+export interface ReductionWindow {
+  startSec: number;
+  endSec: number;
+  writtenForm: string;
+  reducedHint: string;
+  processLabel: string;
+  transcriptSnippet: string;
+}
+
 export interface ListeningClip {
   id: string;
   youtubeVideoId: string;
@@ -165,6 +207,10 @@ export interface ListeningClip {
   transcriptSegments: TranscriptSegment[];
   transcriptSource: 'youtube_transcript_api' | 'third_party_api' | 'seeded_mock';
   wpm: number;
+  spm?: number | null;
+  lexicalCoverage?: number | null;
+  speakerCount?: number;
+  reductionWindows?: ReductionWindow[];
   slangDensityScore: number;
   idiomCount: number;
   verifiedCefr: CefrLevel;
@@ -273,6 +319,26 @@ export interface MistakePattern {
   masteryStatus: MasteryStatus;
   lastSeenAt: string;
   resolvedAt: string | null;
+  nextProbeAt?: string | null;
+  lastCleanAt?: string | null;
+  halfLifeDays?: number;
+  probeStage?: number;
+  obligatoryAttempts?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActiveChunk {
+  id: string;
+  userId: string;
+  chunkText: string;
+  sourceSkill: SkillType;
+  sourceTone: WritingTone | null;
+  contextNote: string;
+  status: ActiveChunkStatus;
+  eligibleAfter: string;
+  expiresAt: string;
+  timesReused: number;
   createdAt: string;
   updatedAt: string;
 }

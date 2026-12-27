@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ActiveChunk,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
   MistakePattern,
   PracticeSession,
+  ReductionWindow,
   SessionAttempt,
   SkillLevel,
   SkillType,
@@ -59,7 +61,29 @@ function mapSkillLevel(row: Record<string, unknown>): SkillLevel {
     confidence: Number(row.confidence),
     sessionsSinceRetest: Number(row.sessions_since_retest),
     retestThreshold: Number(row.retest_threshold),
+    consecutiveLowRetests: Number(row.consecutive_low_retests ?? 0),
+    trailingAvgScore:
+      row.trailing_avg_score !== null && row.trailing_avg_score !== undefined
+        ? Number(row.trailing_avg_score)
+        : null,
     lastGradedAt: (row.last_graded_at as string | null) ?? null,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  };
+}
+
+function mapActiveChunk(row: Record<string, unknown>): ActiveChunk {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    chunkText: row.chunk_text as string,
+    sourceSkill: row.source_skill as SkillType,
+    sourceTone: (row.source_tone as ActiveChunk['sourceTone']) ?? null,
+    contextNote: (row.context_note as string) ?? '',
+    status: (row.status as ActiveChunk['status']) ?? 'queued',
+    eligibleAfter: row.eligible_after as string,
+    expiresAt: row.expires_at as string,
+    timesReused: Number(row.times_reused ?? 0),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
@@ -82,6 +106,14 @@ function mapMistakePattern(row: Record<string, unknown>): MistakePattern {
     masteryStatus: row.mastery_status as MistakePattern['masteryStatus'],
     lastSeenAt: row.last_seen_at as string,
     resolvedAt: (row.resolved_at as string | null) ?? null,
+    nextProbeAt: (row.next_probe_at as string | null) ?? null,
+    lastCleanAt: (row.last_clean_at as string | null) ?? null,
+    halfLifeDays:
+      row.half_life_days !== null && row.half_life_days !== undefined
+        ? Number(row.half_life_days)
+        : 1,
+    probeStage: Number(row.probe_stage ?? 0),
+    obligatoryAttempts: Number(row.obligatory_attempts ?? 0),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
@@ -101,6 +133,13 @@ function mapListeningClip(row: Record<string, unknown>): ListeningClip {
     transcriptSegments: (row.transcript_segments as ListeningClip['transcriptSegments']) ?? [],
     transcriptSource: row.transcript_source as ListeningClip['transcriptSource'],
     wpm: Number(row.wpm),
+    spm: row.spm !== null && row.spm !== undefined ? Number(row.spm) : null,
+    lexicalCoverage:
+      row.lexical_coverage !== null && row.lexical_coverage !== undefined
+        ? Number(row.lexical_coverage)
+        : null,
+    speakerCount: Number(row.speaker_count ?? 1),
+    reductionWindows: (row.reduction_windows as ReductionWindow[]) ?? [],
     slangDensityScore: Number(row.slang_density_score),
     idiomCount: Number(row.idiom_count),
     verifiedCefr: row.verified_cefr as CefrLevel,
@@ -257,6 +296,104 @@ export class SupabaseCoachRepository implements CoachRepository {
     return mapSkillLevel(data as Record<string, unknown>);
   }
 
+  public async updateSkillRetestTracking(
+    userId: string,
+    skill: SkillType,
+    patch: { consecutiveLowRetests?: number; trailingAvgScore?: number | null },
+  ): Promise<SkillLevel> {
+    const payload: Record<string, unknown> = {};
+    if (patch.consecutiveLowRetests !== undefined) {
+      payload.consecutive_low_retests = patch.consecutiveLowRetests;
+    }
+    if (patch.trailingAvgScore !== undefined) {
+      payload.trailing_avg_score = patch.trailingAvgScore;
+    }
+    const { data, error } = await this.client
+      .from('skill_levels')
+      .update(payload)
+      .eq('user_id', userId)
+      .eq('skill', skill)
+      .select('*')
+      .single();
+    if (error || !data) {
+      throw new RepositoryError(
+        'updateSkillRetestTracking',
+        error?.message ?? 'Retest tracking update failed.',
+        { cause: error },
+      );
+    }
+    return mapSkillLevel(data as Record<string, unknown>);
+  }
+
+  public async getActiveChunks(userId: string): Promise<ActiveChunk[]> {
+    const { data, error } = await this.client
+      .from('active_chunks')
+      .select('*')
+      .eq('user_id', userId)
+      .order('eligible_after', { ascending: true });
+    if (error) {
+      throw new RepositoryError('getActiveChunks', error.message, { cause: error });
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapActiveChunk);
+  }
+
+  public async upsertActiveChunk(chunk: ActiveChunk): Promise<ActiveChunk> {
+    const { data, error } = await this.client
+      .from('active_chunks')
+      .upsert(
+        {
+          user_id: chunk.userId,
+          chunk_text: chunk.chunkText,
+          source_skill: chunk.sourceSkill,
+          source_tone: chunk.sourceTone,
+          context_note: chunk.contextNote,
+          status: chunk.status,
+          eligible_after: chunk.eligibleAfter,
+          expires_at: chunk.expiresAt,
+          times_reused: chunk.timesReused,
+        },
+        { onConflict: 'user_id,chunk_text' },
+      )
+      .select('*')
+      .single();
+    if (error || !data) {
+      throw new RepositoryError('upsertActiveChunk', error?.message ?? 'Chunk upsert failed.', {
+        cause: error,
+      });
+    }
+    return mapActiveChunk(data as Record<string, unknown>);
+  }
+
+  public async markChunkReused(userId: string, chunkId: string): Promise<ActiveChunk | null> {
+    const { data: existing, error: fetchErr } = await this.client
+      .from('active_chunks')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('id', chunkId)
+      .maybeSingle();
+    if (fetchErr) {
+      throw new RepositoryError('markChunkReused', fetchErr.message, { cause: fetchErr });
+    }
+    if (!existing) return null;
+    const nextTimes = Number((existing as Record<string, unknown>).times_reused ?? 0) + 1;
+    const { data, error } = await this.client
+      .from('active_chunks')
+      .update({
+        times_reused: nextTimes,
+        status: nextTimes >= 2 ? 'mastered' : 're_elicited',
+      })
+      .eq('user_id', userId)
+      .eq('id', chunkId)
+      .select('*')
+      .single();
+    if (error || !data) {
+      throw new RepositoryError('markChunkReused', error?.message ?? 'Chunk update failed.', {
+        cause: error,
+      });
+    }
+    return mapActiveChunk(data as Record<string, unknown>);
+  }
+
   public async addSession(session: PracticeSession): Promise<PracticeSession> {
     const insertPayload: Record<string, unknown> = {
       user_id: session.userId,
@@ -384,6 +521,11 @@ export class SupabaseCoachRepository implements CoachRepository {
           mastery_status: pattern.masteryStatus,
           last_seen_at: pattern.lastSeenAt,
           resolved_at: pattern.resolvedAt,
+          next_probe_at: pattern.nextProbeAt ?? null,
+          last_clean_at: pattern.lastCleanAt ?? null,
+          half_life_days: pattern.halfLifeDays ?? 1,
+          probe_stage: pattern.probeStage ?? 0,
+          obligatory_attempts: pattern.obligatoryAttempts ?? 0,
         },
         { onConflict: 'user_id,pattern_code' },
       )

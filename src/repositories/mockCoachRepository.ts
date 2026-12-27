@@ -1,4 +1,5 @@
 import type {
+  ActiveChunk,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -74,6 +75,26 @@ export class MockCoachRepository implements CoachRepository {
     confidence: number,
   ): Promise<SkillLevel> {
     return mockDb.applyLevelUpRetestAtomic(userId, skill, newCefr, numericScore, confidence);
+  }
+
+  public async updateSkillRetestTracking(
+    userId: string,
+    skill: SkillType,
+    patch: { consecutiveLowRetests?: number; trailingAvgScore?: number | null },
+  ): Promise<SkillLevel> {
+    return mockDb.updateSkillRetestTracking(userId, skill, patch);
+  }
+
+  public async getActiveChunks(userId: string): Promise<ActiveChunk[]> {
+    return mockDb.getActiveChunks(userId);
+  }
+
+  public async upsertActiveChunk(chunk: ActiveChunk): Promise<ActiveChunk> {
+    return mockDb.upsertActiveChunk(chunk);
+  }
+
+  public async markChunkReused(userId: string, chunkId: string): Promise<ActiveChunk | null> {
+    return mockDb.markChunkReused(userId, chunkId);
   }
 
   public async addSession(session: PracticeSession): Promise<PracticeSession> {
