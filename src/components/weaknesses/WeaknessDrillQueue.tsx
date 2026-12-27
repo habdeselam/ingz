@@ -55,6 +55,10 @@ export function WeaknessDrillQueue() {
     };
   }, [profile, runtime, tick]);
 
+  const activeCount = allPatterns.filter((p) => p.masteryStatus === 'active').length;
+  const improvingCount = allPatterns.filter((p) => p.masteryStatus === 'improving').length;
+  const resolvedCount = allPatterns.filter((p) => p.masteryStatus === 'resolved').length;
+
   const filtered = allPatterns.filter((item) => {
     if (statusFilter !== 'all' && item.masteryStatus !== statusFilter) return false;
     if (l1Filter !== 'all' && item.l1Transfer !== l1Filter) return false;
@@ -73,7 +77,7 @@ export function WeaknessDrillQueue() {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6">
       <header className="space-y-1.5">
         <p className="font-mono-metric text-xs text-[var(--ink-tertiary)]">
           Mistake memory · FR / AR / DZ transfers
@@ -81,11 +85,44 @@ export function WeaknessDrillQueue() {
         <h1 className="font-display text-[2.15rem] sm:text-[2.6rem] font-semibold tracking-[-0.032em] leading-[1.06]">
           Drill my weaknesses
         </h1>
-        <p className="text-sm text-[var(--ink-secondary)] max-w-[60ch]">
+        <p className="text-sm text-[var(--ink-secondary)] max-w-[62ch]">
           Recurring patterns surface inside daily prompts. Hit 2 clean attempts for improving, and 4
           to resolve.
         </p>
       </header>
+
+      {/* 3-Tile Summary KPI Strip */}
+      <section aria-label="Pattern mastery summary" className="grid gap-3.5 sm:grid-cols-3">
+        <div className="rounded-[20px] bg-[var(--bg-featured)] border border-[var(--border-featured)] p-5 flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[var(--ink-secondary)]">Active patterns</p>
+            <p className="text-[11px] text-[var(--ink-tertiary)]">Surfaced first in daily drills</p>
+          </div>
+          <span className="font-mono-metric text-3xl font-semibold text-[var(--on-vermilion-soft)]">
+            {activeCount}
+          </span>
+        </div>
+
+        <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-5 flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[var(--ink-secondary)]">Improving</p>
+            <p className="text-[11px] text-[var(--ink-tertiary)]">2–3 clean attempts logged</p>
+          </div>
+          <span className="font-mono-metric text-3xl font-semibold text-[var(--on-warning-soft)]">
+            {improvingCount}
+          </span>
+        </div>
+
+        <div className="rounded-[20px] bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--surface-shadow)] p-5 flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[var(--ink-secondary)]">Resolved</p>
+            <p className="text-[11px] text-[var(--ink-tertiary)]">4+ clean attempts mastered</p>
+          </div>
+          <span className="font-mono-metric text-3xl font-semibold text-[var(--on-positive-soft)]">
+            {resolvedCount}
+          </span>
+        </div>
+      </section>
 
       {errorMsg ? (
         <p
@@ -111,7 +148,7 @@ export function WeaknessDrillQueue() {
               className={cn(
                 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold capitalize cursor-pointer transition-colors whitespace-nowrap',
                 statusFilter === status
-                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f6f7fa] dark:text-[#151a25]'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
               )}
             >
@@ -142,7 +179,7 @@ export function WeaknessDrillQueue() {
               className={cn(
                 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap',
                 l1Filter === option.id
-                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f6f7fa] dark:text-[#151a25]'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
               )}
             >
@@ -183,42 +220,48 @@ export function WeaknessDrillQueue() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
           {filtered.map((item) => {
             const status = STATUS_STYLE[item.masteryStatus];
             return (
-              <Card key={item.id}>
-                <CardContent className="p-6 space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-xl font-semibold tracking-[-0.02em]">
-                        {item.label}
-                      </h2>
-                      <p className="text-xs font-mono-metric font-medium text-[var(--ink-tertiary)] mt-1">
-                        {SKILL_LABELS[item.skill]} · Seen {item.occurrences}x
-                        {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''}
-                      </p>
+              <Card key={item.id} className="flex flex-col justify-between">
+                <CardContent className="p-6 flex flex-col justify-between h-full gap-4">
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h2 className="font-display text-[1.25rem] font-semibold tracking-[-0.02em] leading-snug">
+                          {item.label}
+                        </h2>
+                        <p className="text-xs font-mono-metric font-medium text-[var(--ink-tertiary)] mt-1">
+                          {SKILL_LABELS[item.skill]} · Seen {item.occurrences}x
+                          {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''}
+                        </p>
+                      </div>
+                      <Badge variant={status.variant}>{status.label}</Badge>
                     </div>
-                    <Badge variant={status.variant}>{status.label}</Badge>
+
+                    <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
+                      <div className="p-3.5 rounded-[14px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]">
+                        <p className="font-semibold mb-1">Avoid</p>
+                        <p className="font-mono-metric font-semibold break-words">
+                          {item.badExample}
+                        </p>
+                      </div>
+                      <div className="p-3.5 rounded-[14px] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
+                        <p className="font-semibold mb-1">Natural</p>
+                        <p className="font-mono-metric font-semibold break-words">
+                          {item.goodExample}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p className="text-xs font-medium leading-relaxed text-[var(--ink-secondary)]">
+                      {item.explanation}
+                    </p>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                    <div className="p-3.5 rounded-[14px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]">
-                      <p className="font-semibold mb-1">Avoid</p>
-                      <p className="font-mono-metric font-semibold">{item.badExample}</p>
-                    </div>
-                    <div className="p-3.5 rounded-[14px] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--on-positive-soft)]">
-                      <p className="font-semibold mb-1">Natural</p>
-                      <p className="font-mono-metric font-semibold">{item.goodExample}</p>
-                    </div>
-                  </div>
-
-                  <p className="text-xs font-medium leading-relaxed text-[var(--ink-secondary)]">
-                    {item.explanation}
-                  </p>
-
-                  <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                    <div className="flex-1 min-w-[160px] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[var(--border-subtle)]">
+                    <div className="flex-1 min-w-[140px] space-y-2">
                       <div className="flex justify-between text-xs font-mono-metric font-semibold">
                         <span className="text-[var(--ink-secondary)]">Clean streak</span>
                         <span>

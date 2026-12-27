@@ -281,8 +281,8 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                     strokeWidth="2.5"
                     strokeLinecap="round"
                   />
-                  <circle cx="90" cy="30" r="10" fill="#FF4D2D" />
-                  <polygon points="88,26 88,34 95,30" fill="#090A0F" />
+                  <circle cx="90" cy="30" r="10" fill="#FF5232" />
+                  <polygon points="88,26 88,34 95,30" fill="#171C26" />
                 </svg>
               </div>
               <div className="space-y-1">
@@ -335,28 +335,35 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
               </div>
             </button>
 
-            {/* Card 3 — CENTER PITCH OBSIDIAN HERO CARD: Thinking Sprint */}
+            {/* Card 3 — CENTER SOFT MIST-SLATE FEATURED CARD: Thinking Sprint */}
             <button
               type="button"
               onClick={() => selectStudioFromHero('thinking')}
-              className="fanned-card w-[224px] xl:w-[238px] shrink-0 text-left rounded-[24px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] shadow-[0_30px_60px_-20px_rgba(9,10,15,0.48)] p-4 flex flex-col gap-3.5 cursor-pointer"
+              className="fanned-card w-[224px] xl:w-[238px] shrink-0 text-left rounded-[24px] bg-[var(--bg-featured)] text-[var(--ink-primary)] border-[1.5px] border-[var(--vermilion-border)] shadow-[0_24px_48px_-20px_rgba(42,51,70,0.22)] p-4 flex flex-col gap-3.5 cursor-pointer"
               style={{ transform: 'translateY(-12px)', zIndex: 8 }}
             >
               <div className="flex items-center justify-between text-[11px] font-mono-metric">
-                <span className="text-[var(--obsidian-muted)]">03</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#2A1512] text-[#FF8F7A] border border-[#54241C] font-semibold">
+                <span className="text-[var(--ink-tertiary)]">03</span>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--vermilion-soft)] text-[var(--on-vermilion-soft)] border border-[var(--vermilion-border)] font-semibold">
                   20s Sprint
                 </span>
               </div>
-              <div className="h-[100px] rounded-[16px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] flex items-center justify-center">
+              <div className="h-[100px] rounded-[16px] bg-[var(--bg-surface)] border border-[var(--border-featured)] flex items-center justify-center">
                 <svg viewBox="0 0 80 80" className="h-[72px] w-[72px]" aria-hidden="true">
-                  <circle cx="40" cy="40" r="30" fill="none" stroke="#252936" strokeWidth="5.5" />
                   <circle
                     cx="40"
                     cy="40"
                     r="30"
                     fill="none"
-                    stroke="#FF4D2D"
+                    stroke="var(--border-strong)"
+                    strokeWidth="5.5"
+                  />
+                  <circle
+                    cx="40"
+                    cy="40"
+                    r="30"
+                    fill="none"
+                    stroke="var(--vermilion)"
                     strokeWidth="5.5"
                     strokeLinecap="round"
                     strokeDasharray="188.5"
@@ -367,7 +374,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                     x="40"
                     y="45"
                     textAnchor="middle"
-                    fill="#F7F7F5"
+                    fill="currentColor"
                     fontSize="14"
                     fontWeight="600"
                     fontFamily="JetBrains Mono, monospace"
@@ -377,10 +384,10 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                 </svg>
               </div>
               <div className="space-y-1">
-                <p className="text-[15px] font-bold tracking-[-0.015em] text-[var(--obsidian-ink)]">
+                <p className="text-[15px] font-bold tracking-[-0.015em] text-[var(--ink-primary)]">
                   Thinking Sprint
                 </p>
-                <p className="text-[11px] leading-snug text-[var(--obsidian-muted)]">
+                <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
                   Anti-translation reflex under a calm 20-second clock.
                 </p>
               </div>
@@ -463,15 +470,15 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
             <button
               type="button"
               onClick={() => selectStudioFromHero('thinking')}
-              className="text-left rounded-[18px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] p-4 space-y-2 cursor-pointer"
+              className="text-left rounded-[18px] bg-[var(--bg-featured)] text-[var(--ink-primary)] border-[1.5px] border-[var(--vermilion-border)] p-4 space-y-2 cursor-pointer"
             >
-              <span className="font-mono-metric text-[11px] font-semibold text-[#FF7A61]">
+              <span className="font-mono-metric text-[11px] font-semibold text-[var(--on-vermilion-soft)]">
                 20s Sprint
               </span>
               <p className="font-display text-[17px] font-semibold leading-tight">
                 Thinking Reflex
               </p>
-              <p className="text-[11px] leading-snug text-[var(--obsidian-muted)]">
+              <p className="text-[11px] leading-snug text-[var(--ink-secondary)]">
                 Stop translating in your head.
               </p>
             </button>
@@ -604,7 +611,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                     <button
                       type="button"
                       onClick={() => setDemoPlaying((p) => !p)}
-                      className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-full bg-[#FF4D2D] hover:bg-[#E03A1B] text-[#090A0F] text-xs font-bold cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-full bg-[#FF5232] hover:bg-[#FF6B4E] text-[#171C26] text-xs font-bold cursor-pointer transition-colors"
                     >
                       {demoPlaying ? (
                         <Pause size={14} fill="currentColor" aria-hidden="true" />
@@ -659,13 +666,13 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                   </div>
                   <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
                     <svg viewBox="0 0 96 96" className="h-24 w-24 shrink-0" aria-hidden="true">
-                      <circle cx="48" cy="48" r="38" fill="none" stroke="#252936" strokeWidth="7" />
+                      <circle cx="48" cy="48" r="38" fill="none" stroke="#45526E" strokeWidth="7" />
                       <circle
                         cx="48"
                         cy="48"
                         r="38"
                         fill="none"
-                        stroke="#FF4D2D"
+                        stroke="#FF5232"
                         strokeWidth="7"
                         strokeLinecap="round"
                         strokeDasharray="238.7"
@@ -676,7 +683,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                         x="48"
                         y="53"
                         textAnchor="middle"
-                        fill="#F7F7F5"
+                        fill="#F8F9FB"
                         fontSize="18"
                         fontWeight="600"
                         fontFamily="JetBrains Mono, monospace"
@@ -888,8 +895,8 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                   </ul>
                 </div>
 
-                <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[#5B261E] p-6 space-y-3">
-                  <p className="text-xs font-semibold text-[#FF7A61]">Cadence output coach</p>
+                <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[#8A4D45] p-6 space-y-3">
+                  <p className="text-xs font-semibold text-[#FF9D8A]">Cadence output coach</p>
                   <ul className="space-y-2.5 text-[13px] text-[var(--obsidian-ink)]">
                     <li>Subtitles locked off until decode</li>
                     <li>Live REC &amp; 20s anti-translation sprints</li>
@@ -926,15 +933,18 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                     className="grid grid-cols-[88px_1fr_76px] sm:grid-cols-[120px_1fr_90px] items-center gap-4 text-xs sm:text-sm"
                   >
                     <span className="font-medium text-[var(--obsidian-ink)]">{row.skill}</span>
-                    <div className="h-2.5 rounded-full bg-[#222532] overflow-hidden">
+                    <div className="h-2.5 rounded-full bg-[#45526E] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-500"
-                        style={{ width: `${row.score}%`, backgroundColor: row.color }}
+                        style={{
+                          width: `${row.score}%`,
+                          backgroundColor: row.color === '#FF4D2D' ? '#FF5232' : '#F8F9FB',
+                        }}
                       />
                     </div>
                     <span
                       className="font-mono-metric text-xs font-semibold text-right"
-                      style={{ color: row.color === '#FF4D2D' ? '#FF7A61' : '#F7F7F5' }}
+                      style={{ color: row.color === '#FF4D2D' ? '#FF9D8A' : '#F8F9FB' }}
                     >
                       {row.tier} · {row.score}%
                     </span>

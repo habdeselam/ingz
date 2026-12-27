@@ -52,18 +52,18 @@ function StudioCardArt({ skill }: { skill: SkillType }) {
           <path
             d="M4 28 C 28 8, 52 48, 78 28 S 132 8, 176 28"
             fill="none"
-            stroke="rgba(247,247,245,0.22)"
+            stroke="rgba(248,249,251,0.28)"
             strokeWidth="1.8"
           />
           <path
             d="M4 28 C 30 46, 56 10, 82 28 S 136 46, 176 28"
             fill="none"
-            stroke="#FF4D2D"
+            stroke="#FF5232"
             strokeWidth="2.4"
             strokeLinecap="round"
           />
-          <circle cx="90" cy="28" r="10" fill="#FF4D2D" />
-          <polygon points="88,24 88,32 95,28" fill="#090A0F" />
+          <circle cx="90" cy="28" r="10" fill="#FF5232" />
+          <polygon points="88,24 88,32 95,28" fill="#171C26" />
         </svg>
       </div>
     );
@@ -93,13 +93,13 @@ function StudioCardArt({ skill }: { skill: SkillType }) {
     return (
       <div className="h-[88px] rounded-[14px] bg-[var(--obsidian-canvas)] flex items-center justify-center">
         <svg viewBox="0 0 68 68" className="h-14 w-14" aria-hidden="true">
-          <circle cx="34" cy="34" r="24" fill="none" stroke="#252936" strokeWidth="5" />
+          <circle cx="34" cy="34" r="24" fill="none" stroke="#45526E" strokeWidth="5" />
           <circle
             cx="34"
             cy="34"
             r="24"
             fill="none"
-            stroke="#FF4D2D"
+            stroke="#FF5232"
             strokeWidth="5"
             strokeLinecap="round"
             strokeDasharray="150.8"
@@ -110,7 +110,7 @@ function StudioCardArt({ skill }: { skill: SkillType }) {
             x="34"
             y="38"
             textAnchor="middle"
-            fill="#F7F7F5"
+            fill="#F8F9FB"
             fontSize="11"
             fontWeight="600"
             fontFamily="JetBrains Mono, monospace"
@@ -235,16 +235,16 @@ export function SkillDashboard() {
             </div>
           </div>
 
-          {/* Nested Obsidian Output Ratio Arc Gauge */}
+          {/* Nested Architectural Slate Output Ratio Arc Gauge */}
           <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] p-5 flex flex-col items-center justify-center gap-3">
             <FluencyArcGauge
               value={avgScore}
               label="Output ratio"
               size={156}
-              accentColor="#FF4D2D"
-              trackColor="#252936"
-              valueColor="#F7F7F5"
-              labelColor="#A4A6B0"
+              accentColor="#FF5232"
+              trackColor="#465370"
+              valueColor="#F8F9FB"
+              labelColor="#C4CDDF"
               showPercent
             />
             <div className="w-full flex items-center justify-between text-[11px] font-mono-metric text-[var(--obsidian-muted)] pt-2 border-t border-[var(--obsidian-border)]">
@@ -253,7 +253,7 @@ export function SkillDashboard() {
             </div>
           </div>
 
-          {/* Nested Obsidian Unified CEFR A1–C2 Multi-Skill Ladder */}
+          {/* Nested Architectural Slate Unified CEFR A1–C2 Multi-Skill Ladder */}
           <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold text-[var(--obsidian-ink)]">CEFR A1–C2 Ladder</p>
@@ -272,17 +272,17 @@ export function SkillDashboard() {
                       </span>
                       <span
                         className="font-mono-metric font-semibold"
-                        style={{ color: meta.ladderColor === '#FF4D2D' ? '#FF7A61' : '#F7F7F5' }}
+                        style={{ color: meta.ladderColor === '#FF4D2D' ? '#FF9480' : '#F8F9FB' }}
                       >
                         {item.cefrLevel} · {Math.round(item.numericScore)}%
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#242836] overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[#45526E] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.max(8, Math.round(item.numericScore))}%`,
-                          backgroundColor: meta.ladderColor,
+                          backgroundColor: meta.ladderColor === '#FF4D2D' ? '#FF5232' : '#F8F9FB',
                         }}
                       />
                     </div>
@@ -296,7 +296,7 @@ export function SkillDashboard() {
 
       <LevelUpBanner dueSkills={dueSkills} onStartRetest={(skill) => setRetestSkill(skill)} />
 
-      {/* Today's Training Floor — Asymmetric Pitch Obsidian Focus Next + 3 Illustrated Chalk Cards */}
+      {/* Today's Training Floor — Soft Mist-Slate Focus Next + 3 Chalk Studio Cards */}
       <section aria-label="Independent skill CEFR levels" className="space-y-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-[1.75rem] sm:text-[2.1rem] font-semibold tracking-[-0.03em]">
@@ -313,23 +313,23 @@ export function SkillDashboard() {
               key={focusRow.skill}
               type="button"
               onClick={() => handleOpenSkill(focusRow.skill)}
-              className="group w-full h-full text-left rounded-[22px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] shadow-[var(--surface-shadow-lg)] p-6 flex flex-col justify-between gap-6 cursor-pointer transition-transform duration-150 hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)]"
+              className="group w-full h-full text-left rounded-[22px] bg-[var(--bg-featured)] text-[var(--ink-primary)] border-[1.5px] border-[var(--vermilion-border)] shadow-[var(--surface-shadow)] p-6 flex flex-col justify-between gap-6 cursor-pointer transition-transform duration-150 hover:-translate-y-[2px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--vermilion)]"
             >
               <div className="w-full flex items-start justify-between gap-3">
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#2A1512] border border-[#54241C] text-[#FF8F7A] font-mono-metric text-[11px] font-semibold">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--vermilion-soft)] border border-[var(--vermilion-border)] text-[var(--on-vermilion-soft)] font-mono-metric text-[11px] font-semibold">
                   Focus next · {SKILL_LABELS[focusRow.skill]}
                 </span>
-                <span className="font-mono-metric text-[11px] text-[var(--obsidian-muted)]">
+                <span className="font-mono-metric text-[11px] text-[var(--ink-tertiary)]">
                   {focusRow.sessionsSinceRetest}/{focusRow.retestThreshold}
                 </span>
               </div>
 
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-2">
-                  <h3 className="font-display text-[1.6rem] sm:text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.025em]">
+                  <h3 className="font-display text-[1.6rem] sm:text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.025em] text-[var(--ink-primary)]">
                     Sharpen your {SKILL_LABELS[focusRow.skill].toLowerCase()} output.
                   </h3>
-                  <p className="text-[13px] leading-relaxed text-[var(--obsidian-muted)] max-w-[32ch]">
+                  <p className="text-[13px] leading-relaxed text-[var(--ink-secondary)] max-w-[32ch]">
                     {SKILL_META[focusRow.skill].subtitle}
                   </p>
                 </div>
@@ -338,20 +338,20 @@ export function SkillDashboard() {
                   value={focusRow.numericScore}
                   size={66}
                   strokeWidth={6}
-                  color="#FF4D2D"
-                  trackColor="#252936"
+                  color="var(--vermilion)"
+                  trackColor="var(--border-strong)"
                 >
-                  <span className="font-mono-metric text-xs font-semibold text-[#F7F7F5]">
+                  <span className="font-mono-metric text-xs font-semibold text-[var(--ink-primary)]">
                     {focusRow.cefrLevel}
                   </span>
                 </SkillProgressRing>
               </div>
 
               <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-2">
-                <span className="font-mono-metric text-xs text-[var(--obsidian-muted)]">
+                <span className="font-mono-metric text-xs text-[var(--ink-secondary)]">
                   Score {Math.round(focusRow.numericScore)}/100 · Accent-neutral
                 </span>
-                <span className="inline-flex items-center min-h-[38px] px-4 rounded-full bg-[#FF4D2D] text-[#090A0F] text-xs font-bold group-hover:bg-[#FF6347] transition-colors">
+                <span className="inline-flex items-center min-h-[38px] px-4 rounded-full bg-[var(--vermilion)] text-[var(--on-vermilion)] text-xs font-bold group-hover:bg-[var(--vermilion-hover)] transition-colors">
                   Open studio
                 </span>
               </div>

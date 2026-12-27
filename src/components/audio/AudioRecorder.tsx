@@ -195,22 +195,22 @@ export function AudioRecorder({
   );
 
   return (
-    <div className="rounded-[24px] bg-[#090A0F] text-[#F7F7F5] border border-[#232632] shadow-[var(--surface-shadow-lg)] p-5 sm:p-6 space-y-4">
+    <div className="rounded-[24px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] shadow-[var(--surface-shadow-lg)] p-5 sm:p-6 space-y-4">
       <div
         className={
           compact ? 'space-y-4' : 'grid grid-cols-1 lg:grid-cols-[136px_1fr] gap-5 items-center'
         }
       >
         {!compact ? (
-          <div className="flex flex-col items-center justify-center gap-1.5 lg:border-r lg:border-[#232632] lg:pr-5">
+          <div className="flex flex-col items-center justify-center gap-1.5 lg:border-r lg:border-[var(--obsidian-border)] lg:pr-5">
             <svg viewBox="0 0 88 88" className="h-[84px] w-[84px]" aria-hidden="true">
-              <circle cx="44" cy="44" r="36" fill="none" stroke="#222532" strokeWidth="6" />
+              <circle cx="44" cy="44" r="36" fill="none" stroke="#45526E" strokeWidth="6" />
               <circle
                 cx="44"
                 cy="44"
                 r="36"
                 fill="none"
-                stroke={status === 'done' ? '#34D399' : '#FF4D2D'}
+                stroke={status === 'done' ? '#34D399' : '#FF5232'}
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
@@ -222,7 +222,7 @@ export function AudioRecorder({
                 x="44"
                 y="49"
                 textAnchor="middle"
-                fill="#F7F7F5"
+                fill="#F8F9FB"
                 fontSize="15"
                 fontWeight="600"
                 fontFamily="JetBrains Mono, monospace"
@@ -232,7 +232,7 @@ export function AudioRecorder({
                   : `00:${String(elapsedSec).padStart(2, '0')}`}
               </text>
             </svg>
-            <span className="font-mono-metric text-[10px] text-[#A4A6B0]">
+            <span className="font-mono-metric text-[10px] text-[var(--obsidian-muted)]">
               {countdownSeconds !== undefined ? 'Countdown' : `Max ${maxSeconds}s`}
             </span>
           </div>
@@ -241,7 +241,7 @@ export function AudioRecorder({
         <div className="space-y-4 min-w-0">
           {/* Bold Vertical Hardware Waveform Track */}
           <div
-            className="h-[68px] rounded-[16px] bg-[#050609] border border-[#1E212D] px-4 flex items-center justify-between gap-1.5 sm:gap-2"
+            className="h-[68px] rounded-[16px] bg-[var(--obsidian-card)] border border-[var(--obsidian-border)] px-4 flex items-center justify-between gap-1.5 sm:gap-2"
             aria-hidden="true"
           >
             {BAR_HEIGHTS.map((height, idx) => {
@@ -260,15 +260,15 @@ export function AudioRecorder({
                     backgroundColor:
                       status === 'recording'
                         ? vermilionBar
-                          ? '#FF4D2D'
-                          : '#F7F7F5'
+                          ? '#FF5232'
+                          : '#F8F9FB'
                         : status === 'done'
                           ? vermilionBar
                             ? '#34D399'
-                            : '#8A8D99'
+                            : '#B8C2D6'
                           : vermilionBar
-                            ? '#FF4D2D'
-                            : '#323646',
+                            ? '#FF5232'
+                            : '#7B88A4',
                     animationDelay: `${idx * 55}ms`,
                   }}
                 />
@@ -282,11 +282,11 @@ export function AudioRecorder({
                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${status === 'recording' ? 'rec-lamp-live' : ''}`}
                 style={{
                   backgroundColor:
-                    status === 'recording' ? '#FF4D2D' : status === 'done' ? '#34D399' : '#525667',
+                    status === 'recording' ? '#FF5232' : status === 'done' ? '#34D399' : '#9AA4B8',
                 }}
                 aria-hidden="true"
               />
-              <span className="font-mono-metric text-xs font-semibold text-[#F7F7F5] whitespace-nowrap">
+              <span className="font-mono-metric text-xs font-semibold text-[var(--obsidian-ink)] whitespace-nowrap">
                 {status === 'recording'
                   ? 'REC live'
                   : status === 'done'
@@ -294,7 +294,7 @@ export function AudioRecorder({
                     : 'Ready to record'}
               </span>
               {latencyMs !== null ? (
-                <span className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#1A1D28] border border-[#2B2F3E] text-[#F7F7F5] whitespace-nowrap">
+                <span className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--obsidian-elevated)] border border-[var(--obsidian-border)] text-[var(--obsidian-ink)] whitespace-nowrap">
                   Latency {(latencyMs / 1000).toFixed(2)}s
                 </span>
               ) : null}
@@ -302,9 +302,9 @@ export function AudioRecorder({
                 aria-live="polite"
                 className="font-mono-metric text-[11px] font-medium px-2.5 py-0.5 rounded-full whitespace-nowrap"
                 style={{
-                  backgroundColor: urgent ? '#3B1517' : '#1A1D28',
-                  color: urgent ? '#FCA5A5' : '#A4A6B0',
-                  border: urgent ? '1px solid #6E282C' : '1px solid #2B2F3E',
+                  backgroundColor: urgent ? '#54262A' : 'var(--obsidian-elevated)',
+                  color: urgent ? '#FCA5A5' : 'var(--obsidian-muted)',
+                  border: urgent ? '1px solid #8A3A40' : '1px solid var(--obsidian-border)',
                 }}
               >
                 {countdownSeconds !== undefined
@@ -319,7 +319,7 @@ export function AudioRecorder({
       </div>
 
       {usedMock ? (
-        <p className="text-xs text-[#A4A6B0]">
+        <p className="text-xs text-[var(--obsidian-muted)]">
           Microphone unavailable — using mock audio capture so you can test the full coaching flow.
         </p>
       ) : null}

@@ -153,10 +153,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-[1200px]">{children}</div>
       </main>
 
-      {/* Mobile Floating Pitch Obsidian Capsule Bottom Dock */}
+      {/* Mobile Floating Architectural Slate Capsule Bottom Dock */}
       <div className="md:hidden fixed bottom-3 inset-x-3 z-30 pb-safe pointer-events-none">
         <nav
-          className="pointer-events-auto flex items-stretch justify-around gap-1 px-2 py-1.5 rounded-full bg-[#090a0f]/95 backdrop-blur-xl border border-[#232632] shadow-[0_18px_36px_-12px_rgba(9,10,15,0.6)]"
+          className="pointer-events-auto flex items-stretch justify-around gap-1 px-2 py-1.5 rounded-full bg-[#2a3346]/95 backdrop-blur-xl border border-[#495774] shadow-[0_16px_34px_-12px_rgba(26,33,48,0.45)]"
           aria-label="Mobile navigation"
         >
           {NAV_ITEMS.map((item) => {
@@ -170,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1.5 rounded-full text-[10px] font-semibold cursor-pointer transition-colors',
-                  active ? 'bg-[#f7f7f5] text-[#090a0f]' : 'text-[#a4a6b0] hover:text-[#f7f7f5]',
+                  active ? 'bg-white text-[#2a3346]' : 'text-[#c4cddf] hover:text-white',
                 )}
               >
                 <Icon size={16} strokeWidth={active ? 2.25 : 2} aria-hidden="true" />

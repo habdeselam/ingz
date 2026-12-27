@@ -61,21 +61,21 @@ export function YouTubeClipPlayer({
       <div
         className={
           offlineMode
-            ? 'media-monitor overflow-hidden min-h-[268px] sm:h-[360px] lg:h-[400px] relative flex flex-col justify-between bg-[#090A0F]'
-            : 'media-monitor overflow-hidden aspect-video relative flex flex-col justify-between bg-[#090A0F]'
+            ? 'media-monitor overflow-hidden min-h-[268px] sm:h-[360px] lg:h-[400px] relative flex flex-col justify-between bg-[var(--media-surface)]'
+            : 'media-monitor overflow-hidden aspect-video relative flex flex-col justify-between bg-[var(--media-surface)]'
         }
       >
         {offlineMode ? (
           <>
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6 sm:py-4">
-              <span className="inline-flex items-center gap-1.5 font-mono-metric text-[10px] sm:text-[11px] font-medium text-[#F7F7F5] bg-[#12141C] border border-[#232632] rounded-full px-3 py-1 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 font-mono-metric text-[10px] sm:text-[11px] font-medium text-[var(--media-ink)] bg-[var(--media-surface-elevated)] border border-[var(--media-border)] rounded-full px-3 py-1 whitespace-nowrap">
                 <span
-                  className="h-1.5 w-1.5 rounded-full bg-[#FF4D2D] shrink-0"
+                  className="h-1.5 w-1.5 rounded-full bg-[#FF5232] shrink-0"
                   aria-hidden="true"
                 />
                 <span>Subtitles locked off · cc_load_policy=0</span>
               </span>
-              <span className="font-mono-metric text-[11px] font-medium text-[#A4A6B0] shrink-0">
+              <span className="font-mono-metric text-[11px] font-medium text-[var(--media-ink-muted)] shrink-0">
                 {formatClock(simElapsed)} / {formatClock(durationSec)}
               </span>
             </div>
@@ -90,16 +90,16 @@ export function YouTubeClipPlayer({
                 <path
                   d="M0 36 C 46 6, 92 66, 140 36 S 234 6, 280 36 S 374 66, 420 36 S 514 6, 560 36"
                   fill="none"
-                  stroke="rgba(247,247,245,0.16)"
+                  stroke="rgba(248,249,251,0.22)"
                   strokeWidth="1.6"
                 />
                 <path
                   d="M0 36 C 46 62, 92 10, 140 36 S 234 62, 280 36 S 374 10, 420 36 S 514 62, 560 36"
                   fill="none"
-                  stroke="#FF4D2D"
+                  stroke="#FF5232"
                   strokeWidth={simPlaying ? '2.6' : '2'}
                   strokeLinecap="round"
-                  opacity={simPlaying ? '1' : '0.88'}
+                  opacity={simPlaying ? '1' : '0.92'}
                 />
               </svg>
 
@@ -107,7 +107,7 @@ export function YouTubeClipPlayer({
                 type="button"
                 onClick={() => setSimPlaying((prev) => !prev)}
                 aria-label={simPlaying ? 'Pause preview' : 'Play clip preview'}
-                className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full bg-[#FF4D2D] hover:bg-[#FF6347] text-[#090A0F] text-sm font-bold shadow-[0_12px_28px_-10px_rgba(255,77,45,0.65)] cursor-pointer transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="inline-flex items-center gap-2 min-h-[44px] px-6 rounded-full bg-[#FF5232] hover:bg-[#FF6B4E] text-[#171C26] text-sm font-bold shadow-[0_12px_28px_-10px_rgba(255,82,50,0.6)] cursor-pointer transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 {simPlaying ? (
                   <Pause size={16} strokeWidth={2.25} fill="currentColor" aria-hidden="true" />
@@ -118,19 +118,19 @@ export function YouTubeClipPlayer({
               </button>
             </div>
 
-            <div className="relative z-10 px-4 py-3.5 sm:px-6 sm:py-4 space-y-2.5 bg-[#090A0F]/90 border-t border-[#1C1F2B]">
-              <div className="h-1 w-full rounded-full bg-[#222532] overflow-hidden">
+            <div className="relative z-10 px-4 py-3.5 sm:px-6 sm:py-4 space-y-2.5 bg-[var(--media-surface-elevated)]/75 border-t border-[var(--media-border)]">
+              <div className="h-1 w-full rounded-full bg-[#45526E] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#FF4D2D] transition-all duration-300"
+                  className="h-full rounded-full bg-[#FF5232] transition-all duration-300"
                   style={{ width: `${Math.max(4, progressPct)}%` }}
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-xs sm:text-sm font-semibold text-[#F7F7F5] leading-tight truncate">
+                  <p className="text-xs sm:text-sm font-semibold text-[var(--media-ink)] leading-tight truncate">
                     {title}
                   </p>
-                  <p className="font-mono-metric text-[11px] text-[#A4A6B0] truncate">
+                  <p className="font-mono-metric text-[11px] text-[var(--media-ink-muted)] truncate">
                     Speaker: {speakerLabel} · {accentRegion} · {startSec}s–{endSec}s
                   </p>
                 </div>
@@ -140,7 +140,7 @@ export function YouTubeClipPlayer({
                     setSimElapsed(0);
                     setSimPlaying(true);
                   }}
-                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-full border border-[#2B2F3E] bg-[#12141C] text-[11px] font-semibold text-[#F7F7F5] hover:bg-[#1A1D28] cursor-pointer transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-full border border-[var(--media-border)] bg-[var(--media-surface)] text-[11px] font-semibold text-[var(--media-ink)] hover:bg-[var(--obsidian-elevated)] cursor-pointer transition-colors shrink-0"
                 >
                   <RotateCcw size={12} strokeWidth={2} aria-hidden="true" />
                   <span>Replay slice</span>
