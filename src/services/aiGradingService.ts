@@ -281,6 +281,7 @@ export class AIGradingService {
         const res = await this.llm.completeJson({
           tier,
           task: 'attempt',
+          sessionType: input.sessionType,
           systemPrompt,
           userPrompt: sanitizedPrompt,
           repairAttempt: attempt,
@@ -352,6 +353,7 @@ export class AIGradingService {
         const res = await this.llm.completeJson({
           tier,
           task: 'writing',
+          sessionType,
           systemPrompt,
           userPrompt,
           repairAttempt: attempt,

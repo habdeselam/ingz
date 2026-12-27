@@ -74,4 +74,16 @@ describe('Sprint 6 — Automated Security & Secret Audit', () => {
       }
     }
   });
+
+  it('prevents token logging and stack trace leakage inside supabase/functions/', () => {
+    const fnFiles = walkFiles(resolve(process.cwd(), 'supabase/functions'), /\.ts$/);
+    expect(fnFiles.length).toBeGreaterThanOrEqual(7);
+    for (const file of fnFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `Token/header logging detected in ${file}`).not.toMatch(
+        /console\.(log|info|warn|error)\s*\([^)]*(token|authHeader|authorization|apiKey)/i,
+      );
+      expect(content, `Raw stack trace response detected in ${file}`).not.toMatch(/\.stack\b/);
+    }
+  });
 });
