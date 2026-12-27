@@ -20,7 +20,7 @@ const STATUS_STYLE: Record<
 };
 
 export function WeaknessDrillQueue() {
-  const { runtime, profile, setPracticeTab, setRoute } = useApp();
+  const { runtime, profile, navigate } = useApp();
   const [statusFilter, setStatusFilter] = useState<'all' | MasteryStatus>('all');
   const [l1Filter, setL1Filter] = useState<'all' | L1Transfer>('all');
   const [allPatterns, setAllPatterns] = useState<MistakePattern[]>([]);
@@ -211,8 +211,7 @@ export function WeaknessDrillQueue() {
             <Button
               variant="vermilion"
               onClick={() => {
-                setPracticeTab('writing');
-                setRoute('practice');
+                navigate('practice', { practiceTab: 'writing' });
               }}
             >
               Open Writing studio

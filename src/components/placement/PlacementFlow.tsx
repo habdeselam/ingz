@@ -13,6 +13,11 @@ import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { ListeningClip, PlacementResult, SkillType } from '../../domain/types';
 import { stableId } from '../../lib/hash';
+import {
+  buildPlacementStepPath,
+  parsePlacementStep,
+  type PlacementStepIndex,
+} from '../../lib/routing';
 import { uploadRecordingBlob } from '../../lib/storage';
 import { cn } from '../../lib/utils';
 import { useApp } from '../../state/AppContext';
@@ -80,8 +85,9 @@ const STAGE_COLORS: Record<SkillType, string> = {
 };
 
 export function PlacementFlow() {
-  const { runtime, profile, refreshSkills, setRoute, isOfflineMode } = useApp();
+  const { runtime, profile, refreshSkills, route, setRoute, isOfflineMode } = useApp();
   const [stage, setStage] = useState<PlacementStage>(0);
+  const stageHistoryDepthRef = useRef(0);
   const [clip, setClip] = useState<ListeningClip | null>(null);
   const [diagnosticQuestions, setDiagnosticQuestions] = useState<readonly DiagnosticQuestion[]>(
     LISTENING_DIAGNOSTIC_QUESTIONS,
@@ -112,6 +118,92 @@ export function PlacementFlow() {
     modelUsed: string;
     usedFallback: boolean;
   } | null>(null);
+  const resultRef = useRef(result);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
+
+  useEffect(() => {
+    if (
+      route === 'placement' &&
+      typeof window !== 'undefined' &&
+      window.location.pathname === '/placement' &&
+      window.location.search
+    ) {
+      window.history.replaceState({ route: 'placement', placementStage: 0 }, '', '/placement');
+    }
+    // Reset only on initial mount so step pushes during the flow are preserved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (route !== 'placement' || typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      if (window.location.pathname !== '/placement') return;
+      const stateStage =
+        event.state &&
+        typeof event.state === 'object' &&
+        'placementStage' in event.state &&
+        typeof (event.state as { placementStage?: unknown }).placementStage === 'number'
+          ? (event.state as { placementStage: number }).placementStage
+          : null;
+      let nextStage: PlacementStepIndex =
+        stateStage !== null && stateStage >= 0 && stateStage <= 4
+          ? (stateStage as PlacementStepIndex)
+          : parsePlacementStep(window.location.search);
+      if (nextStage === 4 && !resultRef.current) {
+        nextStage = 0;
+      }
+      stageHistoryDepthRef.current = nextStage <= 3 ? nextStage : 0;
+      if (
+        nextStage === 2 &&
+        thinkingStartRef.current[0] === 0 &&
+        thinkingStartRef.current[1] === 0
+      ) {
+        const now = performance.now();
+        thinkingStartRef.current = [now, now];
+      }
+      setStage(nextStage);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [route]);
+
+  const advanceStage = (next: 1 | 2 | 3) => {
+    if (next === 2) {
+      const now = performance.now();
+      thinkingStartRef.current = [now, now];
+    }
+    setStage(next);
+    if (route === 'placement' && typeof window !== 'undefined') {
+      stageHistoryDepthRef.current += 1;
+      window.history.pushState(
+        { route: 'placement', placementStage: next },
+        '',
+        buildPlacementStepPath(next),
+      );
+    }
+  };
+
+  const goBackStage = (prev: 0 | 1 | 2) => {
+    if (
+      route === 'placement' &&
+      stageHistoryDepthRef.current > 0 &&
+      typeof window !== 'undefined'
+    ) {
+      window.history.back();
+      return;
+    }
+    setStage(prev);
+    if (route === 'placement' && typeof window !== 'undefined') {
+      window.history.replaceState(
+        { route: 'placement', placementStage: prev },
+        '',
+        buildPlacementStepPath(prev),
+      );
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -253,9 +345,7 @@ export function PlacementFlow() {
   };
 
   const handleGoToThinking = () => {
-    const now = performance.now();
-    thinkingStartRef.current = [now, now];
-    setStage(2);
+    advanceStage(2);
   };
 
   const handleThinkingChange = (idx: number, value: string) => {
@@ -301,13 +391,22 @@ export function PlacementFlow() {
         writingDraft,
       });
 
-      setResult({
+      const nextResult = {
         data: graded.result,
         modelUsed: graded.modelUsed,
         usedFallback: graded.usedFallback,
-      });
+      };
+      resultRef.current = nextResult;
+      setResult(nextResult);
       await refreshSkills();
       setStage(4);
+      if (route === 'placement' && typeof window !== 'undefined') {
+        window.history.replaceState(
+          { route: 'placement', placementStage: 4 },
+          '',
+          buildPlacementStepPath(4),
+        );
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to grade placement right now. Retry shortly.',
@@ -551,7 +650,7 @@ export function PlacementFlow() {
                 />
               </div>
 
-              <Button size="lg" className="w-full" onClick={() => setStage(1)}>
+              <Button size="lg" className="w-full" onClick={() => advanceStage(1)}>
                 Continue to Speaking
               </Button>
             </CardContent>
@@ -672,7 +771,7 @@ export function PlacementFlow() {
               </Button>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(0)}>
+                <Button variant="secondary" onClick={() => goBackStage(0)}>
                   Back
                 </Button>
                 <Button size="lg" disabled={transcribing} onClick={handleGoToThinking}>
@@ -779,10 +878,10 @@ export function PlacementFlow() {
               </Button>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(1)}>
+                <Button variant="secondary" onClick={() => goBackStage(1)}>
                   Back
                 </Button>
-                <Button size="lg" disabled={transcribing} onClick={() => setStage(3)}>
+                <Button size="lg" disabled={transcribing} onClick={() => advanceStage(3)}>
                   Continue to Writing
                 </Button>
               </div>
@@ -859,7 +958,7 @@ export function PlacementFlow() {
               </ul>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(2)}>
+                <Button variant="secondary" onClick={() => goBackStage(2)}>
                   Back
                 </Button>
                 <Button

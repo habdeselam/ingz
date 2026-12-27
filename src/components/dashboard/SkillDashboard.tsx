@@ -134,7 +134,7 @@ function StudioCardArt({ skill }: { skill: SkillType }) {
 }
 
 export function SkillDashboard() {
-  const { profile, skills, setRoute, setPracticeTab } = useApp();
+  const { profile, skills, navigate, setRoute } = useApp();
   const [retestSkill, setRetestSkill] = useState<SkillType | null>(null);
   const dueSkills = skills.filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
 
@@ -161,8 +161,7 @@ export function SkillDashboard() {
   const secondarySkills = skills.filter((s) => s.skill !== focusSkill);
 
   const handleOpenSkill = (skill: SkillType) => {
-    setPracticeTab(skill as PracticeTab);
-    setRoute('practice');
+    navigate('practice', { practiceTab: skill as PracticeTab });
   };
 
   return (

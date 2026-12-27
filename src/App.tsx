@@ -70,8 +70,8 @@ function ProfileView() {
     isOfflineMode,
     theme,
     toggleTheme,
+    navigate,
     setRoute,
-    setPracticeTab,
     updateInterests,
   } = useApp();
 
@@ -158,8 +158,7 @@ function ProfileView() {
                   key={item.skill}
                   type="button"
                   onClick={() => {
-                    setPracticeTab(item.skill as PracticeTab);
-                    setRoute('practice');
+                    navigate('practice', { practiceTab: item.skill as PracticeTab });
                   }}
                   className="group text-left rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col gap-3 cursor-pointer transition-all duration-150 hover:-translate-y-[1px]"
                 >

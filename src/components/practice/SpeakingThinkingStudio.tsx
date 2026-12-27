@@ -1,5 +1,5 @@
 import { Headphones, Mic, PenLine, ShieldCheck, Zap } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import type { AttemptGradingResult, WordTimestamp } from '../../domain/types';
 import { stableId } from '../../lib/hash';
@@ -42,6 +42,7 @@ interface SpeakingThinkingStudioProps {
 export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThinkingStudioProps) {
   const { runtime, profile, getSkillLevel, refreshSkills, setPracticeTab } = useApp();
   const [mode, setMode] = useState<'speaking' | 'thinking'>(initialMode);
+  const prevInitialModeRef = useRef(initialMode);
   const [promptIndex, setPromptIndex] = useState(0);
   const [transcriptHint, setTranscriptHint] = useState(
     'Well, um, I think we should do a delay, ... you know, because the release depends of our final QA check.',
@@ -146,6 +147,16 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
     setGradingResult(null);
     setSttResult(null);
   };
+
+  useEffect(() => {
+    if (prevInitialModeRef.current !== initialMode) {
+      prevInitialModeRef.current = initialMode;
+      setMode(initialMode);
+      setGradingResult(null);
+      setSttResult(null);
+      setTtsResult(null);
+    }
+  }, [initialMode]);
 
   return (
     <div className="space-y-6">
