@@ -1,0 +1,43 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Audio and temporary media files
+*.mp3
+*.wav
+*.webm
+*.m4a
+*.ogg
+*.aac
+*.flac
+temp_audio/
+tmp/
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Supabase local temp state
+supabase/.temp/
+supabase/.branches/
