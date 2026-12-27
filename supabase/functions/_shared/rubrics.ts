@@ -39,7 +39,7 @@ export function capCefr(level: RubricCefrLevel, maxLevel: RubricCefrLevel): Rubr
  * Static Cambridge / IELTS-aligned CEFR anchor descriptors across the 4 independent axes.
  */
 export const CEFR_RUBRIC_ANCHORS: Record<
-  'A2' | 'B1' | 'B2' | 'C1',
+  RubricCefrLevel,
   {
     scoreBand: string;
     lexicalResource: string;
@@ -48,12 +48,23 @@ export const CEFR_RUBRIC_ANCHORS: Record<
     grammaticalRange: string;
   }
 > = {
+  A1: {
+    scoreBand: '0-29',
+    lexicalResource:
+      'Isolated memorized words and formulaic greetings only; cannot express simple ideas without heavy gaps or L1 words.',
+    fluencyAndPacing:
+      'Very short fragments (< 8 words) separated by long silences; unable to sustain connected speech.',
+    naturalnessAndStyle:
+      'Fragmentary, directly translated phrases lacking English clause structure.',
+    grammaticalRange:
+      'No consistent clause control; missing subjects, copulas, articles, and basic verb forms.',
+  },
   A2: {
     scoreBand: '30-47',
     lexicalResource:
       'Relies on high-frequency survival words ("good", "bad", "thing", "important", "make", "very") with heavy repetition and minimal topic-specific vocabulary.',
     fluencyAndPacing:
-      'Very short (< 15 words), choppy, or broken utterances; frequent long pauses (>= 800ms), >= 4 fillers in a short turn, or slow onset (> 3.5s) from mental L1 translation.',
+      'Very short (< 15 words), choppy, or broken utterances; frequent mid-clause silent pauses (>= 250ms), or slow onset (> 3.5s) from mental L1 translation.',
     naturalnessAndStyle:
       'Literal word-for-word translation from Arabic, Darja, or French is common; phrasing sounds unnatural or incomplete even when understandable.',
     grammaticalRange:
@@ -64,9 +75,9 @@ export const CEFR_RUBRIC_ANCHORS: Record<
     lexicalResource:
       'Adequate everyday vocabulary but still vague, generic, or repetitive ("very good", "very important", "a lot of", "do a delay"); lacks precise collocations.',
     fluencyAndPacing:
-      'Connected speech exists on familiar topics, yet noticeable fillers, restarts, or mid-clause pauses disrupt rhythm and pull fluency below B2.',
+      'Connected speech exists on familiar topics, yet repeated mid-clause silent pauses (>= 250ms) and short runs (low MLR) disrupt rhythm below B2. Do NOT linearly penalize raw fillers or end-clause planning pauses.',
     naturalnessAndStyle:
-      'Often grammatically legal yet stiff, textbook-y, or influenced by subtle L1 transfers (e.g., "depends of", "since three years", "I am agree", "open the light").',
+      'Often grammatically legal yet stiff, textbook-y, or influenced by subtle L1 transfers (e.g., "depends of", "since three years", "I am agree", "open the light", "assisted to").',
     grammaticalRange:
       'Mostly simple and compound sentences ("and", "but", "because"); limited control of complex subordination, hedging, or aspectual nuance.',
   },
@@ -75,7 +86,7 @@ export const CEFR_RUBRIC_ANCHORS: Record<
     lexicalResource:
       'Sufficient range for concrete and abstract work topics with some accurate collocations; occasional imprecision or mild repetition remains under time pressure.',
     fluencyAndPacing:
-      'Maintains a steady, natural pace with low filler density (< 3 per turn), occasional self-correction, and onset latency under 2.5s.',
+      'Maintains steady pace with longer runs (higher MLR) and low mid-clause pause rate; occasional natural end-clause planning pauses and fillers are acceptable.',
     naturalnessAndStyle:
       'Generally natural and clear register, though a few phrases still lean slightly formal, wordy, or weakly idiomatic compared to native speech.',
     grammaticalRange:
@@ -84,13 +95,24 @@ export const CEFR_RUBRIC_ANCHORS: Record<
   C1: {
     scoreBand: '78-89',
     lexicalResource:
-      'Broad, precise, and flexible vocabulary using natural collocations and idiomatic turns without forced or generic filler adjectives.',
+      'Broad, precise, and flexible vocabulary using natural collocations and idiomatic turns (>= 2 concrete C1 markers quoted in evidence).',
     fluencyAndPacing:
-      'Sustains effortless, well-paced flow with minimal hesitation, crisp discourse markers, and instinctive onset (< 1.5s) on unscripted prompts.',
+      'Sustains effortless, well-paced flow with long runs, crisp discourse markers, and instinctive onset (< 1.5s) on unscripted prompts.',
     naturalnessAndStyle:
       'Reads and sounds authentically native in tone and register; zero noticeable L1 calques or stiff textbook phrasing.',
     grammaticalRange:
       'Consistent, varied control of complex subordination, hedging, emphasis, and concise clause packaging.',
+  },
+  C2: {
+    scoreBand: '90-100',
+    lexicalResource:
+      'Mastery-level idiomatic precision, nuance, and effortless register switching across abstract topics with zero generic crutches.',
+    fluencyAndPacing:
+      'Natural native-like rhythm and prosodic control across extended unscripted turns; zero disruptive mid-clause breakdowns.',
+    naturalnessAndStyle:
+      'Indistinguishable in tone and pragmatic subtlety from a highly articulate native speaker.',
+    grammaticalRange:
+      'Seamless syntactic agility, inversion, clefting, and concise clause compression with full accuracy.',
   },
 };
 
@@ -644,7 +666,7 @@ export function buildStrictExaminerPrompt(task: string): string {
     return '';
   }
 
-  const anchorLines = (['A2', 'B1', 'B2', 'C1'] as const).map((tier) => {
+  const anchorLines = (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const).map((tier) => {
     const a = CEFR_RUBRIC_ANCHORS[tier];
     return `${tier} (${a.scoreBand}): Lexical=${a.lexicalResource} Fluency=${a.fluencyAndPacing} Naturalness=${a.naturalnessAndStyle} Grammar=${a.grammaticalRange}`;
   });
@@ -656,13 +678,14 @@ export function buildStrictExaminerPrompt(task: string): string {
   return [
     'You are a strict, neutral IELTS / Cambridge CEFR examiner — NOT a cheerleader.',
     'HARD RULES (NON-NEGOTIABLE):',
-    '1. ANTI-SYCOPHANCY: NEVER use flattering filler ("excellent", "great job", "impressive", "well done", "good effort", "fantastic", "amazing") unless the response genuinely meets C1/C2 criteria.',
-    '2. ZERO GRAMMAR ERRORS != HIGH SCORE: If a response is grammatically correct but uses basic/repetitive vocabulary ("very good", "thing", "make", "important", "good English"), choppy S-V-O sentences, unnatural collocations, or direct French/Arabic/Darja literal translations, cap CEFR at A2 or B1.',
-    '3. FOUR INDEPENDENT AXES: Score strictly on (a) Lexical Resource & Idiomatic Range, (b) Fluency, Pacing & Coherence (factor in fillerCount, pauseCount, responseLatencyMs), (c) Naturalness & Style/Register, and (d) Grammatical Range & Accuracy (simple S-V-O caps range).',
-    '4. MANDATORY STYLE & NATIVE UPGRADE: For ALL A1–B2 responses — even with 0 grammar errors — `issues` and `naturalRewrite` (and `nativeRewrite`) MUST be non-empty. Quote the exact stiff/basic/repetitive phrase in `issues` with tag `style`, `lexical_range`, `naturalness`, `l1_transfer`, `filler_hesitation`, or `grammar`, explain in one crisp sentence why it sounds basic or unnatural, and give a sharper voice-preserving native equivalent in `naturalRewrite`.',
-    '5. HARD SCORE CAPS: Speaking responses under 15 words cannot exceed A2 (<= 47). High filler density (fillerCount >= 4 in a short turn) or repeated pauses (pauseCount >= 3) cap fluencyAndPacing.',
-    '6. ACCENT-NEUTRAL: Never penalize speaker accent. Grade strictly on word choice, phrasing, coherence, pacing, and structural range.',
-    'CEFR ANCHOR RUBRICS:',
+    '1. RATIONALE-FIRST ORDER: Emit `evidenceQuotes`, `criterionRationales`, and `c1Markers` BEFORE `rubric` scores so scores are grounded in quoted evidence (prevents JSON-mode reasoning collapse).',
+    '2. ANTI-SYCOPHANCY: NEVER use flattering filler ("excellent", "great job", "impressive", "well done", "good effort", "fantastic", "amazing") unless the response genuinely meets C1/C2 criteria.',
+    '3. ZERO GRAMMAR ERRORS != HIGH SCORE: Basic/repetitive vocabulary ("very good", "thing", "make", "important", "good English"), choppy S-V-O sentences, or French/Arabic/Darja literal translations cap CEFR at A2 or B1.',
+    '4. FOUR INDEPENDENT AXES: Score strictly on (a) Lexical Resource & Idiomatic Range, (b) Fluency, Pacing & Coherence (prioritize mid-clause silent pauses >= 250ms and MLR; do NOT linearly penalize raw fillers or end-clause planning pauses), (c) Naturalness & Style/Register, and (d) Grammatical Range & Accuracy.',
+    '5. MANDATORY STYLE & NATIVE UPGRADE: For ALL A1–B2 responses — even with 0 grammar errors — `issues` and `naturalRewrite` (and `nativeRewrite`) MUST be non-empty. Keep `issues[].explanation` <= 20 words.',
+    '6. HARD SCORE CAPS: Speaking < 15 words cannot exceed A2 (<= 47). Exams < 15s or < 40 words are flagged `unscorableReason`. C1+ requires >= 2 verbatim C1 markers in `c1Markers` (otherwise capped at B2).',
+    '7. ACCENT-NEUTRAL: Never penalize speaker accent. Grade strictly on word choice, phrasing, coherence, pacing, and structural range.',
+    'CEFR ANCHOR RUBRICS (A1-C2):',
     ...anchorLines,
     'CALIBRATED FEW-SHOT EXAMPLES:',
     ...fewShotLines,
@@ -727,6 +750,12 @@ export function applyStrictServerGuardrails(
     const transcript = typeof input.transcript === 'string' ? input.transcript : '';
     const fillerCount = typeof input.fillerCount === 'number' ? input.fillerCount : 0;
     const pauseCount = typeof input.pauseCount === 'number' ? input.pauseCount : 0;
+    const pauseEvents = Array.isArray(input.pauseEvents)
+      ? (input.pauseEvents as Array<{ location?: string; durationMs?: number }>)
+      : [];
+    const midClausePauseCount = pauseEvents.filter((p) => p.location === 'mid_clause').length;
+    const durationMs = typeof input.durationMs === 'number' ? input.durationMs : null;
+    const sessionType = typeof input.sessionType === 'string' ? input.sessionType : 'daily';
     const responseLatencyMs =
       typeof input.responseLatencyMs === 'number' ? input.responseLatencyMs : null;
 
@@ -748,6 +777,18 @@ export function applyStrictServerGuardrails(
     const dims = { ...rubric.dimensions };
     let overall = rubric.overallScore;
     let cefr = rubric.assignedCefr;
+    let unscorableReason: string | null = null;
+
+    // 0. Minimum Input Floor for high-stakes exams (< 15s or < 40 words)
+    if (
+      sessionType === 'level_up_test' &&
+      ((durationMs !== null && durationMs < 15_000) || analysis.wordCount < 40)
+    ) {
+      unscorableReason =
+        'Insufficient sample for exam calibration (< 15s audio or < 40 words). Provide a fuller response.';
+      overall = Math.min(overall, 55);
+      cefr = capCefr(cefr, 'B1');
+    }
 
     // 1. Short speaking/thinking response (< 15 words) -> cap at A2 (<= 47)
     if ((skill === 'speaking' || skill === 'thinking') && analysis.wordCount < 15) {
@@ -757,24 +798,49 @@ export function applyStrictServerGuardrails(
       cefr = capCefr(cefr, 'A2');
     }
 
-    // 2. High filler density / repeated pauses / slow latency -> cap fluencyAndPacing
-    const highFillerRatio =
-      analysis.wordCount > 0 && fillerCount >= 2 && fillerCount / analysis.wordCount >= 0.1;
-    if (fillerCount >= 6 || pauseCount >= 5) {
+    // 2. SLA pause & filler recalibration:
+    //    Do NOT linearly penalize raw fillers or end-clause planning pauses.
+    //    Cap fluencyAndPacing on mid-clause silent pauses (>= 2) or legacy unspecified pauses (>= 3).
+    const hasClassifiedPauses = pauseEvents.length > 0;
+    if (hasClassifiedPauses) {
+      if (midClausePauseCount >= 4) {
+        dims.fluencyAndPacing = Math.min(dims.fluencyAndPacing, 44);
+      } else if (midClausePauseCount >= 2) {
+        dims.fluencyAndPacing = Math.min(dims.fluencyAndPacing, 56);
+      }
+    } else if (fillerCount >= 6 || pauseCount >= 5) {
       dims.fluencyAndPacing = Math.min(dims.fluencyAndPacing, 44);
-    } else if (fillerCount >= 4 || highFillerRatio || pauseCount >= 3) {
+    } else if (fillerCount >= 4 || pauseCount >= 3) {
       dims.fluencyAndPacing = Math.min(dims.fluencyAndPacing, 56);
     }
     if (responseLatencyMs !== null && responseLatencyMs > 3500) {
       dims.fluencyAndPacing = Math.min(dims.fluencyAndPacing, 58);
     }
 
-    // 3. Basic/repetitive vocabulary, choppy clauses, or L1 transfers -> cap at B1 (<= 62)
+    // 3. Basic/repetitive vocabulary, choppy clauses, or L1 transfers -> cap at B1 (<= 60)
     if (analysis.isBasicRepetitive) {
       dims.lexicalGrammarRange = Math.min(dims.lexicalGrammarRange, 56);
       dims.naturalPhrasing = Math.min(dims.naturalPhrasing, 56);
       overall = Math.min(overall, 60);
       cefr = capCefr(cefr, 'B1');
+    }
+
+    // 3b. C1 Ceiling Cap: require >= 2 verbatim C1 markers in output.c1Markers OR strong complex discourse
+    const c1Markers = Array.isArray(output.c1Markers)
+      ? (output.c1Markers as string[]).filter((m) => typeof m === 'string' && m.trim().length > 2)
+      : [];
+    const transcriptC1Signals = (
+      transcript.match(
+        /\b(although|whereas|nevertheless|erode|half-baked|trade-off|arbitrary|prioritize|unintended|downstream|pragmatic|reversible)\b/gi,
+      ) ?? []
+    ).length;
+    if (
+      (cefr === 'C1' || cefr === 'C2') &&
+      c1Markers.length < 2 &&
+      transcriptC1Signals < 2
+    ) {
+      overall = Math.min(overall, 77);
+      cefr = capCefr(cefr, 'B2');
     }
 
     // Reconcile overall score with capped axes and CEFR tier
@@ -787,6 +853,9 @@ export function applyStrictServerGuardrails(
     );
     overall = Math.max(0, Math.min(overall, avgDims));
     cefr = capCefr(cefr, scoreToCefrStrict(overall));
+    if (unscorableReason) {
+      output.unscorableReason = unscorableReason;
+    }
 
     // 4. Scrub sycophantic praise for A1–B2
     const cleanStrengths = rubric.strengths.map((s) => scrubSycophanticPraise(s, cefr));

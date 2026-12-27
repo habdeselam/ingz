@@ -152,11 +152,42 @@ describe('Sprint 6 — 30-Day Anti-Redundancy Soak Test & Periodic Level-Up Rete
     const demoteEngine = new AdaptiveEngineService({
       grading: new AIGradingService(demoteLlm),
     });
-    const demoted = await demoteEngine.runLevelUpRetest(profile.id, 'speaking', {
+    const demotedHold = await demoteEngine.runLevelUpRetest(profile.id, 'speaking', {
+      transcriptOrText: 'Short sample',
+    });
+    expect(demotedHold.decision.outcome).toBe('held');
+    expect(demotedHold.updatedSkill.consecutiveLowRetests).toBe(1);
+    expect(demotedHold.updatedSkill.sessionsSinceRetest).toBe(0);
+
+    const demoteLlm2 = new MockLLMAdapter([
+      JSON.stringify({
+        rubric: {
+          overallScore: 38,
+          assignedCefr: 'A2',
+          dimensions: {
+            intelligibility: 42,
+            fluencyAndPacing: 34,
+            naturalPhrasing: 38,
+            lexicalGrammarRange: 38,
+          },
+          accentNeutralNote: 'Accent neutral.',
+          strengths: ['Attempted response'],
+          priorityFixes: ['Build short complete sentences'],
+        },
+        nativeRewrite: 'Simple response.',
+        highlightedSpans: [],
+        detectedMistakes: [],
+      }),
+    ]);
+    const demoteEngine2 = new AdaptiveEngineService({
+      grading: new AIGradingService(demoteLlm2),
+    });
+    const demoted = await demoteEngine2.runLevelUpRetest(profile.id, 'speaking', {
       transcriptOrText: 'Short sample',
     });
     expect(demoted.decision.outcome).toBe('demoted');
     expect(demoted.updatedSkill.cefrLevel).toBe('B1');
+    expect(demoted.updatedSkill.consecutiveLowRetests).toBe(0);
     expect(demoted.updatedSkill.sessionsSinceRetest).toBe(0);
   });
 });

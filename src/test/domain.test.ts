@@ -52,6 +52,7 @@ describe('Domain models & CEFR helpers', () => {
       }).outcome,
     ).toBe('held');
 
+    // Single exam < 45 holds tier pending confirmation (prevents outlier demotion)
     expect(
       evaluatePromotionDecision('B2', 40, {
         intelligibility: 45,
@@ -59,7 +60,22 @@ describe('Domain models & CEFR helpers', () => {
         naturalPhrasing: 40,
         lexicalGrammarRange: 39,
       }),
-    ).toMatchObject({ outcome: 'demoted', newCefr: 'B1' });
+    ).toMatchObject({ outcome: 'held', newCefr: 'B2', consecutiveLowRetests: 1 });
+
+    // Second consecutive exam < 45 confirms demotion
+    expect(
+      evaluatePromotionDecision(
+        'B2',
+        40,
+        {
+          intelligibility: 45,
+          fluencyAndPacing: 38,
+          naturalPhrasing: 40,
+          lexicalGrammarRange: 39,
+        },
+        1,
+      ),
+    ).toMatchObject({ outcome: 'demoted', newCefr: 'B1', consecutiveLowRetests: 0 });
   });
 
   it('computes dual clip difficulty using both WPM and slang/idiom density', () => {

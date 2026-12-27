@@ -240,9 +240,9 @@ describe('Strict IELTS / Cambridge CEFR Examiner & Server Guardrails', () => {
     expect(calibrated.rubric.overallScore).toBe(84);
   });
 
-  it('defines static A2/B1/B2/C1 anchor descriptors and embeds 3 calibrated few-shot examples in the system prompt', () => {
-    expect(Object.keys(CEFR_RUBRIC_ANCHORS).sort()).toEqual(['A2', 'B1', 'B2', 'C1']);
-    for (const band of ['A2', 'B1', 'B2', 'C1'] as const) {
+  it('defines static A1-C2 anchor descriptors and embeds 3 calibrated few-shot examples in the system prompt', () => {
+    expect(Object.keys(CEFR_RUBRIC_ANCHORS).sort()).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+    for (const band of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const) {
       expect(CEFR_RUBRIC_ANCHORS[band].lexicalResource.length).toBeGreaterThan(20);
       expect(CEFR_RUBRIC_ANCHORS[band].fluencyAndPacing.length).toBeGreaterThan(20);
       expect(CEFR_RUBRIC_ANCHORS[band].naturalnessAndStyle.length).toBeGreaterThan(20);
@@ -253,6 +253,7 @@ describe('Strict IELTS / Cambridge CEFR Examiner & Server Guardrails', () => {
     expect(CALIBRATED_FEW_SHOT_EXAMPLES.map((e) => e.band)).toEqual(['A2', 'B1', 'C1']);
 
     const prompt = buildStrictExaminerPrompt('attempt');
+    expect(prompt).toContain('RATIONALE-FIRST ORDER');
     expect(prompt).toContain('ANTI-SYCOPHANCY');
     expect(prompt).toContain('IELTS / Cambridge CEFR examiner');
     expect(prompt).toContain('Few-shot A2');

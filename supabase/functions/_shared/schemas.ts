@@ -126,6 +126,10 @@ export const PlacementOutputSchema = z.object({
 });
 
 export const AttemptOutputSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
   rubric: RubricSchema,
   nativeRewrite: z.string().min(1),
   naturalRewrite: z.string().min(1).optional(),
@@ -148,6 +152,10 @@ export const AttemptOutputSchema = z.object({
 });
 
 export const WritingOutputSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
   rubric: RubricSchema,
   tones: z.object({
     conversational: z.object({ rewrite: z.string().min(1), summary: z.string().min(2) }),
@@ -240,9 +248,9 @@ export function buildSchemaPromptAppendix(task: GradeAttemptRequest['task']): st
     ].join(' ');
   }
   return [
-    'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
-    '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"nativeRewrite":"string","naturalRewrite":"string","issues":[{"quote":"string","tag":"style|lexical_range|naturalness|l1_transfer|filler_hesitation|grammar","rewrite":"string","explanation":"string","l1Transfer":"none|french|arabic|darja"}],"highlightedSpans":[{"phrase":"string","reason":"string","l1Transfer":"none|french|arabic|darja"}],"latencyAssessment":{"band":"instinctive|translation_drag|l1_bottleneck","label":"string","coachingTip":"string"},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
-    'All rubric scores are 0-100; omit latencyAssessment when responseLatencyMs is null. For A1-B2 responses, `issues` and `naturalRewrite`/`nativeRewrite` must NEVER be empty even when grammar is 100% correct.',
+    'Return ONLY strict valid JSON (no markdown fences) with this exact Rationale-First camelCase shape:',
+    '{"evidenceQuotes":["verbatim quote"],"criterionRationales":{"lexical":"string","fluency":"string","naturalness":"string","grammar":"string"},"c1Markers":["verbatim C1 phrase"],"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"nativeRewrite":"string","naturalRewrite":"string","issues":[{"quote":"string","tag":"style|lexical_range|naturalness|l1_transfer|filler_hesitation|grammar","rewrite":"string","explanation":"string","l1Transfer":"none|french|arabic|darja"}],"highlightedSpans":[{"phrase":"string","reason":"string","l1Transfer":"none|french|arabic|darja"}],"latencyAssessment":{"band":"instinctive|translation_drag|l1_bottleneck","label":"string","coachingTip":"string"},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+    'All rubric scores are 0-100; emit evidenceQuotes, criterionRationales, and c1Markers BEFORE rubric scores; omit latencyAssessment when responseLatencyMs is null. For A1-B2 responses, `issues` and `naturalRewrite`/`nativeRewrite` must NEVER be empty even when grammar is 100% correct.',
   ].join(' ');
 }
 

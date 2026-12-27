@@ -1,4 +1,8 @@
-import { evaluatePromotionDecision, type PromotionDecision } from '../domain/cefr';
+import {
+  evaluatePromotionDecision,
+  isRetestReady,
+  type PromotionDecision,
+} from '../domain/cefr';
 import { DailySessionPlanSchema } from '../domain/schemas';
 import type {
   CefrLevel,
@@ -26,6 +30,18 @@ const ALL_SKILLS: readonly SkillType[] = ['listening', 'speaking', 'thinking', '
 export const IMPROVING_STREAK_THRESHOLD = 2;
 export const RESOLVED_STREAK_THRESHOLD = 4;
 export const SIMILARITY_THRESHOLD = 0.85;
+export const SPACING_INTERVALS_DAYS = [1, 3, 10, 30, 90] as const;
+
+export type AntiRedundancyBypassReason = 'mirror_task' | 'compression_432' | 'mistake_probe';
+
+/**
+ * Duolingo Half-Life Regression (Settles & Meeder, 2016) recall estimate: p = 2^(-delta/h).
+ */
+export function computeHlrRecall(elapsedDays: number, halfLifeDays: number): number {
+  const safeDelta = Math.max(0, elapsedDays);
+  const safeHalfLife = Math.max(0.25, halfLifeDays);
+  return Math.round(Math.pow(2, -safeDelta / safeHalfLife) * 1000) / 1000;
+}
 
 const PROCEDURAL_DOMAINS = [
   'shipping deadlines',
@@ -216,17 +232,51 @@ export class AdaptiveEngineService {
     userId: string,
     _skill: SkillType,
     drilledPatternCodes: string[],
+    options?: { now?: string; obligatoryContext?: boolean; enforceTimeGate?: boolean },
   ): Promise<MistakePattern[]> {
-    const now = new Date().toISOString();
+    const nowIso = options?.now ?? new Date().toISOString();
+    const nowMs = Date.parse(nowIso);
+    const enforceTimeGate = options?.enforceTimeGate ?? false;
+    const obligatoryContext = options?.obligatoryContext ?? true;
     const existingList = await this.repository.getMistakePatterns(userId);
     const changed: MistakePattern[] = [];
 
     for (const code of drilledPatternCodes) {
       const found = existingList.find((row) => row.patternCode === code);
       if (!found) continue;
+      if (!obligatoryContext) {
+        // Learner avoided target structure — do NOT advance mastery.
+        continue;
+      }
+
+      const gateBlocked =
+        enforceTimeGate && found.nextProbeAt && nowMs < Date.parse(found.nextProbeAt);
+      const obligatoryAttempts = (found.obligatoryAttempts ?? 0) + 1;
+
+      if (gateBlocked) {
+        const recorded: MistakePattern = {
+          ...found,
+          obligatoryAttempts,
+          updatedAt: nowIso,
+        };
+        changed.push(await this.repository.upsertMistakePattern(recorded));
+        continue;
+      }
+
       const cleanStreak = found.cleanStreak + 1;
-      const masteryStatus =
-        cleanStreak >= RESOLVED_STREAK_THRESHOLD
+      const nextStage = Math.min(SPACING_INTERVALS_DAYS.length, (found.probeStage ?? 0) + 1);
+      const nextIntervalDays =
+        SPACING_INTERVALS_DAYS[Math.min(SPACING_INTERVALS_DAYS.length - 1, nextStage - 1)];
+      const halfLifeDays = Math.min(90, Math.round((found.halfLifeDays ?? 1) * 2 * 100) / 100);
+      const nextProbeAt = new Date(nowMs + nextIntervalDays * 86_400_000).toISOString();
+
+      const masteryStatus = enforceTimeGate
+        ? nextStage >= 3
+          ? 'resolved'
+          : nextStage >= 2
+            ? 'improving'
+            : 'active'
+        : cleanStreak >= RESOLVED_STREAK_THRESHOLD
           ? 'resolved'
           : cleanStreak >= IMPROVING_STREAK_THRESHOLD
             ? 'improving'
@@ -236,8 +286,13 @@ export class AdaptiveEngineService {
         ...found,
         cleanStreak,
         masteryStatus,
-        resolvedAt: masteryStatus === 'resolved' ? (found.resolvedAt ?? now) : null,
-        updatedAt: now,
+        resolvedAt: masteryStatus === 'resolved' ? (found.resolvedAt ?? nowIso) : null,
+        lastCleanAt: nowIso,
+        nextProbeAt,
+        halfLifeDays,
+        probeStage: nextStage,
+        obligatoryAttempts,
+        updatedAt: nowIso,
       };
       changed.push(await this.repository.upsertMistakePattern(next));
     }
@@ -267,8 +322,14 @@ export class AdaptiveEngineService {
     });
   }
 
-  public async getDueRetests(userId: string): Promise<SkillLevel[]> {
+  public async getDueRetests(
+    userId: string,
+    options?: { enforceTrailingAvg?: boolean },
+  ): Promise<SkillLevel[]> {
     const levels = await this.repository.getSkillLevels(userId);
+    if (options?.enforceTrailingAvg) {
+      return levels.filter((row) => isRetestReady(row));
+    }
     return levels.filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
   }
 
@@ -278,7 +339,12 @@ export class AdaptiveEngineService {
     itemKey: string,
     embedding: number[],
     threshold = SIMILARITY_THRESHOLD,
-  ): Promise<{ isRedundant: boolean; maxSimilarity: number }> {
+    options?: { bypassReason?: AntiRedundancyBypassReason },
+  ): Promise<{ isRedundant: boolean; maxSimilarity: number; bypassed?: boolean }> {
+    // Whitelist longitudinal 60-day Mirror Tasks, Micro-4/3/2 repeats, and Mistake Memory probes.
+    if (options?.bypassReason) {
+      return { isRedundant: false, maxSimilarity: 0, bypassed: true };
+    }
     const result = await this.repository.checkPromptRedundancy(
       userId,
       skill,
@@ -289,6 +355,20 @@ export class AdaptiveEngineService {
     return {
       isRedundant: result.isRedundant,
       maxSimilarity: result.maxSimilarity,
+    };
+  }
+
+  public buildMirrorTaskPrompt(skill: SkillType, cefr: CefrLevel): DailySessionItem {
+    return {
+      skill,
+      itemKind: 'prompt',
+      itemKey: `mirror:${skill}:${cefr}`,
+      title: '60-Day Longitudinal Mirror Task',
+      promptText:
+        'Re-answer your Day 1 benchmark prompt without looking back. Compare your mid-clause pauses and mean length of run (MLR) directly.',
+      targetCefr: cefr,
+      topicTags: ['mirror', 'benchmark'],
+      targetedMistakes: [],
     };
   }
 
@@ -568,20 +648,24 @@ export class AdaptiveEngineService {
       current.cefrLevel,
       graded.result.rubric.overallScore,
       graded.result.rubric.dimensions,
+      current.consecutiveLowRetests ?? 0,
     );
 
-    const updatedSkill = await this.repository.applyLevelUpRetestAtomic(
+    const updatedBase = await this.repository.applyLevelUpRetestAtomic(
       userId,
       skill,
       decision.newCefr,
       graded.result.rubric.overallScore,
       0.86,
     );
+    const updatedSkill = await this.repository.updateSkillRetestTracking(userId, skill, {
+      consecutiveLowRetests: decision.consecutiveLowRetests,
+    });
 
     return {
       skill,
       decision,
-      updatedSkill,
+      updatedSkill: { ...updatedBase, consecutiveLowRetests: updatedSkill.consecutiveLowRetests },
       modelUsed: graded.modelUsed,
       overallScore: graded.result.rubric.overallScore,
     };
