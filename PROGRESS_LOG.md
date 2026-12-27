@@ -88,3 +88,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(hardening-r2): add Edge security tests and token/stack-trace static audit`
 - **Checks:** typecheck PASS, lint PASS, tests 49/49 PASS (11 files), build + PWA PASS (dist/assets 439.94 kB), format:check PASS.
 - **Status:** Completed (sending Round 3 packet to Gemini)
+
+## Review Loop Round 3 — All 4 Remaining Edge Functions (`embed`, `stt-transcribe`, `tts-synthesize`, `youtube-pipeline`)
+- **Branch:** `feat/hardening-r3-edge-functions` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(edge): add _shared/admin service-write helper and strict schemas for embed, stt, tts, and youtube-pipeline`
+  - `feat(edge): implement embed, stt-transcribe, tts-synthesize, and youtube-pipeline Edge Functions`
+  - `refactor(adapters): align STT/TTS client adapters and SpeakingThinkingStudio with server contracts`
+  - `test(hardening-r3): add edgeFunctions tests and service-role isolation security audit`
+- **Checks:** typecheck PASS, lint PASS, tests 55/55 PASS (12 files), build + PWA PASS (dist/assets 439.99 kB), format:check PASS.
+- **Status:** Completed (sending Round 4 packet to Gemini)
