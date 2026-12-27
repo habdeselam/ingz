@@ -185,9 +185,7 @@ export function AudioRecorder({
 
         <div className="flex items-center gap-3 font-mono-metric text-xs">
           {latencyMs !== null ? (
-            <span style={{ color: 'var(--accent)' }}>
-              Latency {(latencyMs / 1000).toFixed(2)}s
-            </span>
+            <span style={{ color: 'var(--accent)' }}>Latency {(latencyMs / 1000).toFixed(2)}s</span>
           ) : null}
           <span
             aria-live="polite"
@@ -196,16 +194,15 @@ export function AudioRecorder({
               fontWeight: 600,
             }}
           >
-            {countdownSeconds !== undefined ? `${remainingSec}s left` : `${elapsedSec}s / ${maxSeconds}s`}
+            {countdownSeconds !== undefined
+              ? `${remainingSec}s left`
+              : `${elapsedSec}s / ${maxSeconds}s`}
           </span>
         </div>
       </div>
 
       {/* Waveform strip */}
-      <div
-        className="h-12 flex items-center justify-center gap-1.5"
-        aria-hidden="true"
-      >
+      <div className="h-12 flex items-center justify-center gap-1.5" aria-hidden="true">
         {BAR_HEIGHTS.map((height, idx) => (
           <span
             key={idx}

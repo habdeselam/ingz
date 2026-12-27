@@ -32,9 +32,7 @@ function ProfileView() {
           <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
             Native / transfer languages
           </dt>
-          <dd className="font-medium capitalize mt-0.5">
-            {profile?.nativeLanguages.join(', ')}
-          </dd>
+          <dd className="font-medium capitalize mt-0.5">{profile?.nativeLanguages.join(', ')}</dd>
         </div>
         <div className="surface-inset p-3">
           <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>

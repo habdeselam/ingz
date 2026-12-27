@@ -77,16 +77,17 @@ describe('Sprint 3 — Speaking, Thinking, STT, TTS cache & AudioRecorder', () =
     const onComplete = vi.fn();
     const user = userEvent.setup();
 
-    render(
-      <AudioRecorder promptKey="p1" countdownSeconds={20} onComplete={onComplete} />,
-    );
+    render(<AudioRecorder promptKey="p1" countdownSeconds={20} onComplete={onComplete} />);
 
     await user.click(screen.getByRole('button', { name: /start recording/i }));
     expect(screen.getByRole('button', { name: /stop & analyze/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /stop & analyze/i }));
     expect(onComplete).toHaveBeenCalledTimes(1);
-    const payload = onComplete.mock.calls[0][0] as { responseLatencyMs: number; durationMs: number };
+    const payload = onComplete.mock.calls[0][0] as {
+      responseLatencyMs: number;
+      durationMs: number;
+    };
     expect(payload.responseLatencyMs).toBeGreaterThanOrEqual(120);
     expect(payload.durationMs).toBeGreaterThanOrEqual(250);
   });

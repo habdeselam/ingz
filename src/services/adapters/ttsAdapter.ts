@@ -50,9 +50,7 @@ export class MockTTSAdapter implements TTSAdapter {
         normalizedText: cached.normalizedText,
         audioUrl: null,
         mode:
-          typeof window !== 'undefined' && 'speechSynthesis' in window
-            ? 'web_speech'
-            : 'mock_only',
+          typeof window !== 'undefined' && 'speechSynthesis' in window ? 'web_speech' : 'mock_only',
         fromCache: true,
         durationMs: cached.durationMs,
       };
@@ -75,9 +73,7 @@ export class MockTTSAdapter implements TTSAdapter {
       normalizedText,
       audioUrl: null,
       mode:
-        typeof window !== 'undefined' && 'speechSynthesis' in window
-          ? 'web_speech'
-          : 'mock_only',
+        typeof window !== 'undefined' && 'speechSynthesis' in window ? 'web_speech' : 'mock_only',
       fromCache: false,
       durationMs,
     };
@@ -90,17 +86,12 @@ export class MockTTSAdapter implements TTSAdapter {
 export class WebSpeechTTSAdapter implements TTSAdapter {
   private readonly cache = new MockTTSAdapter();
 
-  public async synthesize(
-    text: string,
-    voiceId = 'web-speech-en',
-  ): Promise<TTSSynthesisResult> {
+  public async synthesize(text: string, voiceId = 'web-speech-en'): Promise<TTSSynthesisResult> {
     const meta = await this.cache.synthesize(text, voiceId);
     return {
       ...meta,
       mode:
-        typeof window !== 'undefined' && 'speechSynthesis' in window
-          ? 'web_speech'
-          : 'mock_only',
+        typeof window !== 'undefined' && 'speechSynthesis' in window ? 'web_speech' : 'mock_only',
     };
   }
 }

@@ -97,7 +97,12 @@ export function ListeningStudio() {
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-            <Headphones size={22} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <Headphones
+              size={22}
+              strokeWidth={1.75}
+              style={{ color: 'var(--accent)' }}
+              aria-hidden="true"
+            />
             <span>Listening studio</span>
           </h1>
           <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
@@ -117,13 +122,22 @@ export function ListeningStudio() {
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-metric">
           <div className="flex flex-wrap items-center gap-2">
             <CefrBadge level={clip.verifiedCefr} size="sm" />
-            <span className="px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--bg-inset)' }}>
+            <span
+              className="px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--bg-inset)' }}
+            >
               {clip.durationSec}s
             </span>
-            <span className="px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--bg-inset)' }}>
+            <span
+              className="px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--bg-inset)' }}
+            >
               {clip.wpm} WPM
             </span>
-            <span className="px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--bg-inset)' }}>
+            <span
+              className="px-2 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--bg-inset)' }}
+            >
               Slang {Math.round(clip.slangDensityScore * 100)}%
             </span>
           </div>
@@ -197,7 +211,10 @@ export function ListeningStudio() {
         <div className="space-y-3 pt-2" style={{ borderTop: '1px solid var(--border-hairline)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Summary follow-up</h3>
-            <div className="inline-flex p-0.5 rounded-lg" style={{ backgroundColor: 'var(--bg-inset)' }}>
+            <div
+              className="inline-flex p-0.5 rounded-lg"
+              style={{ backgroundColor: 'var(--bg-inset)' }}
+            >
               <button
                 type="button"
                 aria-pressed={summaryMode === 'written'}
@@ -290,7 +307,10 @@ export function ListeningStudio() {
 
         {submitted && transcriptOpen ? (
           <div className="surface-inset p-4 text-sm leading-relaxed">
-            <p className="font-mono-metric text-xs mb-1.5" style={{ color: 'var(--ink-secondary)' }}>
+            <p
+              className="font-mono-metric text-xs mb-1.5"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
               Transcript ({clip.transcriptSource})
             </p>
             <p>{clip.transcriptText}</p>

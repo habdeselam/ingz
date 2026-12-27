@@ -142,7 +142,9 @@
   font-weight: 500;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 140ms ease-out, opacity 140ms ease-out;
+  transition:
+    background-color 140ms ease-out,
+    opacity 140ms ease-out;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -168,7 +170,9 @@
   font-weight: 500;
   border: 1px solid var(--border-hairline);
   cursor: pointer;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out;
 }
 
 .btn-secondary:hover:not(:disabled) {

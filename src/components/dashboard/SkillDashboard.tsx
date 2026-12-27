@@ -1,13 +1,13 @@
 import { Headphones, Mic, PenLine, Zap } from 'lucide-react';
+import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { SkillType } from '../../domain/types';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
+import { DailySessionRunner } from '../session/DailySessionRunner';
+import { LevelUpBanner } from './LevelUpBanner';
 
-const SKILL_META: Record<
-  SkillType,
-  { icon: typeof Headphones; subtitle: string; cta: string }
-> = {
+const SKILL_META: Record<SkillType, { icon: typeof Headphones; subtitle: string; cta: string }> = {
   listening: {
     icon: Headphones,
     subtitle: '45–90s real YouTube clips, subtitles hidden, WPM + slang verified.',
@@ -32,6 +32,8 @@ const SKILL_META: Record<
 
 export function SkillDashboard() {
   const { profile, skills, setRoute, setPracticeTab } = useApp();
+  const [retestSkill, setRetestSkill] = useState<SkillType | null>(null);
+  const dueSkills = skills.filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
 
   const handleOpenSkill = (skill: SkillType) => {
     setPracticeTab(skill as PracticeTab);
@@ -60,6 +62,13 @@ export function SkillDashboard() {
         </button>
       </header>
 
+      <LevelUpBanner dueSkills={dueSkills} onStartRetest={(skill) => setRetestSkill(skill)} />
+
+      <DailySessionRunner
+        activeRetestSkill={retestSkill}
+        onClearRetest={() => setRetestSkill(null)}
+      />
+
       <section aria-label="Independent skill CEFR levels" className="grid gap-4 sm:grid-cols-2">
         {skills.map((item) => {
           const meta = SKILL_META[item.skill];
@@ -70,7 +79,10 @@ export function SkillDashboard() {
           );
 
           return (
-            <article key={item.skill} className="surface-card p-5 flex flex-col justify-between gap-5">
+            <article
+              key={item.skill}
+              className="surface-card p-5 flex flex-col justify-between gap-5"
+            >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -85,7 +97,10 @@ export function SkillDashboard() {
                       <h2 className="text-base font-semibold tracking-tight">
                         {SKILL_LABELS[item.skill]}
                       </h2>
-                      <p className="text-xs font-mono-metric" style={{ color: 'var(--ink-secondary)' }}>
+                      <p
+                        className="text-xs font-mono-metric"
+                        style={{ color: 'var(--ink-secondary)' }}
+                      >
                         Score {Math.round(item.numericScore)}/100
                       </p>
                     </div>
@@ -101,7 +116,9 @@ export function SkillDashboard() {
               <div className="space-y-3">
                 <div>
                   <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span style={{ color: 'var(--ink-secondary)' }}>Progress to level-up re-test</span>
+                    <span style={{ color: 'var(--ink-secondary)' }}>
+                      Progress to level-up re-test
+                    </span>
                     <span className="font-mono-metric" style={{ color: 'var(--ink-primary)' }}>
                       {item.sessionsSinceRetest}/{item.retestThreshold}
                     </span>

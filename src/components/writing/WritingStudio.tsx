@@ -141,9 +141,7 @@ export function WritingStudio() {
                   style={{
                     backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--ink-secondary)',
-                    border: active
-                      ? '1px solid var(--border-hairline)'
-                      : '1px solid transparent',
+                    border: active ? '1px solid var(--border-hairline)' : '1px solid transparent',
                   }}
                 >
                   {option.label}
@@ -175,7 +173,8 @@ export function WritingStudio() {
             >
               <CheckCircle2 size={14} strokeWidth={1.75} aria-hidden="true" />
               <span>
-                Saved {savedCount} recurring pattern(s) to your Weaknesses queue for targeted drills.
+                Saved {savedCount} recurring pattern(s) to your Weaknesses queue for targeted
+                drills.
               </span>
             </p>
           ) : null}

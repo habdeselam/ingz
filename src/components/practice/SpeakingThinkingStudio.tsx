@@ -165,7 +165,8 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             style={{
               backgroundColor: mode === 'speaking' ? 'var(--bg-surface)' : 'transparent',
               color: mode === 'speaking' ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-              border: mode === 'speaking' ? '1px solid var(--border-hairline)' : '1px solid transparent',
+              border:
+                mode === 'speaking' ? '1px solid var(--border-hairline)' : '1px solid transparent',
             }}
           >
             <Mic size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -183,7 +184,8 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             style={{
               backgroundColor: mode === 'thinking' ? 'var(--bg-surface)' : 'transparent',
               color: mode === 'thinking' ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-              border: mode === 'thinking' ? '1px solid var(--border-hairline)' : '1px solid transparent',
+              border:
+                mode === 'thinking' ? '1px solid var(--border-hairline)' : '1px solid transparent',
             }}
           >
             <Zap size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -223,7 +225,11 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         />
 
         <div>
-          <label htmlFor="stt-mock-input" className="block text-xs font-medium mb-1" style={{ color: 'var(--ink-secondary)' }}>
+          <label
+            htmlFor="stt-mock-input"
+            className="block text-xs font-medium mb-1"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
             Offline STT transcript sample (preserves fillers &amp; <code>...</code> pauses)
           </label>
           <textarea
@@ -253,8 +259,12 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold">Annotated transcript</h2>
-                <p className="text-xs font-mono-metric mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                  Fillers: {sttResult.fillerCount} · Pauses (&gt;= 700ms): {sttResult.pauseEvents.length}
+                <p
+                  className="text-xs font-mono-metric mt-0.5"
+                  style={{ color: 'var(--ink-secondary)' }}
+                >
+                  Fillers: {sttResult.fillerCount} · Pauses (&gt;= 700ms):{' '}
+                  {sttResult.pauseEvents.length}
                   {storagePath ? ` · Stored: ${storagePath}` : ''}
                 </p>
               </div>
@@ -294,7 +304,9 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             <ShadowPlayer
               text={gradingResult.nativeRewrite}
               synthesis={ttsResult}
-              onRequestSynthesize={() => gradingService.synthesizeRewrite(gradingResult.nativeRewrite)}
+              onRequestSynthesize={() =>
+                gradingService.synthesizeRewrite(gradingResult.nativeRewrite)
+              }
             />
           </article>
 
@@ -305,16 +317,36 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                 {Math.round(gradingResult.rubric.overallScore)}/100
               </span>
             </div>
-            <p className="flex items-center gap-2 text-xs" style={{ color: 'var(--ink-secondary)' }}>
-              <ShieldCheck size={14} strokeWidth={1.75} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+            <p
+              className="flex items-center gap-2 text-xs"
+              style={{ color: 'var(--ink-secondary)' }}
+            >
+              <ShieldCheck
+                size={14}
+                strokeWidth={1.75}
+                style={{ color: 'var(--accent)' }}
+                aria-hidden="true"
+              />
               <span>{gradingResult.rubric.accentNeutralNote}</span>
             </p>
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
               {[
-                { label: 'Intelligibility', value: gradingResult.rubric.dimensions.intelligibility },
-                { label: 'Fluency & pacing', value: gradingResult.rubric.dimensions.fluencyAndPacing },
-                { label: 'Natural phrasing', value: gradingResult.rubric.dimensions.naturalPhrasing },
-                { label: 'Lexical range', value: gradingResult.rubric.dimensions.lexicalGrammarRange },
+                {
+                  label: 'Intelligibility',
+                  value: gradingResult.rubric.dimensions.intelligibility,
+                },
+                {
+                  label: 'Fluency & pacing',
+                  value: gradingResult.rubric.dimensions.fluencyAndPacing,
+                },
+                {
+                  label: 'Natural phrasing',
+                  value: gradingResult.rubric.dimensions.naturalPhrasing,
+                },
+                {
+                  label: 'Lexical range',
+                  value: gradingResult.rubric.dimensions.lexicalGrammarRange,
+                },
               ].map((dim) => (
                 <div key={dim.label} className="surface-inset p-3">
                   <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>

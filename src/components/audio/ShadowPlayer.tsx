@@ -84,7 +84,9 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
           <span
             className="px-2 py-0.5 rounded-full text-[11px] font-mono-metric"
             style={{
-              backgroundColor: synthesis.fromCache ? 'var(--status-positive-bg)' : 'var(--bg-surface)',
+              backgroundColor: synthesis.fromCache
+                ? 'var(--status-positive-bg)'
+                : 'var(--bg-surface)',
               color: synthesis.fromCache ? 'var(--status-positive)' : 'var(--ink-secondary)',
               border: '1px solid var(--border-hairline)',
             }}

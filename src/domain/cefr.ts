@@ -108,7 +108,8 @@ export function evaluatePromotionDecision(
     outcome: 'held',
     previousCefr: currentCefr,
     newCefr: currentCefr,
-    rationale: 'Solid progress; keep drilling weak dimensions to clear promotion threshold (80+ / 70+ sub-scores).',
+    rationale:
+      'Solid progress; keep drilling weak dimensions to clear promotion threshold (80+ / 70+ sub-scores).',
   };
 }
 
@@ -164,6 +165,7 @@ export function assessResponseLatency(latencyMs: number): LatencyAssessment {
   return {
     band: 'l1_bottleneck',
     label: `Translation bottleneck (${(latencyMs / 1000).toFixed(1)}s)`,
-    coachingTip: 'You likely composed in Arabic/Darja/French first. Simplify the first clause and react fast.',
+    coachingTip:
+      'You likely composed in Arabic/Darja/French first. Simplify the first clause and react fast.',
   };
 }

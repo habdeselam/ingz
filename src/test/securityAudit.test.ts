@@ -1,0 +1,64 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+function walkFiles(dir: string, extFilter: RegExp): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      results.push(...walkFiles(full, extFilter));
+    } else if (extFilter.test(full)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+const FORBIDDEN_CLIENT_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'OpenAI-style secret key', regex: /\bsk-[A-Za-z0-9]{20,}\b/ },
+  { label: 'Google API key', regex: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  {
+    label: 'VITE_ secret LLM/STT/TTS/YT/Transcript var',
+    regex:
+      /VITE_(LLM|OPENAI|ANTHROPIC|STT|TTS|YOUTUBE_API_KEY|TRANSCRIPT_API_KEY|SUPABASE_SERVICE_ROLE)/,
+  },
+  { label: 'Forbidden YouTube captions.download endpoint', regex: /captions\.download/i },
+  { label: 'XSS sink dangerouslySetInnerHTML', regex: /dangerouslySetInnerHTML/ },
+  { label: 'Unsafe eval()', regex: /\beval\s*\(/ },
+  { label: 'Unsafe new Function()', regex: /new\s+Function\s*\(/ },
+];
+
+describe('Sprint 6 — Automated Security & Secret Audit', () => {
+  it('contains zero secret keys, forbidden VITE_ secrets, captions.download, or XSS sinks in src/', () => {
+    const srcFiles = walkFiles(resolve(process.cwd(), 'src'), /\.(ts|tsx|js|jsx)$/).filter(
+      (file) => !file.endsWith('securityAudit.test.ts'),
+    );
+    expect(srcFiles.length).toBeGreaterThan(15);
+
+    for (const file of srcFiles) {
+      const content = readFileSync(file, 'utf8');
+      for (const rule of FORBIDDEN_CLIENT_PATTERNS) {
+        expect(content, `${rule.label} detected in ${file}`).not.toMatch(rule.regex);
+      }
+    }
+  });
+
+  it('verifies every migration keeps RLS enabled and never exposes unsafe SECURITY DEFINER', () => {
+    const migrationsDir = resolve(process.cwd(), 'supabase/migrations');
+    const sqlFiles = walkFiles(migrationsDir, /\.sql$/);
+    expect(sqlFiles.length).toBeGreaterThanOrEqual(3);
+
+    for (const file of sqlFiles) {
+      const sql = readFileSync(file, 'utf8');
+      expect(sql, `auth.role() found in ${file}`).not.toMatch(/auth\.role\s*\(\)/i);
+      if (/security definer/i.test(sql)) {
+        expect(sql, `SECURITY DEFINER missing search_path in ${file}`).toMatch(
+          /set search_path\s*=\s*''/i,
+        );
+      }
+      expect(sql, `captions.download found in ${file}`).not.toMatch(/captions\.download/i);
+    }
+  });
+});

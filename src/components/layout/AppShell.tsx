@@ -1,11 +1,4 @@
-import {
-  LayoutDashboard,
-  Mic,
-  Moon,
-  Sun,
-  Target,
-  User,
-} from 'lucide-react';
+import { LayoutDashboard, Mic, Moon, Sun, Target, User } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useApp, type AppRoute } from '../../state/AppContext';
 
@@ -59,7 +52,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <nav className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const active = route === item.id || (item.id === 'dashboard' && route === 'placement');
+              const active =
+                route === item.id || (item.id === 'dashboard' && route === 'placement');
               return (
                 <button
                   key={item.id}
@@ -80,7 +74,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
-        <div className="flex flex-col gap-3 pt-4" style={{ borderTop: '1px solid var(--border-hairline)' }}>
+        <div
+          className="flex flex-col gap-3 pt-4"
+          style={{ borderTop: '1px solid var(--border-hairline)' }}
+        >
           {isOfflineMode ? (
             <p
               className="px-3 py-1.5 rounded-lg text-xs font-mono-metric"
