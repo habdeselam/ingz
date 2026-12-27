@@ -58,3 +58,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(sprint-5): add YouTube slicer, dual WPM+slang CEFR, cache, and Listening Studio tests`
 - **Checks:** typecheck PASS, lint PASS, tests 29/29 PASS, build + PWA PASS (dist/assets 403.98 kB).
 - **Status:** Completed
+
+## Sprint 6 — Anti-Redundancy Engine, Level-Up Retests, Soak Test & Security Audit
+- **Branch:** `feat/sprint-6-anti-redundancy-retests` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(pgvector): add anti-redundancy SQL RPC migration and 384-d embedding adapter`
+  - `feat(engine): implement 2-year procedural daily session builder and periodic level-up retest loop`
+  - `test(sprint-6): add 30-day anti-redundancy soak test, security audit test, and README`
+  - `style(format): apply Prettier formatting across codebase`
+- **Checks:** typecheck PASS, lint PASS, tests 34/34 PASS (8 files; 30-day soak test: 120 items, 0 dupes, 0 pairs >= 0.85), format:check PASS, build + PWA PASS (dist/assets 417.98 kB).
+- **Status:** Completed
