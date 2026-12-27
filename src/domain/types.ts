@@ -4,6 +4,16 @@ export type SessionType = 'placement' | 'daily' | 'weakness_drill' | 'level_up_t
 export type SessionStatus = 'in_progress' | 'completed' | 'abandoned';
 export type MasteryStatus = 'active' | 'improving' | 'resolved';
 export type L1Transfer = 'none' | 'french' | 'arabic' | 'darja';
+export type GradingIssueTag =
+  'style' | 'lexical_range' | 'naturalness' | 'l1_transfer' | 'filler_hesitation' | 'grammar';
+
+export interface GradingIssue {
+  quote: string;
+  tag: GradingIssueTag;
+  rewrite: string;
+  explanation: string;
+  l1Transfer?: L1Transfer;
+}
 export type QuestionType = 'implicit_inference' | 'speaker_attitude' | 'implied_consequence';
 export type WritingTone = 'conversational' | 'concise' | 'professional';
 export type ThemeMode = 'light' | 'dark';
@@ -91,6 +101,8 @@ export interface LatencyAssessment {
 export interface AttemptGradingResult {
   rubric: RubricResult;
   nativeRewrite: string;
+  naturalRewrite?: string;
+  issues?: GradingIssue[];
   highlightedSpans: HighlightedSpan[];
   latencyAssessment?: LatencyAssessment;
   detectedMistakes: DetectedMistake[];
@@ -117,6 +129,7 @@ export interface WritingGradingResult {
   rubric: RubricResult;
   tones: Record<WritingTone, WritingToneOutput>;
   explanations: WritingChangeExplanation[];
+  issues?: GradingIssue[];
   detectedMistakes: DetectedMistake[];
 }
 

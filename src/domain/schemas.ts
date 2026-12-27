@@ -3,6 +3,22 @@ import { z } from 'zod';
 export const SkillTypeSchema = z.enum(['listening', 'speaking', 'thinking', 'writing']);
 export const CefrLevelSchema = z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 export const L1TransferSchema = z.enum(['none', 'french', 'arabic', 'darja']);
+export const GradingIssueTagSchema = z.enum([
+  'style',
+  'lexical_range',
+  'naturalness',
+  'l1_transfer',
+  'filler_hesitation',
+  'grammar',
+]);
+
+export const GradingIssueSchema = z.object({
+  quote: z.string().min(1),
+  tag: GradingIssueTagSchema,
+  rewrite: z.string().min(1),
+  explanation: z.string().min(3),
+  l1Transfer: L1TransferSchema.optional().default('none'),
+});
 export const WritingToneSchema = z.enum(['conversational', 'concise', 'professional']);
 export const QuestionTypeSchema = z.enum([
   'implicit_inference',
@@ -54,6 +70,8 @@ export const LatencyAssessmentSchema = z.object({
 export const AttemptGradingResultSchema = z.object({
   rubric: RubricResultSchema,
   nativeRewrite: z.string().min(1),
+  naturalRewrite: z.string().min(1).optional(),
+  issues: z.array(GradingIssueSchema).optional(),
   highlightedSpans: z.array(HighlightedSpanSchema),
   latencyAssessment: LatencyAssessmentSchema.optional(),
   detectedMistakes: z.array(DetectedMistakeSchema),
@@ -79,6 +97,7 @@ export const WritingGradingResultSchema = z.object({
     professional: WritingToneOutputSchema,
   }),
   explanations: z.array(WritingChangeExplanationSchema),
+  issues: z.array(GradingIssueSchema).optional(),
   detectedMistakes: z.array(DetectedMistakeSchema),
 });
 

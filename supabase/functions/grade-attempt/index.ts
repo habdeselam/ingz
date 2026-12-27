@@ -2,6 +2,7 @@ import { requireAuthenticatedUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { resolveModelName } from '../_shared/models.ts';
+import { applyStrictServerGuardrails, buildStrictExaminerPrompt } from '../_shared/rubrics.ts';
 import {
   buildSchemaPromptAppendix,
   GradeAttemptRequestSchema,
@@ -41,7 +42,10 @@ Deno.serve(async (req: Request) => {
       /\/+$/,
       '',
     );
-    const schemaSystemPrompt = `${systemPrompt}\n\n${buildSchemaPromptAppendix(task)}`;
+    const examinerPrompt = buildStrictExaminerPrompt(task);
+    const schemaSystemPrompt = [examinerPrompt, systemPrompt, buildSchemaPromptAppendix(task)]
+      .filter((part) => part.trim().length > 0)
+      .join('\n\n');
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const upstream = await fetch(`${llmBaseUrl}/chat/completions`, {
@@ -77,8 +81,13 @@ Deno.serve(async (req: Request) => {
       const content = data.choices?.[0]?.message?.content ?? '';
       const validated = validateGradeOutput(task, content);
       if (validated.ok) {
+        const calibratedJson = applyStrictServerGuardrails(
+          task,
+          validated.normalizedJson,
+          userPrompt,
+        );
         return jsonResponse(
-          { content: validated.normalizedJson, modelUsed: model, tier },
+          { content: calibratedJson, modelUsed: model, tier },
           200,
           corsHeaders,
         );
