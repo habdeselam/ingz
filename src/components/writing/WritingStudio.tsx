@@ -1,10 +1,6 @@
 import { CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 import type { WritingGradingResult, WritingTone } from '../../domain/types';
-import { mockDb } from '../../lib/mockDb';
-import { AdaptiveEngineService } from '../../services/adaptiveEngineService';
-import { MockLLMAdapter } from '../../services/adapters/llmAdapter';
-import { AIGradingService } from '../../services/aiGradingService';
 import { useApp } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
 import { WritingDiffView } from './WritingDiffView';
@@ -18,16 +14,14 @@ const TONE_OPTIONS: ReadonlyArray<{ id: WritingTone; label: string }> = [
 const DEFAULT_PROMPT =
   'Send a short update to your team explaining how long you have worked on this release and what the launch date depends on.';
 
-const gradingService = new AIGradingService(new MockLLMAdapter());
-const adaptiveEngine = new AdaptiveEngineService();
-
 export function WritingStudio() {
-  const { profile, getSkillLevel, refreshSkills } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills } = useApp();
   const [draft, setDraft] = useState(
     'I am agree with the team. I have worked on this project since three years and the release depends of our final QA informations.',
   );
   const [tone, setTone] = useState<WritingTone>('conversational');
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<WritingGradingResult | null>(null);
   const [savedCount, setSavedCount] = useState(0);
 
@@ -36,25 +30,35 @@ export function WritingStudio() {
 
   const handleAnalyze = async () => {
     if (!profile || draft.trim().length < 5) return;
+    setErrorMsg(null);
     setLoading(true);
-    const graded = await gradingService.gradeWriting(draft, DEFAULT_PROMPT, targetCefr, 'daily');
-    setResult(graded.result);
+    try {
+      const graded = await runtime.grading.gradeWriting(draft, DEFAULT_PROMPT, targetCefr, 'daily');
+      setResult(graded.result);
 
-    if (graded.result.detectedMistakes.length > 0) {
-      adaptiveEngine.recordMistakes(profile.id, 'writing', graded.result.detectedMistakes);
-      setSavedCount(graded.result.detectedMistakes.length);
-    } else {
-      setSavedCount(0);
+      if (graded.result.detectedMistakes.length > 0) {
+        await runtime.adaptive.recordMistakes(
+          profile.id,
+          'writing',
+          graded.result.detectedMistakes,
+        );
+        setSavedCount(graded.result.detectedMistakes.length);
+      } else {
+        setSavedCount(0);
+      }
+
+      await runtime.repository.recordSkillSessionCompletion(
+        profile.id,
+        'writing',
+        graded.result.rubric.overallScore,
+        graded.result.rubric.assignedCefr,
+      );
+      await refreshSkills();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to analyze draft right now.');
+    } finally {
+      setLoading(false);
     }
-
-    mockDb.recordSkillSessionCompletion(
-      profile.id,
-      'writing',
-      graded.result.rubric.overallScore,
-      graded.result.rubric.assignedCefr,
-    );
-    refreshSkills();
-    setLoading(false);
   };
 
   const activeToneOutput = result ? result.tones[tone] : null;
@@ -68,6 +72,19 @@ export function WritingStudio() {
           direct French, Arabic, and Darja transfers automatically.
         </p>
       </header>
+
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
 
       <section className="surface-card p-6 space-y-4">
         <p className="text-sm font-medium leading-snug">{DEFAULT_PROMPT}</p>
@@ -122,7 +139,6 @@ export function WritingStudio() {
             </span>
           </div>
 
-          {/* 3 Tone Toggles */}
           <div
             role="group"
             aria-label="Rewrite tone"

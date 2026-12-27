@@ -2,8 +2,6 @@ import { CheckCircle2, Headphones, Mic, PenLine, Zap } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { PlacementResult, SkillType } from '../../domain/types';
-import { MockLLMAdapter } from '../../services/adapters/llmAdapter';
-import { AIGradingService } from '../../services/aiGradingService';
 import { useApp } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
 
@@ -37,10 +35,8 @@ const THINKING_PROMPTS = [
 
 type PlacementStage = 0 | 1 | 2 | 3 | 4;
 
-const defaultGrading = new AIGradingService(new MockLLMAdapter());
-
 export function PlacementFlow() {
-  const { profile, refreshSkills, setRoute } = useApp();
+  const { runtime, profile, refreshSkills, setRoute } = useApp();
   const [stage, setStage] = useState<PlacementStage>(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [listeningSummary, setListeningSummary] = useState('');
@@ -50,6 +46,7 @@ export function PlacementFlow() {
   const thinkingStartRef = useRef<number[]>([0, 0]);
   const [writingDraft, setWritingDraft] = useState('');
   const [grading, setGrading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<{
     data: PlacementResult;
     modelUsed: string;
@@ -83,33 +80,41 @@ export function PlacementFlow() {
 
   const handleSubmit = async () => {
     if (!profile) return;
+    setErrorMsg(null);
     setGrading(true);
-    const correctCount = LISTENING_STUB_QUESTIONS.filter(
-      (q) => answers[q.id] === q.correctIndex,
-    ).length;
+    try {
+      const correctCount = LISTENING_STUB_QUESTIONS.filter(
+        (q) => answers[q.id] === q.correctIndex,
+      ).length;
 
-    const graded = await defaultGrading.gradePlacement({
-      userId: profile.id,
-      listeningCorrectCount: correctCount,
-      listeningTotalQuestions: LISTENING_STUB_QUESTIONS.length,
-      listeningSummaryText: listeningSummary,
-      speakingTranscript: speakingText,
-      thinkingAnswers: THINKING_PROMPTS.map((prompt, idx) => ({
-        prompt,
-        text: thinkingTexts[idx],
-        latencyMs: thinkingLatencies[idx] || 2600,
-      })),
-      writingDraft,
-    });
+      const graded = await runtime.grading.gradePlacement({
+        userId: profile.id,
+        listeningCorrectCount: correctCount,
+        listeningTotalQuestions: LISTENING_STUB_QUESTIONS.length,
+        listeningSummaryText: listeningSummary,
+        speakingTranscript: speakingText,
+        thinkingAnswers: THINKING_PROMPTS.map((prompt, idx) => ({
+          prompt,
+          text: thinkingTexts[idx],
+          latencyMs: thinkingLatencies[idx] || 2600,
+        })),
+        writingDraft,
+      });
 
-    setResult({
-      data: graded.result,
-      modelUsed: graded.modelUsed,
-      usedFallback: graded.usedFallback,
-    });
-    refreshSkills();
-    setStage(4);
-    setGrading(false);
+      setResult({
+        data: graded.result,
+        modelUsed: graded.modelUsed,
+        usedFallback: graded.usedFallback,
+      });
+      await refreshSkills();
+      setStage(4);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to grade placement right now. Retry shortly.',
+      );
+    } finally {
+      setGrading(false);
+    }
   };
 
   const stageItems = [
@@ -130,6 +135,19 @@ export function PlacementFlow() {
           are never penalized.
         </p>
       </header>
+
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
 
       {stage < 4 ? (
         <ol className="grid grid-cols-4 gap-2" aria-label="Placement stages">

@@ -2,14 +2,9 @@ import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { DailySessionPlan, SkillType } from '../../domain/types';
-import {
-  AdaptiveEngineService,
-  type LevelUpRetestOutcome,
-} from '../../services/adaptiveEngineService';
+import type { LevelUpRetestOutcome } from '../../services/adaptiveEngineService';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
-
-const engine = new AdaptiveEngineService();
 
 interface DailySessionRunnerProps {
   activeRetestSkill: SkillType | null;
@@ -17,38 +12,64 @@ interface DailySessionRunnerProps {
 }
 
 export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySessionRunnerProps) {
-  const { profile, setPracticeTab, setRoute, refreshSkills } = useApp();
+  const { runtime, profile, setPracticeTab, setRoute, refreshSkills } = useApp();
   const [plan, setPlan] = useState<DailySessionPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [retestText, setRetestText] = useState('');
   const [retestOutcome, setRetestOutcome] = useState<LevelUpRetestOutcome | null>(null);
   const [gradingRetest, setGradingRetest] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleGenerateDaily = async () => {
     if (!profile) return;
+    setErrorMsg(null);
     setLoadingPlan(true);
-    const built = await engine.buildDailySession(profile.id);
-    setPlan(built);
-    setLoadingPlan(false);
+    try {
+      const built = await runtime.adaptive.buildDailySession(profile.id);
+      setPlan(built);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to build daily session.');
+    } finally {
+      setLoadingPlan(false);
+    }
   };
 
   const handleRunRetest = async () => {
     if (!profile || !activeRetestSkill) return;
+    setErrorMsg(null);
     setGradingRetest(true);
-    const outcome = await engine.runLevelUpRetest(profile.id, activeRetestSkill, {
-      transcriptOrText:
-        retestText.trim() ||
-        'Although the deadline tightened unexpectedly, we isolated the core blocker, shipped a reversible patch, and protected long-term reliability without cutting corners.',
-      fillerCount: 0,
-      responseLatencyMs: activeRetestSkill === 'thinking' ? 1100 : null,
-    });
-    setRetestOutcome(outcome);
-    refreshSkills();
-    setGradingRetest(false);
+    try {
+      const outcome = await runtime.adaptive.runLevelUpRetest(profile.id, activeRetestSkill, {
+        transcriptOrText:
+          retestText.trim() ||
+          'Although the deadline tightened unexpectedly, we isolated the core blocker, shipped a reversible patch, and protected long-term reliability without cutting corners.',
+        fillerCount: 0,
+        responseLatencyMs: activeRetestSkill === 'thinking' ? 1100 : null,
+      });
+      setRetestOutcome(outcome);
+      await refreshSkills();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to grade re-test right now.');
+    } finally {
+      setGradingRetest(false);
+    }
   };
 
   return (
     <div className="space-y-4">
+      {errorMsg ? (
+        <p
+          role="alert"
+          className="text-sm px-4 py-3 rounded-lg"
+          style={{
+            backgroundColor: 'var(--status-danger-bg)',
+            color: 'var(--status-danger)',
+          }}
+        >
+          {errorMsg}
+        </p>
+      ) : null}
+
       {activeRetestSkill ? (
         <section className="surface-card p-5 space-y-4" style={{ borderColor: 'var(--accent)' }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
