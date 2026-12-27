@@ -11,6 +11,7 @@ import type { TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
 import { ShadowPlayer } from '../audio/ShadowPlayer';
+import { TrilingualBurstPanel } from './TrilingualBurstPanel';
 import { CefrBadge } from '../layout/CefrBadge';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -51,6 +52,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
   const [mode, setMode] = useState<'speaking' | 'thinking'>(initialMode);
   const prevInitialModeRef = useRef(initialMode);
   const [speakingFormat, setSpeakingFormat] = useState<'daily' | 'compression_432'>('daily');
+  const [thinkingFormat, setThinkingFormat] = useState<'sprint' | 'burst' | 'taboo'>('sprint');
   const [compressionRound, setCompressionRound] = useState<number>(0);
   const [compressionMetrics, setCompressionMetrics] = useState<FluencyMetrics[]>([]);
   const [blindShadow, setBlindShadow] = useState(false);
@@ -373,7 +375,36 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
             Micro-4/3/2 (90→60→45s)
           </button>
         </div>
-      ) : null}
+      ) : (
+        <div
+          role="group"
+          aria-label="Thinking drill format"
+          className="inline-flex flex-wrap gap-1 p-1 rounded-full bg-[var(--bg-inset)] border border-[var(--border-hairline)]"
+        >
+          {(
+            [
+              { id: 'sprint', label: 'Single Sprint' },
+              { id: 'burst', label: 'Trilingual Burst (6 items)' },
+              { id: 'taboo', label: 'Taboo Bypass' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={thinkingFormat === item.id}
+              onClick={() => setThinkingFormat(item.id)}
+              className={cn(
+                'min-h-[34px] px-4 rounded-full text-xs font-semibold cursor-pointer transition-colors',
+                thinkingFormat === item.id
+                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {errorMsg ? (
         <p
@@ -417,7 +448,13 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         </CardContent>
       </Card>
 
-      {mode === 'speaking' && speakingFormat === 'compression_432' ? (
+      {mode === 'thinking' && (thinkingFormat === 'burst' || thinkingFormat === 'taboo') ? (
+        <TrilingualBurstPanel
+          key={thinkingFormat}
+          mode={thinkingFormat}
+          learnerCefr={currentCefr}
+        />
+      ) : mode === 'speaking' && speakingFormat === 'compression_432' ? (
         <section className="space-y-4" aria-label="Micro-4/3/2 compression drill">
           <ol className="grid gap-2 sm:grid-cols-3">
             {COMPRESSION_ROUNDS.map((item, idx) => {
