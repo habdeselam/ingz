@@ -1,30 +1,32 @@
-import { getCorsHeaders } from '../_shared/models.ts';
+import { requireAuthenticatedUser } from '../_shared/auth.ts';
+import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
+import { errorResponse, HttpError, jsonResponse } from '../_shared/http.ts';
 
 // Edge Function stub: generates & caches TTS rewrite audio under tts-cache/{cacheHash}.mp3
 // so repeated shadowing replays incur zero extra synthesis cost.
 Deno.serve(async (req: Request) => {
-  const headers = getCorsHeaders();
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers });
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+
+  const corsHeaders = buildCorsHeaders(req);
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'method_not_allowed' }, 405, corsHeaders);
   }
 
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
-  }
+  try {
+    await requireAuthenticatedUser(req);
 
-  const ttsKey = Deno.env.get('TTS_API_KEY');
-  if (!ttsKey) {
-    return new Response(JSON.stringify({ error: 'TTS_API_KEY secret not configured' }), {
-      status: 503,
-      headers,
-    });
-  }
+    const ttsKey = Deno.env.get('TTS_API_KEY');
+    if (!ttsKey) {
+      throw new HttpError(503, 'service_unavailable', 'TTS provider secret not configured.');
+    }
 
-  return new Response(
-    JSON.stringify({
-      error: 'Connect preferred neural TTS provider using TTS_API_KEY',
-    }),
-    { status: 501, headers },
-  );
+    return jsonResponse(
+      { error: 'not_implemented', message: 'Connect preferred neural TTS provider using TTS_API_KEY.' },
+      501,
+      corsHeaders,
+    );
+  } catch (err) {
+    return errorResponse(err, corsHeaders);
+  }
 });

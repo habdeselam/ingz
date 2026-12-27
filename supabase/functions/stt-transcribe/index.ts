@@ -1,30 +1,32 @@
-import { getCorsHeaders } from '../_shared/models.ts';
+import { requireAuthenticatedUser } from '../_shared/auth.ts';
+import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
+import { errorResponse, HttpError, jsonResponse } from '../_shared/http.ts';
 
 // Edge Function stub: forwards learner audio to Whisper/Deepgram preserving filler words
 // and word-level timestamps so pause events (>= 700ms) can be extracted accurately.
 Deno.serve(async (req: Request) => {
-  const headers = getCorsHeaders();
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers });
+  const preflight = handleOptions(req);
+  if (preflight) return preflight;
+
+  const corsHeaders = buildCorsHeaders(req);
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'method_not_allowed' }, 405, corsHeaders);
   }
 
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader?.startsWith('Bearer ')) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers });
-  }
+  try {
+    await requireAuthenticatedUser(req);
 
-  const sttKey = Deno.env.get('STT_API_KEY');
-  if (!sttKey) {
-    return new Response(JSON.stringify({ error: 'STT_API_KEY secret not configured' }), {
-      status: 503,
-      headers,
-    });
-  }
+    const sttKey = Deno.env.get('STT_API_KEY');
+    if (!sttKey) {
+      throw new HttpError(503, 'service_unavailable', 'STT provider secret not configured.');
+    }
 
-  return new Response(
-    JSON.stringify({
-      error: 'Connect preferred Whisper/Deepgram provider using STT_API_KEY',
-    }),
-    { status: 501, headers },
-  );
+    return jsonResponse(
+      { error: 'not_implemented', message: 'Connect preferred Whisper/Deepgram provider using STT_API_KEY.' },
+      501,
+      corsHeaders,
+    );
+  } catch (err) {
+    return errorResponse(err, corsHeaders);
+  }
 });
