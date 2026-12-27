@@ -213,3 +213,59 @@ export function validateGradeOutput(
   }
   return { ok: true, normalizedJson: JSON.stringify(check.data) };
 }
+
+// ============================================================================
+// Round 3 Edge Function Schemas (embed, stt-transcribe, tts-synthesize, youtube-pipeline)
+// ============================================================================
+
+export const EmbedRequestSchema = z
+  .object({
+    text: z.string().trim().min(1).max(8000),
+  })
+  .strict();
+
+export const EmbedResponseSchema = z
+  .object({
+    embedding: z.array(z.number().finite()).length(384),
+  })
+  .strict();
+
+export const SafeAudioPathSchema = z
+  .string()
+  .min(6)
+  .max(256)
+  .refine((value) => !value.includes('..'), { message: 'Path traversal is forbidden.' })
+  .refine((value) => /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(mp4|webm|ogg|wav)$/i.test(value), {
+    message: 'audio_path must match {userId}/{attempt}.{ext}',
+  });
+
+export const SttRequestSchema = z
+  .object({
+    audio_path: SafeAudioPathSchema,
+    language: z.enum(['en']).optional().default('en'),
+  })
+  .strict();
+
+export const TtsRequestSchema = z
+  .object({
+    text: z.string().trim().min(1).max(2000),
+    voice: z.string().trim().min(2).max(80).optional().default('alloy'),
+  })
+  .strict();
+
+export const YoutubePipelineRequestSchema = z
+  .object({
+    channel_ids: z
+      .array(z.string().regex(/^UC[A-Za-z0-9_-]{22}$/))
+      .max(10)
+      .optional(),
+    interest: z.string().trim().min(2).max(60).optional(),
+    target_cefr: CefrSchema.optional(),
+    video_id: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{11}$/)
+      .optional(),
+    max_candidates: z.number().int().min(1).max(10).optional().default(3),
+  })
+  .strict();
+
