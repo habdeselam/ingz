@@ -3,6 +3,7 @@ import { AuthScreen } from './components/auth/AuthScreen';
 import { SkillDashboard } from './components/dashboard/SkillDashboard';
 import { AppShell } from './components/layout/AppShell';
 import { PlacementFlow } from './components/placement/PlacementFlow';
+import { SpeakingThinkingStudio } from './components/practice/SpeakingThinkingStudio';
 import { AppProvider, useApp } from './state/AppContext';
 
 function StudioPlaceholder({ title, description }: { title: string; description: string }) {
@@ -81,10 +82,14 @@ function AppContent() {
       {route === 'dashboard' ? <SkillDashboard /> : null}
       {route === 'placement' ? <PlacementFlow /> : null}
       {route === 'practice' ? (
-        <StudioPlaceholder
-          title={`${practiceTab.charAt(0).toUpperCase() + practiceTab.slice(1)} studio`}
-          description="Interactive practice studios unlock across Sprints 3–5."
-        />
+        practiceTab === 'speaking' || practiceTab === 'thinking' ? (
+          <SpeakingThinkingStudio initialMode={practiceTab} />
+        ) : (
+          <StudioPlaceholder
+            title={`${practiceTab.charAt(0).toUpperCase() + practiceTab.slice(1)} studio`}
+            description="Interactive practice studios unlock across Sprints 4–5."
+          />
+        )
       ) : null}
       {route === 'weaknesses' ? (
         <StudioPlaceholder
