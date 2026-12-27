@@ -143,8 +143,7 @@ export function DailySessionRunner({
                 Today&apos;s adaptive session
               </h2>
               <p className="text-xs text-[var(--ink-secondary)] max-w-[60ch]">
-                Blends your CEFR levels, interests, active mistakes, and 2-year anti-redundancy
-                checks so prompts never repeat.
+                Tailored to your CEFR level, interests, and active weak spots.
               </p>
             </div>
             <Button
