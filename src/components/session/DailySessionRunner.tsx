@@ -12,9 +12,14 @@ import { Textarea } from '../ui/textarea';
 interface DailySessionRunnerProps {
   activeRetestSkill: SkillType | null;
   onClearRetest: () => void;
+  isPrimary?: boolean;
 }
 
-export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySessionRunnerProps) {
+export function DailySessionRunner({
+  activeRetestSkill,
+  onClearRetest,
+  isPrimary = true,
+}: DailySessionRunnerProps) {
   const { runtime, profile, setPracticeTab, setRoute, refreshSkills } = useApp();
   const [plan, setPlan] = useState<DailySessionPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
@@ -131,7 +136,7 @@ export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySe
       ) : null}
 
       <Card>
-        <CardContent className="p-5 sm:p-6 space-y-4">
+        <CardContent className="p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-0.5">
               <h2 className="text-base font-semibold tracking-[-0.015em]">
@@ -143,6 +148,7 @@ export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySe
               </p>
             </div>
             <Button
+              variant={isPrimary ? 'default' : 'secondary'}
               disabled={loadingPlan}
               onClick={() => void handleGenerateDaily()}
               className="shrink-0"

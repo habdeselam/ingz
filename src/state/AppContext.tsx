@@ -88,16 +88,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.add('theme-switching');
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
+    void window.getComputedStyle(root).backgroundColor;
+    const rafId = window.requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // Ignore storage write errors.
     }
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      root.classList.remove('theme-switching');
+    };
   }, [theme]);
 
   const hydrateUser = useCallback(

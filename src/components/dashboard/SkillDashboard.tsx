@@ -1,4 +1,4 @@
-import { ArrowRight, Headphones, Mic, PenLine, Zap } from 'lucide-react';
+import { ChevronRight, Headphones, Mic, PenLine, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { SkillType } from '../../domain/types';
@@ -48,6 +48,7 @@ export function SkillDashboard() {
           ...skills.map((item) => Math.max(0, item.retestThreshold - item.sessionsSinceRetest)),
         )
       : 12;
+  const placementDone = Boolean(profile?.placementCompleted);
 
   const handleOpenSkill = (skill: SkillType) => {
     setPracticeTab(skill as PracticeTab);
@@ -55,10 +56,10 @@ export function SkillDashboard() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="text-[1.75rem] md:text-[2rem] font-semibold tracking-[-0.025em] leading-tight">
+        <div className="space-y-1">
+          <h1 className="text-[1.75rem] md:text-[1.95rem] font-semibold tracking-[-0.025em] leading-tight">
             {profile?.displayName ? `${profile.displayName}'s output profile` : 'Output profile'}
           </h1>
           <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
@@ -68,37 +69,35 @@ export function SkillDashboard() {
         </div>
 
         <Button
-          variant={profile?.placementCompleted ? 'secondary' : 'default'}
+          variant={placementDone ? 'secondary' : 'default'}
           onClick={() => setRoute('placement')}
           className="shrink-0"
         >
-          <span>
-            {profile?.placementCompleted ? 'Retake placement test' : 'Start placement test'}
-          </span>
+          {placementDone ? 'Retake placement test' : 'Start placement test'}
         </Button>
       </header>
 
-      {/* Compact Metrics Strip */}
+      {/* Baseline-Aligned Compact Metrics Strip */}
       <section
         aria-label="Output summary"
         className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--surface-shadow)]"
       >
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs text-[var(--ink-secondary)]">Average score</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight mt-0.5">
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
+          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Avg score</p>
+          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
             {avgScore}
             <span className="text-xs font-normal text-[var(--ink-tertiary)]">/100</span>
           </p>
         </div>
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs text-[var(--ink-secondary)]">Tracked skills</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight mt-0.5">
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
+          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Skills</p>
+          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
             {skills.length || 4}
           </p>
         </div>
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs text-[var(--ink-secondary)]">Next re-test</p>
-          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight mt-0.5">
+        <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col justify-between gap-1">
+          <p className="text-xs text-[var(--ink-secondary)] whitespace-nowrap">Next re-test</p>
+          <p className="font-mono-metric text-xl sm:text-2xl font-semibold tracking-tight leading-none">
             {dueSkills.length > 0 ? (
               <span className="text-[var(--accent)]">Ready</span>
             ) : (
@@ -116,6 +115,7 @@ export function SkillDashboard() {
       <DailySessionRunner
         activeRetestSkill={retestSkill}
         onClearRetest={() => setRetestSkill(null)}
+        isPrimary={placementDone}
       />
 
       <section aria-label="Independent skill CEFR levels" className="grid gap-4 sm:grid-cols-2">
@@ -128,18 +128,18 @@ export function SkillDashboard() {
               key={item.skill}
               className="flex flex-col justify-between transition-[border-color] duration-150 hover:border-[var(--border-strong)]"
             >
-              <CardContent className="p-5 sm:p-6 flex flex-col justify-between gap-5 h-full">
-                <div className="space-y-3.5">
+              <CardContent className="p-4 sm:p-5 flex flex-col justify-between gap-4 h-full">
+                <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span
-                        className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[var(--ink-primary)]"
+                        className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-inset)] text-[var(--ink-primary)]"
                         aria-hidden="true"
                       >
-                        <Icon size={18} strokeWidth={1.75} />
+                        <Icon size={17} strokeWidth={1.75} />
                       </span>
                       <div>
-                        <h2 className="text-base font-semibold tracking-[-0.015em]">
+                        <h2 className="text-base font-semibold tracking-[-0.015em] leading-tight">
                           {SKILL_LABELS[item.skill]}
                         </h2>
                         <p className="text-xs font-mono-metric text-[var(--ink-tertiary)] mt-0.5">
@@ -150,12 +150,12 @@ export function SkillDashboard() {
                     <CefrBadge level={item.cefrLevel} size="md" />
                   </div>
 
-                  <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  <p className="text-sm leading-snug text-[var(--ink-secondary)]">
                     {meta.subtitle}
                   </p>
                 </div>
 
-                <div className="space-y-3.5 pt-1">
+                <div className="space-y-3 pt-0.5">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[var(--ink-secondary)]">
@@ -174,11 +174,17 @@ export function SkillDashboard() {
 
                   <Button
                     variant="secondary"
+                    size="sm"
                     onClick={() => handleOpenSkill(item.skill)}
-                    className="w-full justify-between"
+                    className="w-full justify-between min-h-[40px]"
                   >
                     <span>{meta.cta}</span>
-                    <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="text-[var(--ink-tertiary)]"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </div>
               </CardContent>

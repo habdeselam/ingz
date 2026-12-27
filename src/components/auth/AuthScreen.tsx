@@ -137,123 +137,23 @@ export function AuthScreen() {
         </div>
       </header>
 
-      {/* Split Hero + Auth Card */}
-      <main className="flex-1 flex items-center py-8 sm:py-12 px-4 sm:px-6 md:px-10">
-        <div className="max-w-6xl w-full mx-auto grid gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] items-center">
-          {/* Left: Narrative + Tactile Studio Preview */}
-          <section className="order-2 lg:order-1 space-y-7">
-            <div className="space-y-4">
-              <h1 className="text-[2rem] sm:text-[2.65rem] font-semibold tracking-[-0.03em] leading-[1.1] max-w-[18ch] text-[var(--ink-primary)]">
-                Practice English by producing it, not studying flashcards.
-              </h1>
-              <p className="text-[15px] sm:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
-                Build natural fluency through real 60-second video clips, accent-neutral voice
-                feedback, timed anti-translation drills, and writing diffs tuned to French, Arabic,
-                and Darja patterns.
-              </p>
-            </div>
+      {/* Split Hero + Auth Card (Headline -> Auth Card -> Studio Preview on Mobile) */}
+      <main className="flex-1 flex items-center py-6 sm:py-10 px-4 sm:px-6 md:px-10">
+        <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 lg:gap-x-14 lg:gap-y-7 items-start">
+          {/* Headline + Lead (1st on Mobile, Col 1 Row 1 on Desktop) */}
+          <div className="space-y-3 lg:col-start-1 lg:row-start-1 lg:self-end">
+            <h1 className="text-[1.65rem] sm:text-[2.15rem] lg:text-[2.65rem] font-semibold tracking-[-0.03em] leading-[1.12] max-w-[19ch] text-[var(--ink-primary)]">
+              Practice English by producing it, not studying flashcards.
+            </h1>
+            <p className="text-sm sm:text-[15px] lg:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
+              Build natural fluency through real 60-second video clips, accent-neutral voice
+              feedback, timed anti-translation drills, and writing diffs tuned to French, Arabic,
+              and Darja patterns.
+            </p>
+          </div>
 
-            {/* Product-Modeled Studio Preview */}
-            <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 sm:p-5 studio-grid-bg shadow-[var(--surface-shadow)]">
-              <div className="space-y-3">
-                {/* 4-Skill CEFR Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {PREVIEW_SKILLS.map((skill) => {
-                    const Icon = skill.icon;
-                    return (
-                      <div
-                        key={skill.label}
-                        className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <Icon
-                            size={14}
-                            strokeWidth={1.75}
-                            className="text-[var(--ink-tertiary)]"
-                            aria-hidden="true"
-                          />
-                          <span className="font-mono-metric text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded-full px-1.5 py-0.5 leading-none">
-                            {skill.cefr}
-                          </span>
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-[var(--ink-primary)] leading-tight">
-                            {skill.label}
-                          </p>
-                          <p className="font-mono-metric text-[11px] text-[var(--ink-tertiary)] mt-0.5">
-                            {skill.score}/100
-                          </p>
-                        </div>
-                        <div className="h-1 w-full rounded-full bg-[var(--bg-inset)] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--accent)]"
-                            style={{ width: `${skill.score}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* 60s Clip Preview + Acoustic Strip */}
-                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="text-[13px] font-semibold text-[var(--ink-primary)] truncate">
-                        Cut corners or bite the bullet
-                      </p>
-                      <p className="text-xs text-[var(--ink-tertiary)]">
-                        60s speaker clip · 154 WPM · C1 idioms
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="font-mono-metric text-[11px]">
-                      <EyeOff size={12} strokeWidth={1.75} aria-hidden="true" />
-                      <span>Subtitles off</span>
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <div className="flex items-end gap-[3px] h-7 flex-1" aria-hidden="true">
-                      {PREVIEW_WAVE.map((height, idx) => (
-                        <span
-                          key={idx}
-                          className="flex-1 max-w-[6px] rounded-full"
-                          style={{
-                            height: `${height}%`,
-                            backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
-                            opacity: idx < 11 ? 0.85 : 0.65,
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <span className="font-mono-metric text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 rounded-[6px] shrink-0">
-                      1.2s latency
-                    </span>
-                  </div>
-                </div>
-
-                {/* Compact Inline Transfer Correction */}
-                <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center flex-wrap gap-1.5 font-mono-metric">
-                    <span className="text-[var(--ink-secondary)]">The launch</span>
-                    <del className="px-1.5 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--status-danger)] line-through">
-                      depends of
-                    </del>
-                    <ins className="px-1.5 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--status-positive)] underline underline-offset-2">
-                      depends on
-                    </ins>
-                    <span className="text-[var(--ink-secondary)]">QA.</span>
-                  </div>
-                  <Badge variant="danger" className="text-[11px]">
-                    French transfer
-                  </Badge>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Right: Crisp Auth Card */}
-          <section className="order-1 lg:order-2 w-full max-w-[430px] mx-auto lg:ml-auto lg:mr-0">
+          {/* Crisp Auth Card (2nd on Mobile, Col 2 Centered Across Rows on Desktop) */}
+          <section className="w-full max-w-[430px] mx-auto lg:ml-auto lg:mr-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
             <Card className="bg-[var(--bg-surface)] border-[var(--border-hairline)]">
               <CardHeader className="pb-5">
                 <CardTitle className="text-[1.2rem]">
@@ -344,18 +244,13 @@ export function AuthScreen() {
                       ) : null}
 
                       <Button type="submit" disabled={submitting} className="w-full">
-                        <span>
-                          {submitting
-                            ? 'Processing...'
-                            : authMode === 'signin'
-                              ? 'Sign in with email'
-                              : authMode === 'signup'
-                                ? 'Create account'
-                                : 'Send magic link'}
-                        </span>
-                        {!submitting ? (
-                          <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
-                        ) : null}
+                        {submitting
+                          ? 'Processing...'
+                          : authMode === 'signin'
+                            ? 'Sign in with email'
+                            : authMode === 'signup'
+                              ? 'Create account'
+                              : 'Send magic link'}
                       </Button>
                     </form>
                   </Tabs>
@@ -416,6 +311,112 @@ export function AuthScreen() {
               </CardContent>
             </Card>
           </section>
+
+          {/* Product-Modeled Studio Preview (3rd on Mobile, Col 1 Row 2 on Desktop) */}
+          <div className="lg:col-start-1 lg:row-start-2 rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 sm:p-5 studio-grid-bg shadow-[var(--surface-shadow)]">
+            <div className="space-y-3">
+              {/* 4-Skill CEFR Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {PREVIEW_SKILLS.map((skill) => {
+                  const Icon = skill.icon;
+                  return (
+                    <div
+                      key={skill.label}
+                      className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <Icon
+                          size={14}
+                          strokeWidth={1.75}
+                          className="text-[var(--ink-tertiary)]"
+                          aria-hidden="true"
+                        />
+                        <span className="font-mono-metric text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded-full px-1.5 py-0.5 leading-none">
+                          {skill.cefr}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium text-[var(--ink-primary)] leading-tight">
+                          {skill.label}
+                        </p>
+                        <p className="font-mono-metric text-[11px] text-[var(--ink-tertiary)] mt-0.5">
+                          {skill.score}/100
+                        </p>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-[var(--bg-inset)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)]"
+                          style={{ width: `${skill.score}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 60s Clip Preview + Acoustic Strip */}
+              <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1.5 min-w-0">
+                    <p className="text-[13px] font-semibold text-[var(--ink-primary)] truncate">
+                      Cut corners or bite the bullet
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                        60s clip
+                      </span>
+                      <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                        154 WPM
+                      </span>
+                      <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                        C1 idioms
+                      </span>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="font-mono-metric text-[11px]">
+                    <EyeOff size={12} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Subtitles off</span>
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <div className="flex items-end gap-[3px] h-7 flex-1" aria-hidden="true">
+                    {PREVIEW_WAVE.map((height, idx) => (
+                      <span
+                        key={idx}
+                        className="flex-1 max-w-[6px] rounded-full"
+                        style={{
+                          height: `${height}%`,
+                          backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
+                          opacity: idx < 11 ? 0.85 : 0.65,
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <span className="font-mono-metric text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 rounded-[6px] shrink-0">
+                    1.2s latency
+                  </span>
+                </div>
+              </div>
+
+              {/* Compact Inline Transfer Correction */}
+              <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center flex-wrap gap-1.5 font-mono-metric">
+                  <span className="text-[var(--ink-secondary)]">The launch</span>
+                  <del className="px-1.5 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--status-danger)] line-through">
+                    depends of
+                  </del>
+                  <ins className="px-1.5 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--status-positive)] underline underline-offset-2">
+                    depends on
+                  </ins>
+                  <span className="text-[var(--ink-secondary)]">QA.</span>
+                </div>
+                <Badge variant="danger" className="text-[11px]">
+                  French transfer
+                </Badge>
+              </div>
+            </div>
+          </div>
         </div>
       </main>
 
