@@ -10,7 +10,17 @@ import { AudioRecorder, type RecordingCapture } from '../audio/AudioRecorder';
 import { CefrBadge } from '../layout/CefrBadge';
 import { YouTubeClipPlayer } from '../listening/YouTubeClipPlayer';
 
-const LISTENING_DIAGNOSTIC_QUESTIONS = [
+interface DiagnosticQuestion {
+  id: string;
+  prompt: string;
+  options: readonly string[];
+  correctIndex: number;
+}
+
+const DEFAULT_SUMMARY_PROMPT =
+  'Summarize what the speaker implies about trade-offs and long-term outcomes.';
+
+const LISTENING_DIAGNOSTIC_QUESTIONS: readonly DiagnosticQuestion[] = [
   {
     id: 'pq1',
     prompt: 'Why did the speaker hesitate to celebrate an early surface-level win?',
@@ -51,7 +61,13 @@ export function PlacementFlow() {
   const { runtime, profile, refreshSkills, setRoute, isOfflineMode } = useApp();
   const [stage, setStage] = useState<PlacementStage>(0);
   const [clip, setClip] = useState<ListeningClip | null>(null);
+  const [diagnosticQuestions, setDiagnosticQuestions] = useState<readonly DiagnosticQuestion[]>(
+    LISTENING_DIAGNOSTIC_QUESTIONS,
+  );
+  const [summaryPromptText, setSummaryPromptText] = useState(DEFAULT_SUMMARY_PROMPT);
   const [loadingClip, setLoadingClip] = useState(true);
+  const [clipError, setClipError] = useState<string | null>(null);
+  const [clipRetryTick, setClipRetryTick] = useState(0);
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [listeningSummary, setListeningSummary] = useState('');
@@ -79,6 +95,7 @@ export function PlacementFlow() {
     let active = true;
     async function loadDiagnosticClip() {
       setLoadingClip(true);
+      setClipError(null);
       try {
         let chosen: ListeningClip | null = null;
         if (!runtime.useMocks && profile) {
@@ -88,7 +105,24 @@ export function PlacementFlow() {
             profile.interests,
             1,
           );
-          chosen = unseen[0] ?? null;
+          if (unseen[0]) {
+            chosen = unseen[0];
+            const qRes = await runtime.youtube.generateQuestions(chosen, 'B2');
+            if (active && qRes.data.questions.length > 0) {
+              setDiagnosticQuestions(qRes.data.questions);
+              setSummaryPromptText(qRes.data.summaryPrompt);
+            }
+          } else {
+            const ingested = await runtime.youtube.ingestLiveClip({
+              interest: profile.interests[0],
+              targetCefr: 'B2',
+            });
+            chosen = ingested.clip;
+            if (active && ingested.questionSet.questions.length > 0) {
+              setDiagnosticQuestions(ingested.questionSet.questions);
+              setSummaryPromptText(ingested.questionSet.summaryPrompt);
+            }
+          }
         }
         if (!chosen && runtime.useMocks) {
           const candidates = await runtime.youtube.fetchCandidateVideos(
@@ -100,8 +134,12 @@ export function PlacementFlow() {
           }
         }
         if (active) setClip(chosen);
-      } catch {
-        // Leave clip null and show friendly fallback message in stage 0.
+      } catch (err) {
+        if (active) {
+          setClipError(
+            err instanceof Error ? err.message : 'Unable to load a live YouTube clip right now.',
+          );
+        }
       } finally {
         if (active) setLoadingClip(false);
       }
@@ -110,7 +148,7 @@ export function PlacementFlow() {
     return () => {
       active = false;
     };
-  }, [profile, runtime]);
+  }, [clipRetryTick, profile, runtime]);
 
   const handleSpeakingCapture = async (capture: RecordingCapture) => {
     if (!profile) return;
@@ -222,14 +260,14 @@ export function PlacementFlow() {
     setErrorMsg(null);
     setGrading(true);
     try {
-      const correctCount = LISTENING_DIAGNOSTIC_QUESTIONS.filter(
+      const correctCount = diagnosticQuestions.filter(
         (q) => answers[q.id] === q.correctIndex,
       ).length;
 
       const graded = await runtime.grading.gradePlacement({
         userId: profile.id,
         listeningCorrectCount: correctCount,
-        listeningTotalQuestions: LISTENING_DIAGNOSTIC_QUESTIONS.length,
+        listeningTotalQuestions: diagnosticQuestions.length,
         listeningSummaryText: listeningSummary,
         speakingTranscript: speakingText,
         speakingTelemetry: speakingTelemetry ?? undefined,
@@ -271,8 +309,7 @@ export function PlacementFlow() {
           Performance placement diagnostic
         </h1>
         <p className="text-sm" style={{ color: 'var(--ink-secondary)' }}>
-          Assigns an independent CEFR tier (A1–C2) to each skill using EVAL_MODEL grading. Accents
-          are never penalized.
+          Assigns an independent CEFR tier (A1–C2) to each skill. Accents are never penalized.
         </p>
       </header>
 
@@ -333,7 +370,7 @@ export function PlacementFlow() {
 
           {loadingClip ? (
             <div className="surface-inset p-6 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              Loading diagnostic YouTube clip...
+              Fetching a real 45–90s YouTube clip and verifying captions remain hidden...
             </div>
           ) : clip ? (
             <YouTubeClipPlayer
@@ -346,13 +383,22 @@ export function PlacementFlow() {
               offlineMode={isOfflineMode}
             />
           ) : (
-            <div className="surface-inset p-4 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-              No live clip seeded yet — answer based on the prompt below or seed{' '}
-              <code>listening_clips</code>.
+            <div className="surface-inset p-4 space-y-3 text-sm">
+              <p style={{ color: clipError ? 'var(--status-danger)' : 'var(--ink-secondary)' }}>
+                {clipError ??
+                  'Could not load a live YouTube clip yet. Check your connection and retry.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setClipRetryTick((prev) => prev + 1)}
+                className="btn-secondary"
+              >
+                Retry loading clip
+              </button>
             </div>
           )}
 
-          {LISTENING_DIAGNOSTIC_QUESTIONS.map((q) => (
+          {diagnosticQuestions.map((q) => (
             <fieldset key={q.id} className="space-y-2">
               <legend className="text-sm font-medium">{q.prompt}</legend>
               <div className="space-y-2">
@@ -387,7 +433,7 @@ export function PlacementFlow() {
               rows={3}
               value={listeningSummary}
               onChange={(e) => setListeningSummary(e.target.value)}
-              placeholder="Summarize what the speaker implies about trade-offs and long-term outcomes."
+              placeholder={summaryPromptText}
               className="w-full p-3 rounded-lg text-sm"
               style={{
                 backgroundColor: 'var(--bg-inset)',
