@@ -26,7 +26,7 @@ describe('Sprint 3 — Speaking, Thinking, STT, TTS cache & AudioRecorder', () =
     expect(res.fillerCount).toBe(countFillers(res.transcriptText));
     expect(res.fillerCount).toBeGreaterThanOrEqual(3);
     expect(res.pauseEvents.length).toBeGreaterThanOrEqual(1);
-    expect(res.pauseEvents.every((p) => p.durationMs >= 700)).toBe(true);
+    expect(res.pauseEvents.every((p) => p.durationMs >= 250)).toBe(true);
 
     const synthetic = extractPauseEvents([
       { word: 'hello', startMs: 0, endMs: 300, isFiller: false },

@@ -13,22 +13,23 @@ describe('Round 4 — PlacementFlow component parity & aligned 800ms pause contr
     mockDb.ensureDemoUser('Amine');
   });
 
-  it('aligns STT pause threshold at 800ms (750ms ignored, 850ms flagged)', () => {
+  it('aligns STT pause threshold at 250ms SLA consensus (200ms ignored, 300ms flagged)', () => {
     expect(PAUSE_THRESHOLD_MS).toBe(PAUSE_EVENT_THRESHOLD_MS);
-    expect(PAUSE_EVENT_THRESHOLD_MS).toBe(800);
+    expect(PAUSE_EVENT_THRESHOLD_MS).toBe(250);
 
     const noPause = extractPauseEvents([
       { word: 'first', startMs: 0, endMs: 300, isFiller: false },
-      { word: 'second', startMs: 1050, endMs: 1400, isFiller: false }, // 750ms gap
+      { word: 'second', startMs: 500, endMs: 800, isFiller: false }, // 200ms gap
     ]);
     expect(noPause).toHaveLength(0);
 
     const withPause = extractPauseEvents([
       { word: 'first', startMs: 0, endMs: 300, isFiller: false },
-      { word: 'second', startMs: 1150, endMs: 1500, isFiller: false }, // 850ms gap
+      { word: 'second', startMs: 600, endMs: 900, isFiller: false }, // 300ms mid-clause gap
     ]);
     expect(withPause).toHaveLength(1);
-    expect(withPause[0].durationMs).toBe(850);
+    expect(withPause[0].durationMs).toBe(300);
+    expect(withPause[0].location).toBe('mid_clause');
   });
 
   it('renders YouTubeClipPlayer with hidden subtitles, AudioRecorder, and explicit text fallback', async () => {

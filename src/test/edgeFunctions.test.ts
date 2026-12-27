@@ -45,7 +45,7 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(src).toContain('!audioPath.startsWith(`${user.id}/`)');
     expect(src).toContain('403');
     expect(src).toContain('verbose_json');
-    expect(src).toContain('PAUSE_THRESHOLD_MS = 800');
+    expect(src).toContain('PAUSE_THRESHOLD_MS = 250');
   });
 
   it('checks SHA-256 tts-cache BEFORE calling upstream TTS provider', () => {

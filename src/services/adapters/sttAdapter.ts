@@ -1,5 +1,6 @@
 import { getClientEnv } from '../../config/env';
 import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
+import { annotatePauseLocations, classifyPauseLocation } from '../../domain/fluency';
 import type { PauseEvent, WordTimestamp } from '../../domain/types';
 import { getSupabaseClient } from '../../lib/supabase';
 
@@ -21,6 +22,7 @@ export interface STTInput {
   audioStoragePath?: string;
   rawTranscriptHint?: string;
   durationMs?: number;
+  vadPauses?: PauseEvent[];
 }
 
 export interface STTTranscriptResult {
@@ -36,7 +38,8 @@ export interface STTAdapter {
 }
 
 /**
- * Extracts pause events for every inter-word gap >= thresholdMs (default 700ms).
+ * Extracts pause events for every inter-word gap >= thresholdMs (default 250ms SLA consensus)
+ * and tags each pause as mid_clause (encoding breakdown) or end_clause (planning boundary).
  */
 export function extractPauseEvents(
   words: WordTimestamp[],
@@ -54,10 +57,42 @@ export function extractPauseEvents(
         durationMs: gap,
         beforeWord: prev.word,
         afterWord: curr.word,
+        location: classifyPauseLocation(prev.word, curr.word),
+        source: 'asr',
       });
     }
   }
   return pauses;
+}
+
+/**
+ * Prefers waveform VAD pauses when captured on-device (eliminates WhisperX ~110ms edge jitter),
+ * enriching them with nearest word boundaries and mid/end-clause location tags.
+ */
+function mergeVadWithWordBoundaries(
+  vadPauses: PauseEvent[] | undefined,
+  asrPauses: PauseEvent[],
+  words: WordTimestamp[],
+): PauseEvent[] {
+  if (!vadPauses || vadPauses.length === 0) {
+    return annotatePauseLocations(asrPauses);
+  }
+  return vadPauses.map((pause) => {
+    const before = [...words].reverse().find((w) => w.endMs <= pause.startMs + 150);
+    const after = words.find((w) => w.startMs >= pause.endMs - 150);
+    const beforeWord = pause.beforeWord || before?.word || '';
+    const afterWord = pause.afterWord || after?.word || '';
+    return {
+      ...pause,
+      beforeWord,
+      afterWord,
+      location:
+        beforeWord && afterWord
+          ? classifyPauseLocation(beforeWord, afterWord)
+          : (pause.location ?? 'mid_clause'),
+      source: 'vad',
+    };
+  });
 }
 
 export function isFillerToken(word: string): boolean {
@@ -117,7 +152,8 @@ export class EdgeFunctionSTTAdapter implements STTAdapter {
       filler_count?: number;
       pause_events?: PauseEvent[];
     };
-    const pauseEvents = json.pause_events ?? extractPauseEvents(json.words);
+    const asrPauses = json.pause_events ?? extractPauseEvents(json.words);
+    const pauseEvents = mergeVadWithWordBoundaries(input.vadPauses, asrPauses, json.words);
     return {
       transcriptText: json.transcriptText,
       words: json.words,
@@ -164,11 +200,12 @@ export class MockSTTAdapter implements STTAdapter {
     }
 
     const cleanedTranscript = words.map((w) => w.word).join(' ');
+    const asrPauses = extractPauseEvents(words);
     return {
       transcriptText: cleanedTranscript,
       words,
       fillerCount: countFillers(cleanedTranscript),
-      pauseEvents: extractPauseEvents(words),
+      pauseEvents: mergeVadWithWordBoundaries(input.vadPauses, asrPauses, words),
       provider: 'mock_stt',
     };
   }

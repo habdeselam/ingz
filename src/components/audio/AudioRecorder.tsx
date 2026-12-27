@@ -1,5 +1,8 @@
 import { Mic, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { IOS_MEDIA_RECORDER_TIMESLICE_MS } from '../../domain/audio';
+import type { PauseEvent } from '../../domain/types';
+import { createWebAudioVadTracker, type VadTrackerHandle } from '../../lib/audioVad';
 import { Button } from '../ui/button';
 
 export interface RecordingCapture {
@@ -8,6 +11,8 @@ export interface RecordingCapture {
   responseLatencyMs: number;
   mimeType: string;
   usedFallbackMock: boolean;
+  vadPauses?: PauseEvent[];
+  voiceOnsetMs?: number | null;
 }
 
 interface AudioRecorderProps {
@@ -46,6 +51,7 @@ export function AudioRecorder({
   const recordingStartRef = useRef<number>(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const vadTrackerRef = useRef<VadTrackerHandle | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const latencyCapturedRef = useRef<number>(0);
@@ -66,6 +72,8 @@ export function AudioRecorder({
     latencyCapturedRef.current = 0;
     return () => {
       clearTimer();
+      vadTrackerRef.current?.stop();
+      vadTrackerRef.current = null;
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
   }, [promptKey]);
@@ -73,6 +81,12 @@ export function AudioRecorder({
   const stopRecording = useCallback(() => {
     clearTimer();
     const durationMs = Math.max(250, Math.round(performance.now() - recordingStartRef.current));
+    const vadResult = vadTrackerRef.current?.stop() ?? {
+      pauses: [],
+      voiceOnsetMs: null,
+      speakingDurationMs: 0,
+    };
+    vadTrackerRef.current = null;
     const recorder = mediaRecorderRef.current;
 
     if (recorder && recorder.state !== 'inactive') {
@@ -85,9 +99,11 @@ export function AudioRecorder({
         onComplete({
           blob,
           durationMs,
-          responseLatencyMs: latencyCapturedRef.current,
+          responseLatencyMs: vadResult.voiceOnsetMs ?? latencyCapturedRef.current,
           mimeType,
           usedFallbackMock: false,
+          vadPauses: vadResult.pauses,
+          voiceOnsetMs: vadResult.voiceOnsetMs,
         });
       };
       recorder.stop();
@@ -101,6 +117,8 @@ export function AudioRecorder({
       responseLatencyMs: latencyCapturedRef.current,
       mimeType: 'audio/mp4',
       usedFallbackMock: true,
+      vadPauses: [],
+      voiceOnsetMs: latencyCapturedRef.current,
     });
   }, [onComplete]);
 
@@ -135,7 +153,9 @@ export function AudioRecorder({
           if (event.data.size > 0) chunksRef.current.push(event.data);
         };
         mediaRecorderRef.current = recorder;
-        recorder.start(250);
+        vadTrackerRef.current = createWebAudioVadTracker(stream);
+        // 1000ms timeslice stabilizes iOS Safari audio/mp4 chunking.
+        recorder.start(IOS_MEDIA_RECORDER_TIMESLICE_MS);
         setUsedMock(false);
         return;
       }
@@ -147,6 +167,8 @@ export function AudioRecorder({
 
   const reset = () => {
     clearTimer();
+    vadTrackerRef.current?.stop();
+    vadTrackerRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     mediaRecorderRef.current = null;
     promptShownAtRef.current = performance.now();
