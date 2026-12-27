@@ -38,3 +38,13 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(sprint-3): add unit and component tests for Speaking, Thinking, STT, and TTS shadowing`
 - **Checks:** typecheck PASS, lint PASS, tests 20/20 PASS, build + PWA PASS (dist/assets 359.17 kB).
 - **Status:** Completed
+
+## Sprint 4 — Writing Studio, 3-Tone Diff View & Mistake Memory
+- **Branch:** `feat/sprint-4-writing-mistake-memory` → merged `--no-ff` into `main`
+- **Commits:**
+  - `feat(writing): implement LCS diff engine and L1 transfer-aware writing studio`
+  - `feat(adaptive): implement Mistake Memory upsert and active/improving/resolved mastery engine`
+  - `feat(ui): build Writing Studio with 3-tone diff view and Drill My Weaknesses queue`
+  - `test(sprint-4): add writing diff, tone toggle, and mistake memory mastery tests`
+- **Checks:** typecheck PASS, lint PASS, tests 24/24 PASS, build + PWA PASS (dist/assets 373.53 kB).
+- **Status:** Completed
