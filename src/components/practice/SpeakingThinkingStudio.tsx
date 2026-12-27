@@ -169,7 +169,10 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         transcriptText: stt.transcriptText,
         words: stt.words,
         pauseEvents: stt.pauseEvents,
-        durationMs: Math.max(capture.durationMs, COMPRESSION_ROUNDS[compressionRound].seconds * 500),
+        durationMs: Math.max(
+          capture.durationMs,
+          COMPRESSION_ROUNDS[compressionRound].seconds * 500,
+        ),
         fillerCount: stt.fillerCount,
       });
       setCompressionMetrics((prev) => [...prev.slice(0, compressionRound), roundMetrics]);
@@ -486,6 +489,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                 three rounds.
               </p>
               <AudioRecorder
+                key={`c432-${promptIndex}-${compressionRound}`}
                 promptKey={`c432-${promptIndex}-${compressionRound}`}
                 maxSeconds={COMPRESSION_ROUNDS[compressionRound].seconds}
                 countdownSeconds={COMPRESSION_ROUNDS[compressionRound].seconds}

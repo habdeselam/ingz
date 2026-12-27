@@ -80,7 +80,8 @@ describe('Rank #1 — 250ms VAD Fluency Engine, Micro-4/3/2 & 2-Stage Shadowing'
     expect(screen.getByText(/zero mid-drill corrections/i)).toBeInTheDocument();
 
     for (let round = 0; round < 3; round += 1) {
-      await user.click(screen.getByRole('button', { name: /start recording/i }));
+      const startBtn = await screen.findByRole('button', { name: /start recording/i });
+      await user.click(startBtn);
       await user.click(screen.getByRole('button', { name: /stop & analyze/i }));
     }
 
