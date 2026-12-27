@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { computeWordDiff, summarizeDiffStats } from '../../domain/diff';
 import type { L1Transfer, WritingChangeExplanation } from '../../domain/types';
+import { cn } from '../../lib/utils';
 
 interface WritingDiffViewProps {
   original: string;
@@ -24,10 +25,10 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-metric">
-        <span style={{ color: 'var(--ink-secondary)' }}>Inline word diff</span>
+        <span className="text-[var(--ink-secondary)]">Inline word diff</span>
         <div className="flex items-center gap-3">
-          <span style={{ color: 'var(--status-danger)' }}>-{stats.removed} removed</span>
-          <span style={{ color: 'var(--status-positive)' }}>+{stats.added} added</span>
+          <span className="text-[var(--status-danger)]">-{stats.removed} removed</span>
+          <span className="text-[var(--status-positive)]">+{stats.added} added</span>
         </div>
       </div>
 
@@ -40,11 +41,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
             return (
               <del
                 key={`rm-${idx}`}
-                className="mr-1 px-1 py-0.5 rounded line-through"
-                style={{
-                  backgroundColor: 'var(--status-danger-bg)',
-                  color: 'var(--status-danger)',
-                }}
+                className="mr-1 px-1 py-0.5 rounded-[4px] line-through bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
               >
                 {token.value}
               </del>
@@ -54,11 +51,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
             return (
               <ins
                 key={`ad-${idx}`}
-                className="mr-1 px-1 py-0.5 rounded underline decoration-1 underline-offset-2"
-                style={{
-                  backgroundColor: 'var(--status-positive-bg)',
-                  color: 'var(--status-positive)',
-                }}
+                className="mr-1 px-1 py-0.5 rounded-[4px] underline decoration-1 underline-offset-2 bg-[var(--status-positive-bg)] text-[var(--status-positive)]"
               >
                 {token.value}
               </ins>
@@ -74,7 +67,7 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
 
       {explanations.length > 0 ? (
         <div className="space-y-2.5">
-          <p className="text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
+          <p className="text-xs font-medium text-[var(--ink-secondary)]">
             Why it changed (select a note)
           </p>
           <div className="flex flex-wrap gap-2">
@@ -86,20 +79,14 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedIndex(idx)}
-                  className="min-h-[36px] px-3 rounded-full text-xs font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: active
+                  className={cn(
+                    'min-h-[36px] px-3 rounded-full text-xs font-medium cursor-pointer border transition-colors',
+                    active
                       ? item.l1Transfer !== 'none'
-                        ? 'var(--status-danger-bg)'
-                        : 'var(--accent-soft)'
-                      : 'var(--bg-inset)',
-                    color: active
-                      ? item.l1Transfer !== 'none'
-                        ? 'var(--status-danger)'
-                        : 'var(--accent)'
-                      : 'var(--ink-secondary)',
-                    border: `1px solid ${active ? 'currentColor' : 'var(--border-hairline)'}`,
-                  }}
+                        ? 'bg-[var(--status-danger-bg)] text-[var(--status-danger)] border-[var(--status-danger-border)]'
+                        : 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                      : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:text-[var(--ink-primary)]',
+                  )}
                 >
                   {L1_LABEL[item.l1Transfer]}: {item.original}
                 </button>
@@ -110,11 +97,10 @@ export function WritingDiffView({ original, revised, explanations }: WritingDiff
           {activeExplanation ? (
             <div className="surface-inset p-3.5 text-sm space-y-1">
               <p className="font-mono-metric text-xs">
-                <span style={{ color: 'var(--status-danger)' }}>{activeExplanation.original}</span>{' '}
-                →{' '}
-                <span style={{ color: 'var(--status-positive)' }}>{activeExplanation.revised}</span>
+                <span className="text-[var(--status-danger)]">{activeExplanation.original}</span> →{' '}
+                <span className="text-[var(--status-positive)]">{activeExplanation.revised}</span>
               </p>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
+              <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                 {activeExplanation.why}
               </p>
             </div>

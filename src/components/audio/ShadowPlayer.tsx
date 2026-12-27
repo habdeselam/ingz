@@ -1,6 +1,8 @@
 import { Pause, Play, Repeat } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TTSSynthesisResult } from '../../services/adapters/ttsAdapter';
+import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 
 interface ShadowPlayerProps {
   text: string;
@@ -77,57 +79,47 @@ export function ShadowPlayer({ text, synthesis, onRequestSynthesize }: ShadowPla
   return (
     <div className="surface-inset p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium" style={{ color: 'var(--ink-secondary)' }}>
-          Shadow audio player
-        </span>
+        <span className="text-xs font-medium text-[var(--ink-secondary)]">Shadow audio player</span>
         {synthesis ? (
-          <span
-            className="px-2 py-0.5 rounded-full text-[11px] font-mono-metric"
-            style={{
-              backgroundColor: synthesis.fromCache
-                ? 'var(--status-positive-bg)'
-                : 'var(--bg-surface)',
-              color: synthesis.fromCache ? 'var(--status-positive)' : 'var(--ink-secondary)',
-              border: '1px solid var(--border-hairline)',
-            }}
+          <Badge
+            variant={synthesis.fromCache ? 'positive' : 'secondary'}
+            className="font-mono-metric text-[11px]"
           >
-            {synthesis.fromCache ? 'Cache hit' : 'Cached'} · {synthesis.cacheHash.slice(0, 8)}
-          </span>
+            {synthesis.fromCache ? 'Cache hit' : 'Ready'} · {synthesis.cacheHash.slice(0, 8)}
+          </Badge>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void handleTogglePlay()} className="btn-primary">
+        <Button onClick={() => void handleTogglePlay()}>
           {playing ? (
             <Pause size={15} strokeWidth={1.75} aria-hidden="true" />
           ) : (
             <Play size={15} strokeWidth={1.75} aria-hidden="true" />
           )}
           <span>{playing ? 'Pause' : 'Play rewrite'}</span>
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           aria-pressed={rate === 0.85}
           onClick={() => setRate((prev) => (prev === 1 ? 0.85 : 1))}
-          className="btn-secondary font-mono-metric"
+          className="font-mono-metric"
         >
           {rate === 0.85 ? '0.85x Slow' : '1.0x Native'}
-        </button>
+        </Button>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           aria-pressed={loop}
           onClick={() => setLoop((prev) => !prev)}
-          className="btn-secondary"
-          style={{
-            borderColor: loop ? 'var(--accent)' : undefined,
-            color: loop ? 'var(--accent)' : undefined,
-          }}
+          className={
+            loop ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-soft)]' : undefined
+          }
         >
           <Repeat size={15} strokeWidth={1.75} aria-hidden="true" />
           <span>Loop</span>
-        </button>
+        </Button>
       </div>
     </div>
   );

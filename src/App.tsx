@@ -5,6 +5,9 @@ import { AppShell } from './components/layout/AppShell';
 import { ListeningStudio } from './components/listening/ListeningStudio';
 import { PlacementFlow } from './components/placement/PlacementFlow';
 import { SpeakingThinkingStudio } from './components/practice/SpeakingThinkingStudio';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card';
 import { WeaknessDrillQueue } from './components/weaknesses/WeaknessDrillQueue';
 import { WritingStudio } from './components/writing/WritingStudio';
 import { AppProvider, useApp } from './state/AppContext';
@@ -12,40 +15,52 @@ import { AppProvider, useApp } from './state/AppContext';
 function ProfileView() {
   const { profile, signOut, isOfflineMode } = useApp();
   return (
-    <section className="surface-card p-6 space-y-5 max-w-xl">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Learner profile</h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-          {isOfflineMode
-            ? 'Running locally with offline mock adapters.'
-            : 'Connected to Supabase Auth and Postgres.'}
+    <div className="space-y-6 max-w-xl">
+      <header className="space-y-1">
+        <h1 className="text-[1.75rem] font-semibold tracking-[-0.025em]">Learner profile</h1>
+        <p className="text-sm text-[var(--ink-secondary)]">
+          Manage your display name, transfer languages, and prompt interests.
         </p>
-      </div>
-      <dl className="grid gap-3 text-sm">
-        <div className="surface-inset p-3">
-          <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-            Display name
-          </dt>
-          <dd className="font-medium mt-0.5">{profile?.displayName}</dd>
-        </div>
-        <div className="surface-inset p-3">
-          <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-            Native / transfer languages
-          </dt>
-          <dd className="font-medium capitalize mt-0.5">{profile?.nativeLanguages.join(', ')}</dd>
-        </div>
-        <div className="surface-inset p-3">
-          <dt className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-            Active interests
-          </dt>
-          <dd className="font-medium capitalize mt-0.5">{profile?.interests.join(', ')}</dd>
-        </div>
-      </dl>
-      <button type="button" onClick={() => void signOut()} className="btn-secondary">
-        <LogOut size={16} strokeWidth={1.75} aria-hidden="true" />
-        <span>Sign out</span>
-      </button>
-    </section>
+      </header>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>{profile?.displayName ?? 'Learner'}</CardTitle>
+            <Badge variant={isOfflineMode ? 'outline' : 'accent'}>
+              {isOfflineMode ? 'Offline demo' : 'Connected'}
+            </Badge>
+          </div>
+          <CardDescription>
+            {isOfflineMode
+              ? 'Running locally with offline mock adapters.'
+              : 'Synced with your private Cadence account.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <dl className="grid gap-3 text-sm">
+            <div className="surface-inset p-3.5">
+              <dt className="text-xs text-[var(--ink-tertiary)]">Native / transfer languages</dt>
+              <dd className="font-medium capitalize mt-1">{profile?.nativeLanguages.join(', ')}</dd>
+            </div>
+            <div className="surface-inset p-3.5">
+              <dt className="text-xs text-[var(--ink-tertiary)]">Active interests</dt>
+              <dd className="flex flex-wrap gap-1.5 mt-2">
+                {(profile?.interests ?? []).map((topic) => (
+                  <Badge key={topic} variant="secondary" className="capitalize">
+                    {topic}
+                  </Badge>
+                ))}
+              </dd>
+            </div>
+          </dl>
+          <Button variant="secondary" onClick={() => void signOut()}>
+            <LogOut size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span>Sign out</span>
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 
@@ -54,10 +69,7 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div
-        className="min-h-[100dvh] flex items-center justify-center text-sm"
-        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-secondary)' }}
-      >
+      <div className="min-h-[100dvh] flex items-center justify-center text-sm bg-[var(--bg-canvas)] text-[var(--ink-secondary)]">
         Loading Cadence...
       </div>
     );

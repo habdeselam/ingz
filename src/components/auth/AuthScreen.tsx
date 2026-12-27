@@ -1,6 +1,23 @@
-import { ArrowRight, Moon, ShieldCheck, Sun } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  EyeOff,
+  Headphones,
+  Mic,
+  Moon,
+  PenLine,
+  Sun,
+  Zap,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../../state/AppContext';
+import { Badge } from '../ui/badge';
+import { BrandMark } from '../ui/brand-mark';
+import { Button } from '../ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 
 const INTEREST_OPTIONS = [
   'technology',
@@ -12,6 +29,15 @@ const INTEREST_OPTIONS = [
   'science',
   'entrepreneurship',
 ];
+
+const PREVIEW_SKILLS = [
+  { label: 'Listening', cefr: 'B2', score: 76, icon: Headphones },
+  { label: 'Speaking', cefr: 'B1', score: 64, icon: Mic },
+  { label: 'Thinking', cefr: 'B1', score: 61, icon: Zap },
+  { label: 'Writing', cefr: 'B2', score: 78, icon: PenLine },
+] as const;
+
+const PREVIEW_WAVE = [28, 52, 86, 40, 74, 96, 58, 34, 82, 66, 44, 72, 90, 48, 32, 68, 54, 36];
 
 type AuthMode = 'signin' | 'signup' | 'magic_link';
 
@@ -90,294 +116,332 @@ export function AuthScreen() {
   };
 
   return (
-    <div
-      className="min-h-[100dvh] flex flex-col justify-between px-4 py-6 md:px-10 md:py-10"
-      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--ink-primary)' }}
-    >
-      <header className="flex items-center justify-between max-w-4xl w-full mx-auto">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="flex h-8 w-8 items-center justify-center rounded-lg font-mono-metric text-sm font-semibold"
-            style={{ backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }}
-            aria-hidden="true"
+    <div className="min-h-[100dvh] flex flex-col justify-between bg-[var(--bg-canvas)] text-[var(--ink-primary)] pt-safe pb-safe">
+      {/* Top Bar */}
+      <header className="w-full border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm">
+        <div className="max-w-6xl mx-auto h-16 px-4 sm:px-6 md:px-10 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <BrandMark />
+            <div className="flex items-baseline gap-2">
+              <span className="text-[15px] font-semibold tracking-[-0.02em]">Cadence</span>
+              <span className="hidden sm:inline text-xs text-[var(--ink-tertiary)]">
+                Output coach
+              </span>
+            </div>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={toggleTheme}
+            className="min-h-[38px] px-3"
+            aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
           >
-            C
-          </span>
-          <span className="text-base font-semibold tracking-tight">Cadence</span>
+            {theme === 'light' ? (
+              <Moon size={15} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Sun size={15} strokeWidth={1.75} aria-hidden="true" />
+            )}
+            <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
+          </Button>
         </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="btn-secondary"
-          aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-        >
-          {theme === 'light' ? (
-            <Moon size={16} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <Sun size={16} strokeWidth={1.75} aria-hidden="true" />
-          )}
-          <span className="hidden sm:inline">{theme === 'light' ? 'Dark' : 'Light'}</span>
-        </button>
       </header>
 
-      <main className="max-w-4xl w-full mx-auto my-8 grid gap-8 md:grid-cols-[1.1fr_1fr] items-start">
-        <section className="space-y-5">
-          <h1 className="text-3xl md:text-4xl font-semibold tracking-tight leading-tight">
-            Practice English by producing it, not studying flashcards.
-          </h1>
-          <p
-            className="text-base leading-relaxed max-w-[54ch]"
-            style={{ color: 'var(--ink-secondary)' }}
-          >
-            Train all four skills independently with real human YouTube clips, accent-neutral
-            speaking feedback, timed anti-translation drills, and writing diffs tuned to French,
-            Arabic, and Darja transfer patterns.
-          </p>
-          <ul className="space-y-2.5 text-sm" style={{ color: 'var(--ink-secondary)' }}>
-            <li className="flex items-center gap-2.5">
-              <ShieldCheck
-                size={16}
-                strokeWidth={1.75}
-                style={{ color: 'var(--accent)' }}
-                aria-hidden="true"
-              />
-              <span>Independent A1–C2 grading for Listening, Speaking, Thinking, and Writing.</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <ShieldCheck
-                size={16}
-                strokeWidth={1.75}
-                style={{ color: 'var(--accent)' }}
-                aria-hidden="true"
-              />
-              <span>Offline-ready mock adapters run locally with zero API keys required.</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <ShieldCheck
-                size={16}
-                strokeWidth={1.75}
-                style={{ color: 'var(--accent)' }}
-                aria-hidden="true"
-              />
-              <span>
-                Accents are never penalized — scoring focuses on clarity and natural phrasing.
-              </span>
-            </li>
-          </ul>
-        </section>
-
-        <section className="surface-card p-6 space-y-5">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight">
-              {isOfflineMode ? 'Start offline coaching session' : 'Access your Cadence account'}
-            </h2>
-            <p className="text-sm mt-1" style={{ color: 'var(--ink-secondary)' }}>
-              {isOfflineMode
-                ? 'Supabase keys are not configured yet. Continue locally with persisted mock data.'
-                : 'Sign in, create an account, or receive a one-time magic link.'}
+      {/* Split Hero + Auth Card (Headline -> Auth Card -> Studio Preview on Mobile) */}
+      <main className="flex-1 flex items-center py-4 sm:py-9 px-4 sm:px-6 md:px-10">
+        <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5 lg:gap-x-14 lg:gap-y-7 items-start">
+          {/* Headline + Lead (1st on Mobile, Col 1 Row 1 on Desktop) */}
+          <div className="space-y-3 lg:col-start-1 lg:row-start-1 lg:self-end">
+            <h1 className="text-[1.65rem] sm:text-[2.15rem] lg:text-[2.65rem] font-semibold tracking-[-0.03em] leading-[1.12] max-w-[19ch] text-[var(--ink-primary)]">
+              Practice English by producing it, not studying flashcards.
+            </h1>
+            <p className="text-sm sm:text-[15px] lg:text-base leading-relaxed text-[var(--ink-secondary)] max-w-[50ch]">
+              Build natural fluency through real 60-second video clips, accent-neutral voice
+              feedback, timed anti-translation drills, and writing diffs tuned to French, Arabic,
+              and Darja patterns.
             </p>
           </div>
 
-          {!isOfflineMode ? (
-            <div className="space-y-4">
-              <div
-                role="tablist"
-                aria-label="Authentication mode"
-                className="grid grid-cols-3 gap-1 p-1 rounded-lg"
-                style={{ backgroundColor: 'var(--bg-inset)' }}
-              >
-                {(
-                  [
-                    { id: 'signin', label: 'Sign in' },
-                    { id: 'signup', label: 'Sign up' },
-                    { id: 'magic_link', label: 'Magic link' },
-                  ] as const
-                ).map((tab) => {
-                  const active = authMode === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => switchMode(tab.id)}
-                      className="min-h-[38px] rounded-md text-xs font-medium cursor-pointer"
-                      style={{
-                        backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
-                        color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                        border: active
-                          ? '1px solid var(--border-hairline)'
-                          : '1px solid transparent',
-                      }}
+          {/* Crisp Auth Card (2nd on Mobile, Col 2 Centered Across Rows on Desktop) */}
+          <section className="w-full max-w-[430px] mx-auto lg:ml-auto lg:mr-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+            <Card className="bg-[var(--bg-surface)] border-[var(--border-hairline)]">
+              <CardHeader className="p-5 sm:p-6 pb-4">
+                <CardTitle className="text-[1.2rem]">
+                  {isOfflineMode ? 'Start offline coaching session' : 'Access your Cadence account'}
+                </CardTitle>
+                <CardDescription>
+                  {isOfflineMode
+                    ? 'Continue locally with persisted demo progress and mock voice adapters.'
+                    : 'Sign in, create an account, or request a one-time email link.'}
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="p-5 sm:p-6 pt-0 space-y-4">
+                {!isOfflineMode ? (
+                  <Tabs
+                    value={authMode}
+                    onValueChange={(value) => switchMode(value as AuthMode)}
+                    className="w-full"
+                  >
+                    <TabsList aria-label="Authentication mode" className="grid grid-cols-3 w-full">
+                      <TabsTrigger value="signin">Sign in</TabsTrigger>
+                      <TabsTrigger value="signup">Sign up</TabsTrigger>
+                      <TabsTrigger value="magic_link">Magic link</TabsTrigger>
+                    </TabsList>
+
+                    <form
+                      onSubmit={(e) => void handleAuthSubmit(e)}
+                      className="space-y-3.5 mt-4"
+                      noValidate
                     >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+                      {authMode === 'signup' ? (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="auth-display-name">Display name</Label>
+                          <Input
+                            id="auth-display-name"
+                            type="text"
+                            placeholder="e.g., Amine"
+                            value={displayName}
+                            onChange={(e) => setDisplayName(e.target.value)}
+                          />
+                        </div>
+                      ) : null}
 
-              <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-3" noValidate>
-                {authMode === 'signup' ? (
-                  <div>
-                    <label htmlFor="auth-display-name" className="block text-sm font-medium mb-1">
-                      Display name
-                    </label>
-                    <input
-                      id="auth-display-name"
-                      type="text"
-                      placeholder="e.g., Amine"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        border: '1px solid var(--border-hairline)',
-                        color: 'var(--ink-primary)',
-                      }}
-                    />
-                  </div>
-                ) : null}
+                      <div className="space-y-1.5">
+                        <Label htmlFor="auth-email">Email</Label>
+                        <Input
+                          id="auth-email"
+                          type="email"
+                          autoComplete="email"
+                          placeholder="you@example.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                        />
+                      </div>
 
-                <div>
-                  <label htmlFor="auth-email" className="block text-sm font-medium mb-1">
-                    Email
-                  </label>
-                  <input
-                    id="auth-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                    style={{
-                      backgroundColor: 'var(--bg-inset)',
-                      border: '1px solid var(--border-hairline)',
-                      color: 'var(--ink-primary)',
-                    }}
-                  />
-                </div>
+                      {authMode !== 'magic_link' ? (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="auth-password">Password</Label>
+                          <Input
+                            id="auth-password"
+                            type="password"
+                            placeholder="Minimum 8 characters"
+                            autoComplete={
+                              authMode === 'signup' ? 'new-password' : 'current-password'
+                            }
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                          />
+                        </div>
+                      ) : null}
 
-                {authMode !== 'magic_link' ? (
-                  <div>
-                    <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
-                      Password
-                    </label>
-                    <input
-                      id="auth-password"
-                      type="password"
-                      autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                      style={{
-                        backgroundColor: 'var(--bg-inset)',
-                        border: '1px solid var(--border-hairline)',
-                        color: 'var(--ink-primary)',
-                      }}
-                    />
-                  </div>
-                ) : null}
+                      {authError ? (
+                        <p
+                          role="alert"
+                          className="text-xs leading-relaxed px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
+                        >
+                          {authError}
+                        </p>
+                      ) : null}
 
-                {authError ? (
-                  <p
-                    role="alert"
-                    className="text-sm px-3 py-2 rounded-lg"
-                    style={{
-                      backgroundColor: 'var(--status-danger-bg)',
-                      color: 'var(--status-danger)',
-                    }}
-                  >
-                    {authError}
-                  </p>
-                ) : null}
+                      {authMessage ? (
+                        <p
+                          role="status"
+                          className="text-xs leading-relaxed px-3.5 py-2.5 rounded-[var(--radius-control)] border border-[var(--status-positive-border)] bg-[var(--status-positive-bg)] text-[var(--status-positive)]"
+                        >
+                          {authMessage}
+                        </p>
+                      ) : null}
 
-                {authMessage ? (
-                  <p
-                    role="status"
-                    className="text-sm px-3 py-2 rounded-lg"
-                    style={{
-                      backgroundColor: 'var(--status-positive-bg)',
-                      color: 'var(--status-positive)',
-                    }}
-                  >
-                    {authMessage}
-                  </p>
-                ) : null}
+                      <Button type="submit" disabled={submitting} className="w-full">
+                        {submitting
+                          ? 'Processing...'
+                          : authMode === 'signin'
+                            ? 'Sign in with email'
+                            : authMode === 'signup'
+                              ? 'Create account'
+                              : 'Send magic link'}
+                      </Button>
+                    </form>
+                  </Tabs>
+                ) : (
+                  <form onSubmit={handleDemoSubmit} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="display-name">Your name</Label>
+                      <Input
+                        id="display-name"
+                        type="text"
+                        placeholder="e.g., Amine"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                      />
+                    </div>
 
-                <button type="submit" disabled={submitting} className="btn-primary w-full">
-                  {submitting
-                    ? 'Processing...'
-                    : authMode === 'signin'
-                      ? 'Sign in with email'
-                      : authMode === 'signup'
-                        ? 'Create account'
-                        : 'Send magic link'}
-                </button>
-              </form>
+                    <div className="space-y-2">
+                      <span className="block text-sm font-medium text-[var(--ink-primary)]">
+                        Topics for your daily prompts
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {INTEREST_OPTIONS.map((topic) => {
+                          const selected = selectedInterests.includes(topic);
+                          return (
+                            <button
+                              key={topic}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => toggleInterest(topic)}
+                              className="min-h-[34px] px-3 rounded-full text-xs font-medium capitalize cursor-pointer border transition-colors"
+                              style={{
+                                backgroundColor: selected
+                                  ? 'var(--accent-soft)'
+                                  : 'var(--bg-inset)',
+                                color: selected ? 'var(--accent)' : 'var(--ink-secondary)',
+                                borderColor: selected
+                                  ? 'var(--accent-border)'
+                                  : 'var(--border-hairline)',
+                              }}
+                            >
+                              {topic}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <Button type="submit" className="w-full">
+                      <span>Enter studio</span>
+                      <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  </form>
+                )}
+
+                <p className="text-[11px] leading-relaxed text-[var(--ink-tertiary)] text-center pt-1">
+                  Independent A1–C2 scoring across Listening, Speaking, Thinking, and Writing.
+                </p>
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Product-Modeled Studio Preview (3rd on Mobile, Col 1 Row 2 on Desktop) */}
+          <div className="lg:col-start-1 lg:row-start-2 space-y-2.5">
+            <div className="lg:hidden flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--ink-tertiary)] pt-0.5">
+              <span>See how Cadence works</span>
+              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
             </div>
-          ) : (
-            <form onSubmit={handleDemoSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="display-name" className="block text-sm font-medium mb-1">
-                  Your name
-                </label>
-                <input
-                  id="display-name"
-                  type="text"
-                  placeholder="e.g., Amine"
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-lg text-sm"
-                  style={{
-                    backgroundColor: 'var(--bg-inset)',
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--ink-primary)',
-                  }}
-                />
-              </div>
-
-              <div>
-                <span className="block text-sm font-medium mb-2">
-                  Topics for your daily prompts
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {INTEREST_OPTIONS.map((topic) => {
-                    const selected = selectedInterests.includes(topic);
+            <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 sm:p-5 studio-grid-bg shadow-[var(--surface-shadow)]">
+              <div className="space-y-3">
+                {/* 4-Skill CEFR Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {PREVIEW_SKILLS.map((skill) => {
+                    const Icon = skill.icon;
                     return (
-                      <button
-                        key={topic}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => toggleInterest(topic)}
-                        className="min-h-[36px] px-3 rounded-full text-xs font-medium capitalize cursor-pointer transition-colors"
-                        style={{
-                          backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-inset)',
-                          color: selected ? 'var(--accent)' : 'var(--ink-secondary)',
-                          border: `1px solid ${selected ? 'var(--accent)' : 'var(--border-hairline)'}`,
-                        }}
+                      <div
+                        key={skill.label}
+                        className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2"
                       >
-                        {topic}
-                      </button>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <Icon
+                            size={14}
+                            strokeWidth={1.75}
+                            className="text-[var(--ink-tertiary)]"
+                            aria-hidden="true"
+                          />
+                          <span className="font-mono-metric text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded-full px-1.5 py-0.5 leading-none">
+                            {skill.cefr}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium text-[var(--ink-primary)] leading-tight">
+                            {skill.label}
+                          </p>
+                          <p className="font-mono-metric text-[11px] text-[var(--ink-tertiary)] mt-0.5">
+                            {skill.score}/100
+                          </p>
+                        </div>
+                        <div className="h-1 w-full rounded-full bg-[var(--bg-inset)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)]"
+                            style={{ width: `${skill.score}%` }}
+                          />
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
 
-              <button type="submit" className="btn-primary w-full">
-                <span>Enter studio</span>
-                <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </form>
-          )}
-        </section>
+                {/* 60s Clip Preview + Acoustic Strip */}
+                <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 sm:p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1.5 min-w-0">
+                      <p className="text-[13px] font-semibold text-[var(--ink-primary)] truncate">
+                        Cut corners or bite the bullet
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                          60s clip
+                        </span>
+                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                          154 WPM
+                        </span>
+                        <span className="font-mono-metric text-[10px] px-2 py-0.5 rounded-[5px] bg-[var(--bg-inset)] text-[var(--ink-secondary)] border border-[var(--border-subtle)]">
+                          C1 idioms
+                        </span>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="font-mono-metric text-[11px]">
+                      <EyeOff size={12} strokeWidth={1.75} aria-hidden="true" />
+                      <span>Subtitles off</span>
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <div className="flex items-end gap-[3px] h-7 flex-1" aria-hidden="true">
+                      {PREVIEW_WAVE.map((height, idx) => (
+                        <span
+                          key={idx}
+                          className="flex-1 max-w-[6px] rounded-full"
+                          style={{
+                            height: `${height}%`,
+                            backgroundColor: idx < 11 ? 'var(--accent)' : 'var(--border-strong)',
+                            opacity: idx < 11 ? 0.85 : 0.65,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono-metric text-[11px] font-medium text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-1 rounded-[6px] shrink-0">
+                      1.2s latency
+                    </span>
+                  </div>
+                </div>
+
+                {/* Compact Inline Transfer Correction */}
+                <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center flex-wrap gap-1.5 font-mono-metric">
+                    <span className="text-[var(--ink-secondary)]">The launch</span>
+                    <del className="px-1.5 py-0.5 rounded bg-[var(--status-danger-bg)] text-[var(--status-danger)] line-through">
+                      depends of
+                    </del>
+                    <ins className="px-1.5 py-0.5 rounded bg-[var(--status-positive-bg)] text-[var(--status-positive)] underline underline-offset-2">
+                      depends on
+                    </ins>
+                    <span className="text-[var(--ink-secondary)]">QA.</span>
+                  </div>
+                  <Badge variant="danger" className="text-[11px]">
+                    French transfer
+                  </Badge>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </main>
 
-      <footer
-        className="max-w-4xl w-full mx-auto text-xs"
-        style={{ color: 'var(--ink-secondary)' }}
-      >
-        No external keys are stored in the browser. Live AI calls route through Supabase Edge
-        Functions.
+      {/* Clean Non-Debug Footer */}
+      <footer className="w-full border-t border-[var(--border-subtle)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs text-[var(--ink-tertiary)]">
+          <span>Private voice &amp; writing studio</span>
+          <span>Accent-neutral scoring focused on clarity and natural phrasing.</span>
+        </div>
       </footer>
     </div>
   );

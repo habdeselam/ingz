@@ -5,13 +5,21 @@ import type { DailySessionPlan, SkillType } from '../../domain/types';
 import type { LevelUpRetestOutcome } from '../../services/adaptiveEngineService';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { CefrBadge } from '../layout/CefrBadge';
+import { Button } from '../ui/button';
+import { Card, CardContent } from '../ui/card';
+import { Textarea } from '../ui/textarea';
 
 interface DailySessionRunnerProps {
   activeRetestSkill: SkillType | null;
   onClearRetest: () => void;
+  isPrimary?: boolean;
 }
 
-export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySessionRunnerProps) {
+export function DailySessionRunner({
+  activeRetestSkill,
+  onClearRetest,
+  isPrimary = true,
+}: DailySessionRunnerProps) {
   const { runtime, profile, setPracticeTab, setRoute, refreshSkills } = useApp();
   const [plan, setPlan] = useState<DailySessionPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
@@ -60,142 +68,133 @@ export function DailySessionRunner({ activeRetestSkill, onClearRetest }: DailySe
       {errorMsg ? (
         <p
           role="alert"
-          className="text-sm px-4 py-3 rounded-lg"
-          style={{
-            backgroundColor: 'var(--status-danger-bg)',
-            color: 'var(--status-danger)',
-          }}
+          className="text-sm px-4 py-3 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger)]"
         >
           {errorMsg}
         </p>
       ) : null}
 
       {activeRetestSkill ? (
-        <section className="surface-card p-5 space-y-4" style={{ borderColor: 'var(--accent)' }}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold">
-                {SKILL_LABELS[activeRetestSkill]} level-up re-test
-              </h2>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                Uses EVAL_MODEL. Promotion requires overall &gt;= 80 and all sub-scores &gt;= 70.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setRetestOutcome(null);
-                onClearRetest();
-              }}
-              className="btn-secondary"
-            >
-              Close
-            </button>
-          </div>
-
-          {!retestOutcome ? (
-            <>
-              <textarea
-                rows={3}
-                value={retestText}
-                onChange={(e) => setRetestText(e.target.value)}
-                aria-label="Level-up re-test response"
-                placeholder="Respond directly in English — weigh a trade-off and recommend one action..."
-                className="w-full p-3 rounded-lg text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-inset)',
-                  border: '1px solid var(--border-hairline)',
-                  color: 'var(--ink-primary)',
-                }}
-              />
-              <button
-                type="button"
-                disabled={gradingRetest}
-                onClick={() => void handleRunRetest()}
-                className="btn-primary"
-              >
-                {gradingRetest ? 'Evaluating...' : 'Submit re-test'}
-              </button>
-            </>
-          ) : (
-            <div className="surface-inset p-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2
-                  size={18}
-                  strokeWidth={1.75}
-                  style={{ color: 'var(--status-positive)' }}
-                  aria-hidden="true"
-                />
-                <span className="text-sm font-semibold capitalize">
-                  {retestOutcome.decision.outcome} ({retestOutcome.decision.previousCefr} →{' '}
-                  {retestOutcome.decision.newCefr})
-                </span>
+        <Card className="border-[var(--accent-border)]">
+          <CardContent className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">
+                  {SKILL_LABELS[activeRetestSkill]} level-up re-test
+                </h2>
+                <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
+                  Promotion requires overall &gt;= 80 and all sub-scores &gt;= 70.
+                </p>
               </div>
-              <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                {retestOutcome.decision.rationale} · Score {retestOutcome.overallScore}/100 ·
-                Counter reset to 0.
-              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRetestOutcome(null);
+                  onClearRetest();
+                }}
+              >
+                Close
+              </Button>
             </div>
-          )}
-        </section>
+
+            {!retestOutcome ? (
+              <>
+                <Textarea
+                  rows={3}
+                  value={retestText}
+                  onChange={(e) => setRetestText(e.target.value)}
+                  aria-label="Level-up re-test response"
+                  placeholder="Respond directly in English — weigh a trade-off and recommend one action..."
+                />
+                <Button disabled={gradingRetest} onClick={() => void handleRunRetest()}>
+                  {gradingRetest ? 'Evaluating...' : 'Submit re-test'}
+                </Button>
+              </>
+            ) : (
+              <div className="surface-inset p-4 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2
+                    size={17}
+                    strokeWidth={1.75}
+                    className="text-[var(--status-positive)]"
+                    aria-hidden="true"
+                  />
+                  <span className="text-sm font-semibold capitalize">
+                    {retestOutcome.decision.outcome} ({retestOutcome.decision.previousCefr} →{' '}
+                    {retestOutcome.decision.newCefr})
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--ink-secondary)]">
+                  {retestOutcome.decision.rationale} · Score {retestOutcome.overallScore}/100 ·
+                  Counter reset to 0.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       ) : null}
 
-      <section className="surface-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">Today&apos;s adaptive session</h2>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-              Combines CEFR tiers, interests, active mistakes, and 2-year anti-redundancy checks
-              (cosine similarity &lt; 0.85).
-            </p>
+      <Card>
+        <CardContent className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2 className="text-base font-semibold tracking-[-0.015em]">
+                Today&apos;s adaptive session
+              </h2>
+              <p className="text-xs text-[var(--ink-secondary)] max-w-[60ch]">
+                Tailored to your CEFR level, interests, and active weak spots.
+              </p>
+            </div>
+            <Button
+              variant={isPrimary ? 'default' : 'secondary'}
+              disabled={loadingPlan}
+              onClick={() => void handleGenerateDaily()}
+              className="shrink-0"
+            >
+              <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {loadingPlan ? 'Building...' : plan ? 'Regenerate unseen' : 'Build daily session'}
+              </span>
+            </Button>
           </div>
-          <button
-            type="button"
-            disabled={loadingPlan}
-            onClick={() => void handleGenerateDaily()}
-            className="btn-primary shrink-0"
-          >
-            <RefreshCw size={15} strokeWidth={1.75} aria-hidden="true" />
-            <span>
-              {loadingPlan ? 'Building...' : plan ? 'Regenerate unseen' : 'Build daily session'}
-            </span>
-          </button>
-        </div>
 
-        {plan ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {plan.items.map((item) => (
-              <div
-                key={item.itemKey}
-                className="surface-inset p-4 flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono-metric font-semibold">
-                      {SKILL_LABELS[item.skill]}
-                    </span>
-                    <CefrBadge level={item.targetCefr} size="sm" />
-                  </div>
-                  <p className="text-sm font-medium capitalize leading-snug">{item.title}</p>
-                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-                    {item.promptText}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPracticeTab(item.skill as PracticeTab);
-                    setRoute('practice');
-                  }}
-                  className="btn-secondary w-full"
+          {plan ? (
+            <div className="grid gap-3 sm:grid-cols-2 pt-1">
+              {plan.items.map((item) => (
+                <div
+                  key={item.itemKey}
+                  className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-3"
                 >
-                  Start {SKILL_LABELS[item.skill]}
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </section>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono-metric font-semibold text-[var(--ink-secondary)]">
+                        {SKILL_LABELS[item.skill]}
+                      </span>
+                      <CefrBadge level={item.targetCefr} size="sm" />
+                    </div>
+                    <p className="text-sm font-medium capitalize leading-snug">{item.title}</p>
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      {item.promptText}
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setPracticeTab(item.skill as PracticeTab);
+                      setRoute('practice');
+                    }}
+                    className="w-full"
+                  >
+                    Start {SKILL_LABELS[item.skill]}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }

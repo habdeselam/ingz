@@ -109,3 +109,23 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `test(hardening-r4): add placementFlow parity tests, 800ms pause check, and dist/ + console.log security audit`
 - **Checks:** typecheck PASS, lint PASS, tests 58/58 PASS (13 files), build + PWA PASS (dist/assets 443.32 kB), format:check PASS, post-build `dist/` security audit PASS.
 - **Status:** Completed (sending Round 5 / 5 final sign-off packet to Gemini)
+
+## Live Supabase Deployment & Free-Tier Compatibility
+- **Branch:** `main`
+- **Commits:**
+  - `d628367 fix(supabase): install extensions in extensions schema and include apikey header on Edge calls`
+  - `812cd55 docs(blockers): check off pushed Supabase migrations and deployed Edge Functions`
+  - `afaaff2 feat(live): harden Gemini/Supadata Edge adapters, UUID/pgvector contracts, and seed YouTube channels`
+- **Cloud Project:** `yngvxlssvdlhuwptbngz` — 5/5 migrations pushed, 0 Security Advisor lints, 5/5 Edge Functions `ACTIVE` (`grade-attempt`, `embed`, `youtube-pipeline` v15; `stt-transcribe`, `tts-synthesize`).
+- **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 63/63 PASS (13 files), build + PWA PASS, `dist/` security audit PASS.
+- **Status:** Completed (`APPROVED / DONE`)
+
+## UI Redesign v2 — shadcn/ui Primitives, Split Auth & Editorial Dashboard
+- **Branch:** `feat/ui-redesign-v2` → merged `--no-ff` into `main`
+- **Commits:**
+  - `9e0cad0 feat(ui): redesign Cadence with shadcn/ui primitives, split AuthScreen, and refined Studio Shell`
+  - `07c8f87 style(ui): round 2 instant dark-mode switch, mobile auth hierarchy, and single-CTA dashboard rhythm`
+  - `c3981b0 style(ui): round 3 copy polish, hairline borders, focus-skill badge, and card clarity`
+- **Review:** Gemini UI Review Rounds 1–3/6 (`8.2 / 10` → **`9.1 / 10 — UI_APPROVED`** across Desktop 1440×900 light/dark + iPhone 12 390×844).
+- **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 63/63 PASS (13 files), build + PWA PASS (`dist/assets/index-BH34B8jT.js` + `dist/sw.js`), `dist/` security audit PASS.
+- **Status:** Completed (`UI_APPROVED`)
