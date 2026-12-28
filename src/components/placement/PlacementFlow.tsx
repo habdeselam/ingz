@@ -205,18 +205,23 @@ export function PlacementFlow() {
     }
   };
 
+  const profileId = profile?.id ?? null;
+  const interestsKey = (profile?.interests ?? []).join(',');
+  const primaryInterest = profile?.interests[0];
+
   useEffect(() => {
     let active = true;
+    const activeInterests = interestsKey ? interestsKey.split(',') : [];
     async function loadDiagnosticClip() {
       setLoadingClip(true);
       setClipError(null);
       try {
         let chosen: ListeningClip | null = null;
-        if (!runtime.useMocks && profile) {
+        if (!runtime.useMocks && profileId) {
           const unseen = await runtime.repository.getUnseenListeningClips(
-            profile.id,
+            profileId,
             'B2',
-            profile.interests,
+            activeInterests,
             1,
           );
           if (unseen[0]) {
@@ -228,7 +233,7 @@ export function PlacementFlow() {
             }
           } else {
             const ingested = await runtime.youtube.ingestLiveClip({
-              interest: profile.interests[0],
+              interest: primaryInterest,
               targetCefr: 'B2',
             });
             chosen = ingested.clip;
@@ -241,7 +246,7 @@ export function PlacementFlow() {
         if (!chosen && runtime.useMocks) {
           const candidates = await runtime.youtube.fetchCandidateVideos(
             'B2',
-            profile?.interests ?? ['technology', 'career'],
+            activeInterests.length > 0 ? activeInterests : ['technology', 'career'],
           );
           if (candidates[0]) {
             chosen = await runtime.youtube.buildClipFromCandidate(candidates[0], 0);
@@ -262,7 +267,7 @@ export function PlacementFlow() {
     return () => {
       active = false;
     };
-  }, [clipRetryTick, profile, runtime]);
+  }, [clipRetryTick, profileId, primaryInterest, interestsKey, runtime]);
 
   const handleSpeakingCapture = async (capture: RecordingCapture) => {
     if (!profile) return;

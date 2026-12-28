@@ -3,6 +3,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { normalizeEmbeddingTo384 } from '../../supabase/functions/_shared/embedding';
 import {
+  buildChatCompletionsUrl,
+  resolveFallbackModelName,
+  resolveModelName,
+  safeLlmErrorSummary,
+} from '../../supabase/functions/_shared/models';
+import {
   buildSchemaPromptAppendix,
   EmbedRequestSchema,
   stripJsonFences,
@@ -11,8 +17,10 @@ import {
   YoutubePipelineRequestSchema,
 } from '../../supabase/functions/_shared/schemas';
 import {
+  buildTranscriptJobStatusRequest,
   buildTranscriptRequest,
   parseTranscriptSegments,
+  slice45to90,
 } from '../../supabase/functions/_shared/transcript';
 
 function readEdge(relPath: string): string {
@@ -66,6 +74,9 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(src).toContain('TRANSCRIPT_API_KEY');
     expect(src).toContain('slice45to90');
     expect(src).toContain('ListeningQuestionsOutputSchema');
+    expect(src).toContain('buildChatCompletionsUrl');
+    expect(src).toContain('transcript_rate_limited');
+    expect(src).toContain('429');
   });
 
   it('validates Round 3 Zod request schemas and rejects malformed/traversal/oversized inputs', () => {
@@ -103,6 +114,16 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(
       YoutubePipelineRequestSchema.safeParse({
         video_id: 'bad/id',
+      }).success,
+    ).toBe(false);
+    expect(
+      YoutubePipelineRequestSchema.safeParse({
+        exclude_video_ids: ['M7lc1UVf-VE', 'aqz-KE-bpKQ'],
+      }).success,
+    ).toBe(true);
+    expect(
+      YoutubePipelineRequestSchema.safeParse({
+        exclude_video_ids: ['too-short'],
       }).success,
     ).toBe(false);
   });
@@ -186,5 +207,96 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         segments: [{ text: 'Second format', startSec: 10, durationSec: 8 }],
       }),
     ).toEqual([{ text: 'Second format', startSec: 10, durationSec: 8 }]);
+
+    expect(
+      parseTranscriptSegments({
+        status: 'completed',
+        result: {
+          content: [{ text: 'Nested async chunk', offset: 1500, duration: 3000 }],
+        },
+      }),
+    ).toEqual([{ text: 'Nested async chunk', startSec: 1.5, durationSec: 3 }]);
+
+    expect(
+      buildTranscriptJobStatusRequest(
+        'https://api.supadata.ai/v1/transcript/',
+        'sd_test',
+        'job-99',
+      ),
+    ).toEqual({
+      url: 'https://api.supadata.ai/v1/transcript/job-99',
+      headers: { 'x-api-key': 'sd_test' },
+    });
+    expect(
+      buildTranscriptJobStatusRequest('https://transcript.example.com/v1', 'tok_1', 'job/1'),
+    ).toEqual({
+      url: 'https://transcript.example.com/v1/job%2F1',
+      headers: { Authorization: 'Bearer tok_1' },
+    });
+  });
+
+  it('normalizes LLM chat completions URLs, fallback models, and redacted error summaries', () => {
+    expect(buildChatCompletionsUrl('')).toBe('https://api.openai.com/v1/chat/completions');
+    expect(
+      buildChatCompletionsUrl(' "https://generativelanguage.googleapis.com/v1beta/openai/" '),
+    ).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions');
+    expect(buildChatCompletionsUrl('https://generativelanguage.googleapis.com/v1beta')).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    );
+    expect(buildChatCompletionsUrl('https://api.openai.com/v1/chat/completions/')).toBe(
+      'https://api.openai.com/v1/chat/completions',
+    );
+
+    expect(
+      resolveModelName('FAST_MODEL', {
+        fastModel: 'gemini-2.5-flash',
+        evalModel: 'gemini-2.5-pro',
+      }),
+    ).toBe('gemini-2.5-flash');
+    expect(
+      resolveFallbackModelName('gemini-2.5-flash', 'FAST_MODEL', {
+        fastModel: 'gemini-2.5-flash',
+        evalModel: 'gemini-2.5-pro',
+      }),
+    ).toBe('gemini-2.5-pro');
+    expect(resolveFallbackModelName('gpt-4o-mini', 'FAST_MODEL')).toBeNull();
+
+    const summary = safeLlmErrorSummary(
+      404,
+      'Model not found for AIzaSyFakeSecretKey1234567890 and sk-FakeOpenAISecretKey9876543210 Bearer abc.def.ghi',
+      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions?key=secret123',
+      'gemini-old',
+    );
+    expect(summary.hostPath).toBe(
+      'generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    );
+    expect(summary.snippet).not.toContain('AIzaSyFakeSecretKey');
+    expect(summary.snippet).not.toContain('sk-FakeOpenAISecretKey');
+    expect(summary.snippet).not.toContain('abc.def.ghi');
+    expect(summary.hostPath).not.toContain('secret123');
+  });
+
+  it('slices 45-90s windows, strips [Music] tags, and skips short intro bumpers', () => {
+    const shortSegs = [
+      { text: '[Music]', startSec: 0, durationSec: 10 },
+      { text: 'Short intro only.', startSec: 10, durationSec: 20 },
+    ];
+    expect(slice45to90(shortSegs)).toBeNull();
+
+    const introAndBody = [
+      { text: '[Music] ♪ intro ♪', startSec: 0, durationSec: 4 },
+      { text: 'Welcome back everyone.', startSec: 4, durationSec: 4 },
+      ...Array.from({ length: 12 }, (_, idx) => ({
+        text: `Segment ${idx} explains practical trade-offs in software engineering teams under tight deadlines.`,
+        startSec: 8 + idx * 10,
+        durationSec: 10,
+      })),
+    ];
+    const sliced = slice45to90(introAndBody);
+    expect(sliced).not.toBeNull();
+    expect(sliced!.startSec).toBeGreaterThanOrEqual(8);
+    expect(sliced!.durationSec).toBeGreaterThanOrEqual(45);
+    expect(sliced!.durationSec).toBeLessThanOrEqual(90);
+    expect(sliced!.text).not.toMatch(/\[Music\]|♪/i);
   });
 });

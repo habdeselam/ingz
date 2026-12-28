@@ -58,19 +58,25 @@ export function YouTubeClipPlayer({
     setIframePlaying(false);
   }, [videoId, activeStart, activeEnd]);
 
+  const isPlaying = offlineMode ? simPlaying : iframePlaying;
+
   useEffect(() => {
-    if (!simPlaying) return;
+    if (!isPlaying) return;
     const id = window.setInterval(() => {
       setSimElapsed((prev) => {
         if (prev + 1 >= durationSec) {
-          setSimPlaying(false);
+          if (offlineMode) {
+            setSimPlaying(false);
+          } else {
+            setIframePlaying(false);
+          }
           return durationSec;
         }
         return prev + 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [simPlaying, durationSec]);
+  }, [isPlaying, durationSec, offlineMode]);
 
   const progressPct = Math.min(100, Math.round((simElapsed / durationSec) * 100));
 
@@ -179,6 +185,7 @@ export function YouTubeClipPlayer({
               title={title}
               className="w-full h-full border-0"
               tabIndex={-1}
+              referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             />
             {/* Non-focusable click shield prevents toggling native YouTube CC during blind listens */}
@@ -229,6 +236,7 @@ export function YouTubeClipPlayer({
               <button
                 type="button"
                 onClick={() => {
+                  setSimElapsed(0);
                   postPlayerCommand('seekTo', [activeStart, true]);
                   postPlayerCommand('playVideo');
                   setIframePlaying(true);

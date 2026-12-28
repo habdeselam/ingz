@@ -1,7 +1,12 @@
 import { requireAuthenticatedUser } from '../_shared/auth.ts';
 import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
-import { resolveModelName } from '../_shared/models.ts';
+import {
+  buildChatCompletionsUrl,
+  resolveFallbackModelName,
+  resolveModelName,
+  safeLlmErrorSummary,
+} from '../_shared/models.ts';
 import { applyStrictServerGuardrails, buildStrictExaminerPrompt } from '../_shared/rubrics.ts';
 import {
   buildSchemaPromptAppendix,
@@ -31,31 +36,30 @@ Deno.serve(async (req: Request) => {
     const { task, sessionType, systemPrompt, userPrompt } = parsedRequest.data;
     // Server-side model routing — never accepts a client-supplied model name.
     const tier = resolveServerTier(task, sessionType);
-    const model = resolveModelName(tier);
+    let activeModel = resolveModelName(tier);
+    let usedFallbackModel = false;
 
     const apiKey = Deno.env.get('LLM_API_KEY');
     if (!apiKey) {
       throw new HttpError(503, 'service_unavailable', 'LLM provider is not configured.');
     }
 
-    const llmBaseUrl = (Deno.env.get('LLM_BASE_URL') ?? 'https://api.openai.com/v1').replace(
-      /\/+$/,
-      '',
-    );
+    const chatUrl = buildChatCompletionsUrl();
     const examinerPrompt = buildStrictExaminerPrompt(task);
     const schemaSystemPrompt = [examinerPrompt, systemPrompt, buildSchemaPromptAppendix(task)]
       .filter((part) => part.trim().length > 0)
       .join('\n\n');
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const upstream = await fetch(`${llmBaseUrl}/chat/completions`, {
+    let attempt = 0;
+    while (attempt < 2) {
+      const upstream = await fetch(chatUrl, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model,
+          model: activeModel,
           temperature: 0.2,
           response_format: { type: 'json_object' },
           messages: [
@@ -72,6 +76,23 @@ Deno.serve(async (req: Request) => {
       });
 
       if (!upstream.ok) {
+        const errText = await upstream.text().catch(() => '');
+        const summary = safeLlmErrorSummary(upstream.status, errText, chatUrl, activeModel);
+        console.error(
+          'grade-attempt:llm_failed',
+          upstream.status,
+          activeModel,
+          summary.hostPath,
+          summary.snippet,
+        );
+        if (upstream.status === 404 && !usedFallbackModel) {
+          const fallbackModel = resolveFallbackModelName(activeModel, tier);
+          if (fallbackModel) {
+            activeModel = fallbackModel;
+            usedFallbackModel = true;
+            continue;
+          }
+        }
         throw new HttpError(502, 'upstream_llm_error', 'Grading provider failed.');
       }
 
@@ -109,14 +130,14 @@ Deno.serve(async (req: Request) => {
             if (inBoundaryZone) {
               const samples = [firstObj.rubric];
               for (let extra = 0; extra < 2; extra += 1) {
-                const extraUpstream = await fetch(`${llmBaseUrl}/chat/completions`, {
+                const extraUpstream = await fetch(chatUrl, {
                   method: 'POST',
                   headers: {
                     Authorization: `Bearer ${apiKey}`,
                     'Content-Type': 'application/json',
                   },
                   body: JSON.stringify({
-                    model,
+                    model: activeModel,
                     temperature: 0.2,
                     response_format: { type: 'json_object' },
                     messages: [
@@ -164,11 +185,13 @@ Deno.serve(async (req: Request) => {
         }
 
         return jsonResponse(
-          { content: calibratedJson, modelUsed: model, tier },
+          { content: calibratedJson, modelUsed: activeModel, tier },
           200,
           corsHeaders,
         );
       }
+
+      attempt += 1;
     }
 
     throw new HttpError(502, 'invalid_llm_output', 'Grading provider returned invalid JSON schema.');

@@ -431,6 +431,7 @@ export function buildSubtitleFreeYouTubeEmbedUrl(
   videoId: string,
   startSec: number,
   endSec: number,
+  origin?: string,
 ): string {
   const safeId = YouTubeVideoIdSchema.parse(videoId);
   const safeStart = Math.max(0, Math.floor(startSec));
@@ -447,5 +448,13 @@ export function buildSubtitleFreeYouTubeEmbedUrl(
     modestbranding: '1',
     enablejsapi: '1',
   });
+  const resolvedOrigin =
+    origin ??
+    (typeof window !== 'undefined' && /^https?:\/\//.test(window.location.origin)
+      ? window.location.origin
+      : undefined);
+  if (resolvedOrigin) {
+    params.set('origin', resolvedOrigin);
+  }
   return `https://www.youtube-nocookie.com/embed/${safeId}?${params.toString()}`;
 }

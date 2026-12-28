@@ -7,7 +7,7 @@ All external integrations are cleanly mocked behind adapters so Cadence builds, 
 - [x] Copy Project URL and Publishable Key into local `.env.local` and set `VITE_USE_MOCKS=false`.
 - [x] Push migrations `000001`–`000006` (`initial_schema`, `storage_and_placement_rpc`, `anti_redundancy_pgvector_rpc`, `auth_onboarding_trigger`, `seed_youtube_channels`, `service_role_cache_grants`). Security Advisor: 0 warnings/errors.
 - [x] Storage buckets `recordings` (private) and `tts-cache` (authenticated read) created via migration policies.
-- [ ] Push migration `supabase/migrations/20261227000007_sla_upgrades.sql` (`sla_upgrades` — additive `active_chunks`, `listening_clips` SPM/coverage/reduction windows, `skill_levels` readiness/demotion guard, `mistake_patterns` HLR probes, backward-compatible RPC) from `feat/sla-upgrades-v1`, then re-run Supabase Security Advisors (`get_advisors`).
+- [x] Push migration `supabase/migrations/20261227000007_sla_upgrades.sql` (`sla_upgrades` — additive `active_chunks`, `listening_clips` SPM/coverage/reduction windows, `skill_levels` readiness/demotion guard, `mistake_patterns` HLR probes, backward-compatible RPC) from `feat/sla-upgrades-v1`, then re-run Supabase Security Advisors (`get_advisors` — 0 DB/RLS advisories; only external `auth_leaked_password_protection` warning).
 
 ## 2. Server-Only API Keys & Edge Function Deploys
 Do **NOT** put any of these keys into `VITE_*` variables or client source code. Enter them securely in [Supabase Dashboard → Edge Functions → Secrets](https://supabase.com/dashboard/project/yngvxlssvdlhuwptbngz/functions/secrets):
@@ -20,8 +20,8 @@ Do **NOT** put any of these keys into `VITE_*` variables or client source code. 
 - [x] `TRANSCRIPT_API_URL` & `TRANSCRIPT_API_KEY` (Supadata `x-api-key` transcript API configured in Supabase Secrets)
 - [x] `ALLOWED_ORIGINS` (configured for local dev; add production domain before public launch)
 - [x] Initial deploy of all 5 Edge Functions (`grade-attempt` v16, `embed`, `stt-transcribe`, `tts-synthesize`, `youtube-pipeline` — `ACTIVE` on `yngvxlssvdlhuwptbngz`).
-- [ ] Redeploy `grade-attempt`, `stt-transcribe`, and `youtube-pipeline` from `feat/sla-upgrades-v1` (`verify_jwt: true`, `import_map_path: "deno.json"`) after pushing migration `000007`.
-- [ ] Verify live `LLM_BASE_URL` / `LLM_FAST_MODEL` (`404`) and Supadata `TRANSCRIPT_API_KEY` quota (`429`) in Supabase Secrets / provider dashboards (pre-existing cause of live `youtube-pipeline` HTTP 502).
+- [x] Redeploy `grade-attempt` (v17), `stt-transcribe` (v15), and `youtube-pipeline` (v17) from `feat/sla-upgrades-v1` (`verify_jwt: true`, `import_map_path: "deno.json"`) after pushing migration `000007`.
+- [ ] Confirm live `LLM_BASE_URL` / `LLM_FAST_MODEL` / `LLM_EVAL_MODEL` secret values in Supabase Secrets if a live `youtube-pipeline` call still reports HTTP 502 (the updated Edge Function now returns the exact failing model name and endpoint host/path, tries the opposite configured model on 404, normalizes Gemini `/v1beta` -> `/v1beta/openai/chat/completions`, and paces/retries Supadata requests to prevent 429 bursts).
 
 ## 3. Real YouTube Channel Seeding & Embed QA
 - [x] Seed curated real English-language creator channel IDs (`UC...`, 24 chars) into `public.youtube_channels` (6 verified channels: TED-Ed, Veritasium, Kurzgesagt, Vox, Fireship, Marques Brownlee).

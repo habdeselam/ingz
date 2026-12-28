@@ -351,6 +351,10 @@ export const YoutubePipelineRequestSchema = z
       .string()
       .regex(/^[A-Za-z0-9_-]{11}$/)
       .optional(),
+    exclude_video_ids: z
+      .array(z.string().regex(/^[A-Za-z0-9_-]{11}$/))
+      .max(25)
+      .optional(),
     max_candidates: z.number().int().min(1).max(10).optional().default(3),
   })
   .strict();

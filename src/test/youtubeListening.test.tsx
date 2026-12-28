@@ -1,11 +1,18 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ListeningStudio } from '../components/listening/ListeningStudio';
+import { YouTubeClipPlayer } from '../components/listening/YouTubeClipPlayer';
+import * as envModule from '../config/env';
 import { SEEDED_YOUTUBE_SOURCES } from '../data/seededYouTubeClips';
 import { mockDb } from '../lib/mockDb';
+import * as supabaseModule from '../lib/supabase';
 import { MockLLMAdapter } from '../services/adapters/llmAdapter';
-import { MockYouTubeTranscriptProvider } from '../services/adapters/youtubeAdapter';
+import {
+  MockYouTubeTranscriptProvider,
+  ThirdPartyTranscriptApiProvider,
+} from '../services/adapters/youtubeAdapter';
 import {
   buildSubtitleFreeYouTubeEmbedUrl,
   extractReductionWindows,
@@ -85,8 +92,8 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     expect(first.data.questions.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('builds sanitized privacy-enhanced YouTube URL with cc_load_policy=0, controls=0, and disablekb=1', () => {
-    const url = buildSubtitleFreeYouTubeEmbedUrl('dQw4w9WgXcQ', 12, 74);
+  it('builds sanitized privacy-enhanced YouTube URL with cc_load_policy=0, controls=0, disablekb=1, and origin', () => {
+    const url = buildSubtitleFreeYouTubeEmbedUrl('dQw4w9WgXcQ', 12, 74, 'https://app.example.com');
     expect(url).toContain('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?');
     expect(url).toContain('cc_load_policy=0');
     expect(url).toContain('controls=0');
@@ -94,7 +101,113 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     expect(url).toContain('fs=0');
     expect(url).toContain('start=12');
     expect(url).toContain('end=74');
+    expect(url).toContain(`origin=${encodeURIComponent('https://app.example.com')}`);
     expect(() => buildSubtitleFreeYouTubeEmbedUrl('bad/id?x=1', 0, 60)).toThrow();
+  });
+
+  it('sets strict-origin-when-cross-origin referrerPolicy on live YouTube iframe', () => {
+    render(
+      <YouTubeClipPlayer
+        videoId="dQw4w9WgXcQ"
+        title="Live clip check"
+        startSec={10}
+        endSec={70}
+        speakerLabel="Speaker"
+        accentRegion="international"
+        offlineMode={false}
+      />,
+    );
+    const iframe = screen.getByTitle('Live clip check');
+    expect(iframe).toHaveAttribute('referrerPolicy', 'strict-origin-when-cross-origin');
+  });
+
+  it('deduplicates concurrent live ingest requests and allows fresh calls after resolution', async () => {
+    const fakeSupabase = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: 'jwt-test' } } }),
+      },
+    } as unknown as SupabaseClient;
+
+    const envSpy = vi.spyOn(envModule, 'getClientEnv').mockReturnValue({
+      supabaseUrl: 'https://example.supabase.co',
+      supabasePublishableKey: 'sb_publishable_test',
+      edgeFunctionBaseUrl: 'https://example.supabase.co/functions/v1',
+      useMocks: false,
+    });
+    const clientSpy = vi.spyOn(supabaseModule, 'getSupabaseClient').mockReturnValue(fakeSupabase);
+
+    let resolveFetch!: (res: Response) => void;
+    const makePayload = (id: string) => ({
+      clip: {
+        id,
+        youtubeVideoId: 'M7lc1UVf-VE',
+        title: 'Clip',
+        speakerLabel: 'Speaker',
+        accentRegion: 'international',
+        startSec: 10,
+        endSec: 70,
+        durationSec: 60,
+        transcriptText: 'Transcript text',
+        transcriptSegments: [],
+        transcriptSource: 'third_party_api',
+        wpm: 140,
+        slangDensityScore: 0.1,
+        idiomCount: 0,
+        verifiedCefr: 'B2',
+        topicTags: ['technology'],
+        contentHash: 'hash',
+      },
+      questionSet: {
+        id: `q-${id}`,
+        clipId: id,
+        targetCefr: 'B2',
+        cacheHash: 'qhash',
+        questions: [],
+        summaryPrompt: 'Summarize.',
+        modelUsed: 'mock-fast',
+      },
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(makePayload('c2')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    try {
+      const provider = new ThirdPartyTranscriptApiProvider();
+      const p1 = provider.ingestLiveClip({ interest: 'technology', targetCefr: 'B2' });
+      const p2 = provider.ingestLiveClip({ interest: 'technology', targetCefr: 'B2' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      resolveFetch(
+        new Response(JSON.stringify(makePayload('c1')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.clip.id).toBe('c1');
+      expect(r2.clip.id).toBe('c1');
+
+      const r3 = await provider.ingestLiveClip({ interest: 'technology', targetCefr: 'B2' });
+      expect(r3.clip.id).toBe('c2');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      envSpy.mockRestore();
+      clientSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
   });
 
   it('estimates SPM and extracts 3-8s Window on Speech reduction segments', () => {

@@ -176,5 +176,11 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - `deabad8 fix(speaking): remount AudioRecorder cleanly across Micro-4/3/2 rounds`
   - `40ec186 style: format SLA upgrade files with Prettier`
 - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **87/87 PASS (18 files)**, `npm run build` + PWA PASS, `securityAudit.test.ts` **6/6 PASS**.
-- **Pending (awaiting go-ahead):** Push migration `20261227000007_sla_upgrades.sql`, redeploy `grade-attempt`, `stt-transcribe`, `youtube-pipeline`, run Security Advisors, and merge to `main`.
-- **Status:** Verified — Ready for Approval
+- **YouTube Live Fetch Hardening & Cloud Sync (2026-12-28):**
+  - Root causes found in live logs on `yngvxlssvdlhuwptbngz`: `youtube-pipeline:llm_failed 404` (unnormalized `LLM_BASE_URL` / model mismatch -> HTTP 502) and concurrent `<StrictMode>` / unpaced candidate loops tripping Supadata `429` -> misreported HTTP `422`.
+  - Hardened `_shared/models.ts` (`buildChatCompletionsUrl`, `resolveFallbackModelName`, `safeLlmErrorSummary`), `_shared/transcript.ts` (async `202` polling helper, `[Music]`-stripping & intro-skipping `slice45to90`, HTML entity decoding), `_shared/schemas.ts` (`exclude_video_ids`), `youtube-pipeline` (DB cache-first reuse, shuffled channel/query discovery, 1.1s Supadata pacing + `429` retry/accurate status + `202` polling + `206` handling + LLM 404 fallback/diagnostics), and `grade-attempt` (normalized URL + 404 fallback/diagnostics).
+  - Hardened client `youtubeAdapter.ts` (in-flight ingest deduplication + `exclude_video_ids`), `ListeningStudio.tsx` & `PlacementFlow.tsx` (stable effect deps), `youtubePipelineService.ts` (`origin` param), and `YouTubeClipPlayer.tsx` (`referrerPolicy="strict-origin-when-cross-origin"` + live slice timer).
+  - **Cloud Sync:** Applied migration `20261228151829` (`sla_upgrades` / `000007`), redeployed `grade-attempt` v17, `stt-transcribe` v15, and `youtube-pipeline` v17 (`ACTIVE`, `verify_jwt: true`); `get_advisors(security)` shows 0 DB/RLS advisories (only external `auth_leaked_password_protection` warning).
+  - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **91/91 PASS (18 files)**, `npm run build` + PWA PASS, post-build `securityAudit.test.ts` **6/6 PASS**.
+- **Pending (awaiting go-ahead):** Smoke-test live YouTube clip fetch in browser (update `LLM_FAST_MODEL`/`LLM_BASE_URL` in Supabase Secrets if the new diagnostic error names a retired model) and merge `feat/sla-upgrades-v1` to `main` when approved.
+- **Status:** Cloud-Synced & Verified — Ready for Live Smoke Test

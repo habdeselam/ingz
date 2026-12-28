@@ -1,5 +1,5 @@
 import { CheckCircle2, Eye, Headphones, Mic, PenLine, SkipForward, Zap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ListeningClip, ListeningQuestion } from '../../domain/types';
 import { cn } from '../../lib/utils';
 import { useApp, type PracticeTab } from '../../state/AppContext';
@@ -41,12 +41,16 @@ export function ListeningStudio() {
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const loadedVideoIdsRef = useRef<string[]>([]);
 
   const learnerCefr = getSkillLevel('listening')?.cefrLevel ?? 'B2';
+  const profileId = profile?.id ?? null;
   const interests = profile?.interests ?? ['technology', 'career'];
+  const interestsKey = interests.join(',');
 
   useEffect(() => {
     let active = true;
+    const activeInterests = interestsKey ? interestsKey.split(',') : ['technology', 'career'];
     async function loadClip() {
       setLoading(true);
       setErrorMsg(null);
@@ -64,26 +68,30 @@ export function ListeningStudio() {
       try {
         let built: ListeningClip | null = null;
         let preloadedQuestions: ListeningQuestion | null = null;
-        if (!runtime.useMocks && profile) {
+        if (!runtime.useMocks && profileId) {
           const unseen = await runtime.repository.getUnseenListeningClips(
-            profile.id,
+            profileId,
             learnerCefr,
-            interests,
+            activeInterests,
             5,
           );
           if (clipIdx < unseen.length) {
             built = unseen[clipIdx];
           } else {
             const ingested = await runtime.youtube.ingestLiveClip({
-              interest: interests[0],
+              interest: activeInterests[clipIdx % activeInterests.length],
               targetCefr: learnerCefr,
+              excludeVideoIds: loadedVideoIdsRef.current.slice(-20),
             });
             built = ingested.clip;
             preloadedQuestions = ingested.questionSet;
           }
         }
         if (!built && runtime.useMocks) {
-          const candidates = await runtime.youtube.fetchCandidateVideos(learnerCefr, interests);
+          const candidates = await runtime.youtube.fetchCandidateVideos(
+            learnerCefr,
+            activeInterests,
+          );
           const chosen = candidates[clipIdx % candidates.length];
           built = await runtime.youtube.buildClipFromCandidate(chosen, 0);
         }
@@ -98,6 +106,9 @@ export function ListeningStudio() {
           ? { data: preloadedQuestions, fromCache: false }
           : await runtime.youtube.generateQuestions(built, learnerCefr);
         if (!active) return;
+        if (!loadedVideoIdsRef.current.includes(built.youtubeVideoId)) {
+          loadedVideoIdsRef.current = [...loadedVideoIdsRef.current, built.youtubeVideoId];
+        }
         setClip(built);
         setQuestionSet(qResult.data);
         setCacheHit(qResult.fromCache);
@@ -112,8 +123,7 @@ export function ListeningStudio() {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipIdx, retryTick, learnerCefr, runtime]);
+  }, [clipIdx, retryTick, learnerCefr, profileId, interestsKey, runtime]);
 
   const handleSubmit = async () => {
     if (!profile || !clip || !questionSet) return;
