@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
 import type {
   ActiveChunk,
   CefrLevel,
@@ -13,6 +14,7 @@ import type {
   TTSCacheEntry,
   UserProfile,
   UserSeenItem,
+  YouTubeChannel,
 } from '../domain/types';
 import { isUuid } from '../lib/hash';
 import { RepositoryError } from './errors';
@@ -537,6 +539,32 @@ export class SupabaseCoachRepository implements CoachRepository {
       });
     }
     return mapMistakePattern(data as Record<string, unknown>);
+  }
+
+  public async getActiveYouTubeChannels(): Promise<YouTubeChannel[]> {
+    const { data, error } = await this.client
+      .from('youtube_channels')
+      .select('id, channel_id, title, topic_tags, accent_region, base_cefr_hint')
+      .eq('is_active', true)
+      .order('title');
+    if (error) {
+      throw new RepositoryError('getActiveYouTubeChannels', error.message, { cause: error });
+    }
+    const focusByChannelId = new Map(
+      DEDICATED_ENGLISH_CHANNELS.map((ch) => [ch.channelId, ch.focusSummary]),
+    );
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const channelId = row.channel_id as string;
+      return {
+        id: row.id as string,
+        channelId,
+        title: row.title as string,
+        topicTags: (row.topic_tags as string[]) ?? [],
+        accentRegion: (row.accent_region as string) ?? 'international',
+        baseCefrHint: (row.base_cefr_hint as CefrLevel) ?? 'B2',
+        focusSummary: focusByChannelId.get(channelId),
+      };
+    });
   }
 
   public async getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]> {

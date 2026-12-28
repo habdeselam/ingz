@@ -20,7 +20,9 @@ import {
   buildTranscriptJobStatusRequest,
   buildTranscriptRequest,
   parseTranscriptSegments,
+  rankDedicatedChannels,
   slice45to90,
+  type DedicatedChannelRow,
 } from '../../supabase/functions/_shared/transcript';
 
 function readEdge(relPath: string): string {
@@ -77,6 +79,10 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(src).toContain('buildChatCompletionsUrl');
     expect(src).toContain('transcript_rate_limited');
     expect(src).toContain('429');
+    expect(src).toContain('rankDedicatedChannels');
+    expect(src).toContain('last_fetched_at');
+    expect(src).not.toContain('Math.random');
+    expect(src).not.toContain('runSearch(undefined');
   });
 
   it('validates Round 3 Zod request schemas and rejects malformed/traversal/oversized inputs', () => {
@@ -298,5 +304,77 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(sliced!.durationSec).toBeGreaterThanOrEqual(45);
     expect(sliced!.durationSec).toBeLessThanOrEqual(90);
     expect(sliced!.text).not.toMatch(/\[Music\]|♪/i);
+  });
+
+  it('deterministically ranks dedicated English channels by CEFR proximity, round-robin cursor, and explicit selection', () => {
+    const sample: DedicatedChannelRow[] = [
+      {
+        id: '1',
+        channel_id: 'UCz4tgANd4yy8Oe0iXCdSWfA',
+        title: 'English with Lucy',
+        topic_tags: ['listening', 'idioms'],
+        accent_region: 'british',
+        base_cefr_hint: 'C1',
+        last_fetched_at: '2026-12-28T10:00:00Z',
+      },
+      {
+        id: '2',
+        channel_id: 'UCKyTokYo0nK2OA-az-sDijA',
+        title: 'VOA Learning English',
+        topic_tags: ['listening', 'news'],
+        accent_region: 'north_american',
+        base_cefr_hint: 'A1',
+        last_fetched_at: null,
+      },
+      {
+        id: '3',
+        channel_id: 'UCxJGMJbjokfnr2-s4_RXPxQ',
+        title: 'Speak English With Vanessa',
+        topic_tags: ['listening', 'conversation'],
+        accent_region: 'north_american',
+        base_cefr_hint: 'B2',
+        last_fetched_at: '2026-12-28T12:00:00Z',
+      },
+      {
+        id: '4',
+        channel_id: 'UCLvWfeNuywHjhxI17zkMqBg',
+        title: 'English with Greg',
+        topic_tags: ['listening', 'pronunciation'],
+        accent_region: 'british',
+        base_cefr_hint: 'B2',
+        last_fetched_at: null,
+      },
+      {
+        id: '5',
+        channel_id: 'UCvn_XCl_mgQmt3sD753zdJA',
+        title: "Rachel's English",
+        topic_tags: ['listening', 'pronunciation'],
+        accent_region: 'north_american',
+        base_cefr_hint: 'B2',
+        last_fetched_at: '2026-12-28T08:00:00Z',
+      },
+    ];
+
+    const forA1 = rankDedicatedChannels(sample, { targetCefr: 'A1' });
+    expect(forA1[0].title).toBe('VOA Learning English');
+
+    const forC1 = rankDedicatedChannels(sample, { targetCefr: 'C1' });
+    expect(forC1[0].title).toBe('English with Lucy');
+
+    const forB2 = rankDedicatedChannels(sample, { targetCefr: 'B2' });
+    expect(forB2.slice(0, 3).map((ch) => ch.title)).toEqual([
+      'English with Greg',
+      "Rachel's English",
+      'Speak English With Vanessa',
+    ]);
+
+    const explicit = rankDedicatedChannels(sample, {
+      targetCefr: 'A1',
+      requestedChannelIds: ['UCz4tgANd4yy8Oe0iXCdSWfA', 'UCxJGMJbjokfnr2-s4_RXPxQ'],
+    });
+    expect(explicit.map((ch) => ch.title)).toEqual([
+      'English with Lucy',
+      'Speak English With Vanessa',
+    ]);
   });
 });

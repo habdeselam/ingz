@@ -195,6 +195,16 @@ export interface ReductionWindow {
   transcriptSnippet: string;
 }
 
+export interface YouTubeChannel {
+  id: string;
+  channelId: string;
+  title: string;
+  topicTags: string[];
+  accentRegion: string;
+  baseCefrHint: CefrLevel;
+  focusSummary?: string;
+}
+
 export interface ListeningClip {
   id: string;
   youtubeVideoId: string;

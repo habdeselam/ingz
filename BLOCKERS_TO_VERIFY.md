@@ -24,8 +24,8 @@ Do **NOT** put any of these keys into `VITE_*` variables or client source code. 
 - [ ] Confirm live `LLM_BASE_URL` / `LLM_FAST_MODEL` / `LLM_EVAL_MODEL` secret values in Supabase Secrets if a live `youtube-pipeline` call still reports HTTP 502 (the updated Edge Function now returns the exact failing model name and endpoint host/path, tries the opposite configured model on 404, normalizes Gemini `/v1beta` -> `/v1beta/openai/chat/completions`, and paces/retries Supadata requests to prevent 429 bursts).
 
 ## 3. Real YouTube Channel Seeding & Embed QA
-- [x] Seed curated real English-language creator channel IDs (`UC...`, 24 chars) into `public.youtube_channels` (6 verified channels: TED-Ed, Veritasium, Kurzgesagt, Vox, Fireship, Marques Brownlee).
-- [x] Wire live ingestion via `youtube-pipeline` Edge Function (Supadata `x-api-key` + `listening_clips`/`listening_questions` cache upsert).
+- [x] Seed curated real English-language creator channel IDs (`UC...`, 24 chars) into `public.youtube_channels` (migration `000008` replaces the 6 legacy general-interest channels by setting `is_active = false` and activates **12 verified dedicated English-learning channels A1–C2**: VOA Learning English, EnglishClass101, Bob the Canadian, BBC Learning English, mmmEnglish, Speak English With Vanessa, English with Greg, Rachel's English, English with Lucy, Learn English With TV Series, Speak English With Tiffani, English Addict with Mr Duncan).
+- [x] Wire live ingestion via `youtube-pipeline` Edge Function (v18: deterministic CEFR + `last_fetched_at` round-robin rotation strictly inside dedicated English channels, zero random/open YouTube fallback, Supadata `x-api-key`, `listening_clips`/`listening_questions` cache upsert).
 - [ ] Spot-check live YouTube IFrame embeds after signing in to confirm third-party embedding is enabled, `cc_load_policy=0&controls=0&disablekb=1&fs=0` keeps captions off by default, and custom JS playback controls stay keyboard-accessible.
 
 ## 4. Physical Device QA (iPhone 12 — iOS Safari)

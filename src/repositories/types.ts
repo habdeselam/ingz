@@ -11,6 +11,7 @@ import type {
   TTSCacheEntry,
   UserProfile,
   UserSeenItem,
+  YouTubeChannel,
 } from '../domain/types';
 
 export interface PlacementLevelUpdate {
@@ -77,6 +78,7 @@ export interface CoachRepository {
   markChunkReused(userId: string, chunkId: string): Promise<ActiveChunk | null>;
 
   // Anti-redundancy & listening catalog/caches
+  getActiveYouTubeChannels(): Promise<YouTubeChannel[]>;
   getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]>;
   addSeenItem(item: UserSeenItem): Promise<UserSeenItem>;
   checkPromptRedundancy(

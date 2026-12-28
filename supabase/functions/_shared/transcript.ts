@@ -245,3 +245,81 @@ export function decodeHtmlEntities(input: string): string {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
 }
+
+export interface DedicatedChannelRow {
+  id: string;
+  channel_id: string;
+  title: string;
+  topic_tags: string[] | null;
+  accent_region: string | null;
+  base_cefr_hint: string | null;
+  last_fetched_at: string | null;
+}
+
+const CEFR_RANK_MAP: Record<string, number> = {
+  A1: 0,
+  A2: 1,
+  B1: 2,
+  B2: 3,
+  C1: 4,
+  C2: 5,
+};
+
+function cefrRank(level: string | null | undefined): number {
+  const key = (level ?? 'B2').toUpperCase();
+  return key in CEFR_RANK_MAP ? CEFR_RANK_MAP[key] : 3;
+}
+
+function fetchedTimestampMs(iso: string | null | undefined): number {
+  if (!iso) return -Infinity;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : -Infinity;
+}
+
+/**
+ * Deterministically ranks dedicated English-learning channels with ZERO randomness.
+ * - If requestedChannelIds is non-empty, returns only matching channels in requested order.
+ * - Otherwise sorts by: (1) CEFR distance asc, (2) least-recently-fetched asc (null first),
+ *   (3) interest tag match, (4) alphabetical title tie-breaker.
+ */
+export function rankDedicatedChannels(
+  channels: DedicatedChannelRow[],
+  options: {
+    targetCefr?: string;
+    interest?: string;
+    requestedChannelIds?: string[];
+  },
+): DedicatedChannelRow[] {
+  const requested = options.requestedChannelIds ?? [];
+  if (requested.length > 0) {
+    const byId = new Map(channels.map((ch) => [ch.channel_id, ch]));
+    const picked: DedicatedChannelRow[] = [];
+    for (const id of requested) {
+      const match = byId.get(id);
+      if (match) picked.push(match);
+    }
+    return picked;
+  }
+
+  const targetRank = cefrRank(options.targetCefr);
+  const interestLower = options.interest?.trim().toLowerCase() ?? '';
+
+  return [...channels].sort((a, b) => {
+    const distDiff =
+      Math.abs(cefrRank(a.base_cefr_hint) - targetRank) -
+      Math.abs(cefrRank(b.base_cefr_hint) - targetRank);
+    if (distDiff !== 0) return distDiff;
+
+    const aTime = fetchedTimestampMs(a.last_fetched_at);
+    const bTime = fetchedTimestampMs(b.last_fetched_at);
+    if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+
+    if (interestLower) {
+      const aMatch = (a.topic_tags ?? []).some((t) => t.toLowerCase() === interestLower) ? 0 : 1;
+      const bMatch = (b.topic_tags ?? []).some((t) => t.toLowerCase() === interestLower) ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+    }
+
+    return a.title.localeCompare(b.title);
+  });
+}

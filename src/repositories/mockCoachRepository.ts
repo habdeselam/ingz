@@ -1,3 +1,4 @@
+import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
 import type {
   ActiveChunk,
   CefrLevel,
@@ -11,6 +12,7 @@ import type {
   TTSCacheEntry,
   UserProfile,
   UserSeenItem,
+  YouTubeChannel,
 } from '../domain/types';
 import { mockDb } from '../lib/mockDb';
 import { cosineSimilarity } from '../services/adapters/embeddingAdapter';
@@ -116,6 +118,13 @@ export class MockCoachRepository implements CoachRepository {
   public async upsertMistakePattern(pattern: MistakePattern): Promise<MistakePattern> {
     mockDb.upsertMistakePattern(pattern);
     return pattern;
+  }
+
+  public async getActiveYouTubeChannels(): Promise<YouTubeChannel[]> {
+    return DEDICATED_ENGLISH_CHANNELS.map((ch) => ({
+      ...ch,
+      topicTags: [...ch.topicTags],
+    }));
   }
 
   public async getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]> {

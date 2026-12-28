@@ -22,6 +22,7 @@ export interface LiveClipIngestParams {
   interest?: string;
   targetCefr?: CefrLevel;
   videoId?: string;
+  channelIds?: string[];
   excludeVideoIds?: string[];
 }
 
@@ -38,7 +39,8 @@ export interface TranscriptProvider {
 
 function buildIngestDedupeKey(params: LiveClipIngestParams): string {
   const excluded = (params.excludeVideoIds ?? []).slice().sort().join(',');
-  return `${params.videoId ?? ''}|${params.interest ?? ''}|${params.targetCefr ?? ''}|${excluded}`;
+  const channels = (params.channelIds ?? []).slice().sort().join(',');
+  return `${params.videoId ?? ''}|${params.interest ?? ''}|${params.targetCefr ?? ''}|${channels}|${excluded}`;
 }
 
 async function callYoutubePipelineIngest(
@@ -61,6 +63,9 @@ async function callYoutubePipelineIngest(
     target_cefr: params.targetCefr,
     video_id: params.videoId,
   };
+  if (params.channelIds && params.channelIds.length > 0) {
+    body.channel_ids = params.channelIds;
+  }
   if (params.excludeVideoIds && params.excludeVideoIds.length > 0) {
     body.exclude_video_ids = params.excludeVideoIds;
   }

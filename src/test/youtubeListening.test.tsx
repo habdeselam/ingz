@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ListeningStudio } from '../components/listening/ListeningStudio';
 import { YouTubeClipPlayer } from '../components/listening/YouTubeClipPlayer';
 import * as envModule from '../config/env';
+import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
 import { SEEDED_YOUTUBE_SOURCES } from '../data/seededYouTubeClips';
 import { mockDb } from '../lib/mockDb';
 import * as supabaseModule from '../lib/supabase';
@@ -257,5 +258,101 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     const decodeBtn = await screen.findByRole('button', { name: /decode connected speech/i });
     await user.click(decodeBtn);
     expect(screen.getByText(/step 6 · 3–8s window on speech/i)).toBeInTheDocument();
+  });
+
+  it('provides 12 unique verified dedicated English-learning channels covering A1-C2 and multiple accents', () => {
+    expect(DEDICATED_ENGLISH_CHANNELS).toHaveLength(12);
+    const ids = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.channelId));
+    expect(ids.size).toBe(12);
+    for (const ch of DEDICATED_ENGLISH_CHANNELS) {
+      expect(ch.channelId).toMatch(/^UC[A-Za-z0-9_-]{22}$/);
+    }
+    const levels = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.baseCefrHint));
+    expect(levels).toEqual(new Set(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']));
+    const accents = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.accentRegion));
+    expect(accents.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('renders dedicated English channel selector pills inside ListeningStudio', async () => {
+    mockDb.ensureDemoUser('Amine');
+    const user = userEvent.setup();
+
+    render(
+      <AppProvider>
+        <ListeningStudio />
+      </AppProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: /auto · .* track/i })).toBeInTheDocument();
+    const bbcBtn = await screen.findByRole('button', { name: /bbc learning english/i });
+    expect(bbcBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(bbcBtn);
+    expect(bbcBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('forwards channel_ids when ThirdPartyTranscriptApiProvider.ingestLiveClip receives channelIds', async () => {
+    const fakeSupabase = {
+      auth: {
+        getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: 'jwt-test' } } }),
+      },
+    } as unknown as SupabaseClient;
+    const envSpy = vi.spyOn(envModule, 'getClientEnv').mockReturnValue({
+      supabaseUrl: 'https://example.supabase.co',
+      supabasePublishableKey: 'sb_publishable_test',
+      edgeFunctionBaseUrl: 'https://example.supabase.co/functions/v1',
+      useMocks: false,
+    });
+    const clientSpy = vi.spyOn(supabaseModule, 'getSupabaseClient').mockReturnValue(fakeSupabase);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          clip: {
+            id: 'c-bbc',
+            youtubeVideoId: 'M7lc1UVf-VE',
+            title: 'BBC Lesson',
+            speakerLabel: 'BBC Learning English',
+            accentRegion: 'british',
+            startSec: 10,
+            endSec: 70,
+            durationSec: 60,
+            transcriptText: 'Transcript',
+            transcriptSegments: [],
+            transcriptSource: 'third_party_api',
+            wpm: 140,
+            slangDensityScore: 0.1,
+            idiomCount: 0,
+            verifiedCefr: 'B1',
+            topicTags: ['listening'],
+            contentHash: 'hash-bbc',
+          },
+          questionSet: {
+            id: 'q-bbc',
+            clipId: 'c-bbc',
+            targetCefr: 'B1',
+            cacheHash: 'qhash-bbc',
+            questions: [],
+            summaryPrompt: 'Summarize.',
+            modelUsed: 'mock-fast',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    try {
+      const provider = new ThirdPartyTranscriptApiProvider();
+      await provider.ingestLiveClip({
+        channelIds: ['UCHaHD477h-FeBbVh9Sh7syA'],
+        targetCefr: 'B1',
+      });
+      const callInit = fetchSpy.mock.calls[0]?.[1];
+      const parsedBody = JSON.parse(String(callInit?.body ?? '{}')) as Record<string, unknown>;
+      expect(parsedBody.channel_ids).toEqual(['UCHaHD477h-FeBbVh9Sh7syA']);
+      expect(parsedBody.target_cefr).toBe('B1');
+    } finally {
+      envSpy.mockRestore();
+      clientSpy.mockRestore();
+      fetchSpy.mockRestore();
+    }
   });
 });

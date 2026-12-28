@@ -1,6 +1,10 @@
 import { CheckCircle2, Eye, Headphones, Mic, PenLine, SkipForward, Zap } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import type { ListeningClip, ListeningQuestion } from '../../domain/types';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DEDICATED_ENGLISH_CHANNELS,
+  sortDedicatedChannelsForCefr,
+} from '../../data/dedicatedEnglishChannels';
+import type { ListeningClip, ListeningQuestion, YouTubeChannel } from '../../domain/types';
 import { cn } from '../../lib/utils';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { AudioRecorder } from '../audio/AudioRecorder';
@@ -41,12 +45,41 @@ export function ListeningStudio() {
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [channels, setChannels] = useState<YouTubeChannel[]>([]);
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const loadedVideoIdsRef = useRef<string[]>([]);
 
   const learnerCefr = getSkillLevel('listening')?.cefrLevel ?? 'B2';
   const profileId = profile?.id ?? null;
   const interests = profile?.interests ?? ['technology', 'career'];
   const interestsKey = interests.join(',');
+
+  const orderedChannels = useMemo(
+    () => sortDedicatedChannelsForCefr(channels, learnerCefr),
+    [channels, learnerCefr],
+  );
+  const selectedChannel = useMemo(
+    () => orderedChannels.find((ch) => ch.channelId === selectedChannelId) ?? null,
+    [orderedChannels, selectedChannelId],
+  );
+
+  useEffect(() => {
+    let active = true;
+    async function loadChannels() {
+      try {
+        const list = await runtime.repository.getActiveYouTubeChannels();
+        if (active) setChannels(list);
+      } catch {
+        if (active && runtime.useMocks) {
+          setChannels([...DEDICATED_ENGLISH_CHANNELS]);
+        }
+      }
+    }
+    void loadChannels();
+    return () => {
+      active = false;
+    };
+  }, [runtime]);
 
   useEffect(() => {
     let active = true;
@@ -73,9 +106,25 @@ export function ListeningStudio() {
             profileId,
             learnerCefr,
             activeInterests,
-            5,
+            selectedChannelId ? 15 : 5,
           );
-          if (clipIdx < unseen.length) {
+          if (selectedChannelId) {
+            const targetTitle = selectedChannel?.title.toLowerCase();
+            const matchingUnseen = targetTitle
+              ? unseen.filter((item) => item.speakerLabel.toLowerCase() === targetTitle)
+              : [];
+            if (clipIdx < matchingUnseen.length) {
+              built = matchingUnseen[clipIdx];
+            } else {
+              const ingested = await runtime.youtube.ingestLiveClip({
+                channelIds: [selectedChannelId],
+                targetCefr: learnerCefr,
+                excludeVideoIds: loadedVideoIdsRef.current.slice(-20),
+              });
+              built = ingested.clip;
+              preloadedQuestions = ingested.questionSet;
+            }
+          } else if (clipIdx < unseen.length) {
             built = unseen[clipIdx];
           } else {
             const ingested = await runtime.youtube.ingestLiveClip({
@@ -92,7 +141,15 @@ export function ListeningStudio() {
             learnerCefr,
             activeInterests,
           );
-          const chosen = candidates[clipIdx % candidates.length];
+          const channelFiltered = selectedChannel
+            ? candidates.filter(
+                (c) =>
+                  c.cefrHint === selectedChannel.baseCefrHint ||
+                  c.accentRegion === selectedChannel.accentRegion,
+              )
+            : [];
+          const pool = channelFiltered.length > 0 ? channelFiltered : candidates;
+          const chosen = pool[clipIdx % pool.length];
           built = await runtime.youtube.buildClipFromCandidate(chosen, 0);
         }
         if (!built) {
@@ -123,7 +180,16 @@ export function ListeningStudio() {
     return () => {
       active = false;
     };
-  }, [clipIdx, retryTick, learnerCefr, profileId, interestsKey, runtime]);
+  }, [
+    clipIdx,
+    retryTick,
+    learnerCefr,
+    profileId,
+    interestsKey,
+    selectedChannelId,
+    selectedChannel,
+    runtime,
+  ]);
 
   const handleSubmit = async () => {
     if (!profile || !clip || !questionSet) return;
@@ -209,10 +275,64 @@ export function ListeningStudio() {
           Listening studio
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
-          Real 45–90s human clips with captions locked off. Answer implicit checks before unlocking
-          the transcript.
+          Structured 45–90s clips from dedicated CEFR-matched English-learning channels with
+          captions locked off. Answer implicit checks before unlocking the transcript.
         </p>
       </header>
+
+      {orderedChannels.length > 0 ? (
+        <section aria-label="Dedicated English channels" className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono-metric text-[11px] font-medium text-[var(--ink-tertiary)]">
+              Dedicated English channels · Structured {learnerCefr} rotation
+            </p>
+            {selectedChannel?.focusSummary ? (
+              <p className="text-xs text-[var(--ink-secondary)]">{selectedChannel.focusSummary}</p>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={selectedChannelId === null}
+              onClick={() => {
+                setSelectedChannelId(null);
+                setClipIdx(0);
+              }}
+              className={cn(
+                'min-h-[34px] px-3 rounded-full text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap',
+                selectedChannelId === null
+                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                  : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
+              )}
+            >
+              Auto · {learnerCefr} track
+            </button>
+            {orderedChannels.map((ch) => {
+              const active = selectedChannelId === ch.channelId;
+              return (
+                <button
+                  key={ch.channelId}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSelectedChannelId(ch.channelId);
+                    setClipIdx(0);
+                  }}
+                  className={cn(
+                    'min-h-[34px] px-3 rounded-full text-xs font-medium border cursor-pointer transition-colors whitespace-nowrap',
+                    active
+                      ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f] font-semibold'
+                      : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
+                  )}
+                >
+                  <span>{ch.title}</span>{' '}
+                  <span className="font-mono-metric opacity-75">· {ch.baseCefrHint}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {loading ? (
         <Card>
@@ -258,6 +378,9 @@ export function ListeningStudio() {
         <>
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono-metric">
             <CefrBadge level={clip.verifiedCefr} size="sm" />
+            <Badge variant="outline" className="font-sans font-semibold">
+              {clip.speakerLabel}
+            </Badge>
             <Badge variant="secondary" className="font-mono-metric">
               {clip.durationSec}s
             </Badge>

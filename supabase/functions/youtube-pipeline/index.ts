@@ -19,7 +19,9 @@ import {
   buildTranscriptRequest,
   decodeHtmlEntities,
   parseTranscriptSegments,
+  rankDedicatedChannels,
   slice45to90,
+  type DedicatedChannelRow,
   type RawSegment,
   type SlicedEdgeTranscript,
 } from '../_shared/transcript.ts';
@@ -31,14 +33,6 @@ interface CandidateMeta {
   speakerLabel: string;
   accentRegion: string;
   topicTags: string[];
-}
-
-interface ChannelRow {
-  id: string;
-  channel_id: string;
-  title: string;
-  topic_tags: string[] | null;
-  accent_region: string | null;
 }
 
 interface ClipRow {
@@ -83,15 +77,6 @@ const ASYNC_JOB_POLL_INTERVAL_MS = 1200;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }
 
 function parseRetryAfterMs(headerValue: string | null): number {
@@ -558,57 +543,53 @@ Deno.serve(async (req: Request) => {
 
       const { data: channelRows, error: channelError } = await admin
         .from('youtube_channels')
-        .select('id, channel_id, title, topic_tags, accent_region')
+        .select('id, channel_id, title, topic_tags, accent_region, base_cefr_hint, last_fetched_at')
         .eq('is_active', true);
 
       if (channelError) {
         console.error('youtube-pipeline:channel_query_failed', channelError.code ?? 'db_error');
       }
 
-      const activeChannels = (channelRows ?? []) as ChannelRow[];
-      const requestedIds = parsed.data.channel_ids ?? [];
-      let matchedChannels: ChannelRow[] = [];
+      const activeChannels = (channelRows ?? []) as DedicatedChannelRow[];
+      const orderedChannels = rankDedicatedChannels(activeChannels, {
+        targetCefr,
+        interest,
+        requestedChannelIds: parsed.data.channel_ids,
+      });
 
-      if (requestedIds.length > 0) {
-        matchedChannels = activeChannels.filter((ch) => requestedIds.includes(ch.channel_id));
-      } else if (interest) {
-        matchedChannels = activeChannels.filter((ch) =>
-          (ch.topic_tags ?? []).some((tag) => tag.toLowerCase() === interest),
+      if (orderedChannels.length === 0) {
+        throw new HttpError(
+          404,
+          'no_candidates',
+          'No active dedicated English-learning YouTube channels matched.',
         );
       }
-      if (matchedChannels.length === 0 && activeChannels.length > 0) {
-        matchedChannels = activeChannels;
-      }
-      const orderedChannels = shuffle(matchedChannels).slice(0, 2);
 
-      // Use YouTube Data API v3 strictly for search.list / videos.list metadata only.
-      const runSearch = async (channel?: ChannelRow, queryOverride?: string | null) => {
+      // Use YouTube Data API v3 strictly for metadata search within dedicated channels (never open/random).
+      const runSearch = async (channel: DedicatedChannelRow, mode: 'listening' | 'popular') => {
         const params = new URLSearchParams({
           part: 'snippet',
           type: 'video',
+          channelId: channel.channel_id,
           videoEmbeddable: 'true',
           videoCaption: 'closedCaption',
           videoDuration: 'medium',
           relevanceLanguage: 'en',
-          maxResults: String(Math.max(parsed.data.max_candidates, 6)),
+          maxResults: String(Math.max(parsed.data.max_candidates, 8)),
           key: youtubeApiKey,
         });
-        if (channel) {
-          params.set('channelId', channel.channel_id);
-          if (queryOverride) {
-            params.set('q', queryOverride);
-          } else {
-            params.set('order', 'relevance');
-          }
+        if (mode === 'listening') {
+          params.set('q', 'listening');
+          params.set('order', 'relevance');
         } else {
-          params.set('q', queryOverride ?? `${interest ?? 'technology'} English`);
+          params.set('order', 'viewCount');
         }
 
         const searchRes = await fetch(
           `https://www.googleapis.com/youtube/v3/search?${params.toString()}`,
         );
         if (!searchRes.ok) {
-          console.error('youtube-pipeline:search_failed', searchRes.status);
+          console.error('youtube-pipeline:search_failed', searchRes.status, channel.channel_id);
           throw new HttpError(502, 'upstream_youtube_error', 'YouTube metadata lookup failed.');
         }
         const searchJson = (await searchRes.json()) as {
@@ -621,33 +602,33 @@ Deno.serve(async (req: Request) => {
           .filter((item) => Boolean(item.id?.videoId))
           .map((item) => ({
             videoId: item.id!.videoId!,
-            title: decodeHtmlEntities(item.snippet?.title ?? 'Real English Clip'),
-            channelUuid: channel ? channel.id : null,
-            speakerLabel: decodeHtmlEntities(
-              item.snippet?.channelTitle ?? channel?.title ?? 'Speaker',
-            ),
-            accentRegion: channel?.accent_region ?? 'international',
+            title: decodeHtmlEntities(item.snippet?.title ?? 'English Listening Lesson'),
+            channelUuid: channel.id,
+            speakerLabel:
+              channel.title || decodeHtmlEntities(item.snippet?.channelTitle ?? 'Speaker'),
+            accentRegion: channel.accent_region ?? 'international',
             topicTags:
-              channel?.topic_tags && channel.topic_tags.length > 0
+              channel.topic_tags && channel.topic_tags.length > 0
                 ? channel.topic_tags
-                : [interest ?? 'general'],
+                : [interest ?? 'listening'],
           }));
       };
 
-      for (const ch of orderedChannels) {
-        let found = await runSearch(ch, interest ?? null);
-        if (found.length === 0 && interest) {
-          found = await runSearch(ch, null);
+      for (const ch of orderedChannels.slice(0, 3)) {
+        const beforeCount = candidates.length;
+        pushCandidates(await runSearch(ch, 'listening'));
+        if (candidates.length - beforeCount < 3) {
+          pushCandidates(await runSearch(ch, 'popular'));
         }
-        pushCandidates(found);
-        if (candidates.length > 0) break;
+        if (candidates.length >= 4) break;
       }
 
       if (candidates.length === 0) {
-        pushCandidates(await runSearch(undefined, `${interest ?? 'technology'} English`));
-      }
-      if (candidates.length === 0) {
-        throw new HttpError(404, 'no_candidates', 'No embeddable YouTube clips matched.');
+        throw new HttpError(
+          404,
+          'no_candidates',
+          'No embeddable English-learning clips matched the selected channel track.',
+        );
       }
     }
 
@@ -788,6 +769,15 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
 
         if (qData) {
+          if (fallbackClip.channel_id) {
+            const { error: touchErr } = await admin
+              .from('youtube_channels')
+              .update({ last_fetched_at: new Date().toISOString() })
+              .eq('id', fallbackClip.channel_id);
+            if (touchErr) {
+              console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
+            }
+          }
           return jsonResponse(
             buildCachedResponse(fallbackClip, qData as QuestionRow),
             200,
@@ -830,6 +820,16 @@ Deno.serve(async (req: Request) => {
             'storage_write_failed',
             'Failed to persist listening questions.',
           );
+        }
+
+        if (fallbackClip.channel_id) {
+          const { error: touchErr } = await admin
+            .from('youtube_channels')
+            .update({ last_fetched_at: new Date().toISOString() })
+            .eq('id', fallbackClip.channel_id);
+          if (touchErr) {
+            console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
+          }
         }
 
         return jsonResponse(
@@ -943,6 +943,16 @@ Deno.serve(async (req: Request) => {
     if (qError || !qRow) {
       console.error('youtube-pipeline:questions_upsert_failed', qError?.code ?? 'no_row');
       throw new HttpError(502, 'storage_write_failed', 'Failed to persist listening questions.');
+    }
+
+    if (chosenCandidate.channelUuid) {
+      const { error: touchErr } = await admin
+        .from('youtube_channels')
+        .update({ last_fetched_at: new Date().toISOString() })
+        .eq('id', chosenCandidate.channelUuid);
+      if (touchErr) {
+        console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
+      }
     }
 
     const clip = serializeClip(
