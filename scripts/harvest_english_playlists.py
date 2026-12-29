@@ -1,13 +1,13 @@
-"""Harvest curated per-level English-listening YouTube playlists via yt-dlp.
+"""Harvest curated 2023+, 5-35 min English-listening YouTube playlists via bot-free endpoints.
+
+Uses ONLY:
+  1. yt-dlp extract_flat=True on playlists to read video IDs, titles, durations, and positions.
+  2. Official YouTube Atom RSS feeds to read exact ISO-8601 published_at dates.
+  3. Official YouTube oEmbed endpoint to confirm public embeddability (HTTP 200).
 
 Generates:
-  - supabase/migrations/20261229000010_seed_playlists_a1_b1.sql
-  - supabase/migrations/20261229000011_seed_playlists_b2_c2.sql
+  - supabase/migrations/20261229000013_listening_v2_resources.sql
   - src/data/curatedEnglishPlaylists.ts
-
-Guarantees >200 unique verified videos per CEFR level (A1-C2), preserving
-long-form lessons, podcasts, compilations, and live classes (>= 900s) with
-no upper duration cap.
 
 Usage:
   python scripts/harvest_english_playlists.py
@@ -20,15 +20,55 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
 
 import yt_dlp
 
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-PLAYLIST_ID_RE = re.compile(r"^PL[A-Za-z0-9_-]{10,48}$")
-MIN_VIDEOS_PER_LEVEL = 210
-TARGET_VIDEOS_PER_LEVEL = 265
-MAX_PER_PLAYLIST_SCAN = 150
-BATCH_SIZE = 50
+PLAYLIST_ID_RE = re.compile(r"^(PL|UU)[A-Za-z0-9_-]{10,48}$")
+MIN_DURATION_SEC = 300
+MAX_DURATION_SEC = 2100
+MIN_PUBLISHED_AT = "2023-01-01T00:00:00Z"
+MIN_SEED_PER_LEVEL = 15
+MAX_PER_PLAYLIST_SCAN = 120
+MAX_SQL_BYTES = 500_000
+
+RSS_NS = {
+    "atom": "http://www.w3.org/2005/Atom",
+    "yt": "http://www.youtube.com/xml/schemas/2015",
+}
+
+LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+
+FORBIDDEN_TITLE_PATTERNS = (
+    "#shorts",
+    "#short",
+    "[private",
+    "[deleted",
+    "24/7",
+    "live stream",
+    "members only",
+    "in indonesian",
+    "in amharic",
+    "in bambara",
+    "in lingala",
+    "in korean",
+    "in vietnamese",
+    "academy tour",
+    "black friday",
+    "inside rachel's english academy",
+)
+
+
+@dataclass(frozen=True)
+class ChannelSpec:
+    channel_id: str
+    title: str
+    topic_tags: tuple[str, ...]
+    accent_region: str
+    base_cefr_hint: str
 
 
 @dataclass(frozen=True)
@@ -43,119 +83,129 @@ class PlaylistSpec:
     focus_summary: str
 
 
+CHANNEL_SPECS: tuple[ChannelSpec, ...] = (
+    ChannelSpec(
+        "UCKyTokYo0nK2OA-az-sDijA",
+        "VOA Learning English",
+        ("listening", "news", "everyday", "podcast", "beginner"),
+        "north_american",
+        "A1",
+    ),
+    ChannelSpec(
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        ("listening", "street_interviews", "conversation", "everyday"),
+        "international",
+        "A1",
+    ),
+    ChannelSpec(
+        "UCeTVoczn9NOZA9blls3YgUg",
+        "EnglishClass101",
+        ("listening", "conversation", "everyday", "beginner"),
+        "north_american",
+        "A2",
+    ),
+    ChannelSpec(
+        "UCHaHD477h-FeBbVh9Sh7syA",
+        "BBC Learning English",
+        ("listening", "news", "science", "career", "culture"),
+        "british",
+        "B1",
+    ),
+    ChannelSpec(
+        "UCZJJTxA36ZPNTJ1WFIByaeA",
+        "Learn English with Bob the Canadian",
+        ("listening", "everyday", "conversation", "culture"),
+        "canadian",
+        "B1",
+    ),
+    ChannelSpec(
+        "UCKgpamMlm872zkGDcBJHYDg",
+        "Learn English with TV Series",
+        ("listening", "cinema", "connected_speech", "slang", "podcast"),
+        "international",
+        "B2",
+    ),
+    ChannelSpec(
+        "UCxJGMJbjokfnr2-s4_RXPxQ",
+        "Speak English with Vanessa",
+        ("listening", "conversation", "everyday", "fluency"),
+        "north_american",
+        "B2",
+    ),
+    ChannelSpec(
+        "UCsooa4yRKGN_zEE8iknghZA",
+        "TED-Ed",
+        ("listening", "science", "history", "philosophy", "ideas"),
+        "north_american",
+        "C1",
+    ),
+    ChannelSpec(
+        "UCvn_XCl_mgQmt3sD753zdJA",
+        "Rachel's English",
+        ("listening", "pronunciation", "connected_speech", "conversation"),
+        "north_american",
+        "C1",
+    ),
+    ChannelSpec(
+        "UCAuUUnT6oDeKwE6v1NGQxug",
+        "TED Talks",
+        ("listening", "ideas", "psychology", "technology", "rhetoric"),
+        "international",
+        "C2",
+    ),
+    ChannelSpec(
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        ("listening", "science", "history", "politics", "ai"),
+        "north_american",
+        "C2",
+    ),
+)
+
 PLAYLIST_SPECS: tuple[PlaylistSpec, ...] = (
     # ========================= A1 =========================
     PlaylistSpec(
-        "PLd9hCvj34W5it4a-RMzhlwNJ-edf5HU3Q",
+        "PLUiFeF9KuaPYRDgyYcC0A0IZNtiyIcOtp",
         "A1",
-        "UCKyTokYo0nK2OA-az-sDijA",
-        "VOA Learning English",
-        "Let's Learn English Level 1",
-        "north_american",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "Super Easy English",
+        "international",
+        ("listening", "street_interviews", "everyday", "beginner"),
+        "Slower-paced street interviews with real speakers in natural environments.",
+    ),
+    PlaylistSpec(
+        "PLUiFeF9KuaPabTQ1HEZ3pvD-JkiiqZRu9",
+        "A1",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "Slow Easy English",
+        "international",
         ("listening", "everyday", "beginner"),
-        "Guided beginner American English story course with slow articulation.",
+        "Slow, clearly enunciated real-world English for early comprehension.",
     ),
     PlaylistSpec(
-        "PLd9hCvj34W5gfXecA2uPRsKv9q5L5nQng",
-        "A1",
-        "UCKyTokYo0nK2OA-az-sDijA",
-        "VOA Learning English",
-        "Let's Learn English with Anna",
-        "north_american",
-        ("listening", "everyday", "conversation"),
-        "Clear, repetitive beginner dialogues for foundational ear training.",
-    ),
-    PlaylistSpec(
-        "PL5bLw9Uguvv11fx6bS68yK5OeXAqLU3mW",
+        "PL5bLw9Uguvv3f18h-aWDKGhWezjp4OQzs",
         "A1",
         "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Listening Comprehension for Absolute Beginners",
+        "EnglishClass101",
+        "English Three-Step Series",
         "north_american",
-        ("listening", "conversation", "beginner"),
-        "Short structured absolute-beginner listening drills and checks.",
-    ),
-    PlaylistSpec(
-        "PL5bLw9Uguvv3Mjnzd0YGmu-lGRWRWv-cU",
-        "A1",
-        "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Listening Comprehension for Beginners",
-        "north_american",
-        ("listening", "conversation", "everyday"),
-        "Practical beginner scenarios paced for clear word segmentation.",
-    ),
-    PlaylistSpec(
-        "PL5bLw9Uguvv0tJiyUI9hq1PcBtXgkyuzn",
-        "A1",
-        "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "All English Listening Compilations (Long)",
-        "north_american",
-        ("listening", "longform", "everyday"),
-        "Long-form beginner listening marathons for sustained exposure.",
-    ),
-    PlaylistSpec(
-        "PLhPfBpTj6VpS0Ph5TmDIXODyCM6jAq4EC",
-        "A1",
-        "UCTRHegh7UqWuKRymXoqzbzA",
-        "Easy English",
-        "Everyday Life Conversations",
-        "north_american",
-        ("listening", "conversation", "everyday"),
-        "Animated everyday dialogues covering core survival situations.",
-    ),
-    PlaylistSpec(
-        "PLD6t6ckHsruaRfDAXr75fd8e9hnCG-AYI",
-        "A1",
-        "UCNbeSPp8RYKmHUliYBUDizg",
-        "Oxford Online English",
-        "English Lessons for Beginners",
-        "british",
-        ("listening", "grammar", "everyday"),
-        "Clear British English foundational listening and speaking lessons.",
-    ),
-    PlaylistSpec(
-        "PLpODSd__yLPVVlSZo3RpAOiRZWHaUAoDb",
-        "A1",
-        "UCTvMDjmhpuYU8Wfvf54Fzvw",
-        "English Easy Practice",
-        "English Listening Stories",
-        "north_american",
-        ("listening", "stories", "everyday"),
-        "Simple, engaging beginner stories with slow repetition.",
-    ),
-    # ========================= A2 =========================
-    PlaylistSpec(
-        "PLd9hCvj34W5hWkRym8sljiEvEBJ1JGIu5",
-        "A2",
-        "UCKyTokYo0nK2OA-az-sDijA",
-        "VOA Learning English",
-        "Let's Learn English Level 2",
-        "north_american",
-        ("listening", "everyday", "career"),
-        "Elementary-to-pre-intermediate workplace and daily life storylines.",
+        ("listening", "conversation", "everyday", "beginner"),
+        "Structured three-step dialogues with slow speech and clear breakdowns.",
     ),
     PlaylistSpec(
         "PLd9hCvj34W5hZxGsu5etKF6bZ9w4Ap2hl",
-        "A2",
+        "A1",
         "UCKyTokYo0nK2OA-az-sDijA",
         "VOA Learning English",
-        "Learning English Podcast (Long)",
+        "Learning English Podcast (Slow American)",
         "north_american",
-        ("listening", "podcast", "news", "longform"),
-        "Full-length slow American news and culture podcast episodes.",
+        ("listening", "podcast", "news", "beginner"),
+        "Recent slow, clearly articulated American English news and culture podcasts.",
     ),
-    PlaylistSpec(
-        "PLd9hCvj34W5gR8u7liXqZeWLsVnhR5ZPV",
-        "A2",
-        "UCKyTokYo0nK2OA-az-sDijA",
-        "VOA Learning English",
-        "American Stories",
-        "north_american",
-        ("listening", "stories", "culture"),
-        "Adapted classic American short stories read at learner pace.",
-    ),
+    # ========================= A2 =========================
     PlaylistSpec(
         "PLcetZ6gSk96_IQnT7zKUjp7GtQeeGDI1a",
         "A2",
@@ -164,57 +214,37 @@ PLAYLIST_SPECS: tuple[PlaylistSpec, ...] = (
         "Real Easy English",
         "british",
         ("listening", "conversation", "everyday"),
-        "Unscripted yet accessible British conversations on everyday topics.",
+        "Accessible British conversations on everyday topics at clear pacing.",
     ),
     PlaylistSpec(
-        "PLQut38RVINERv5kB4-MiyohSEfen5idan",
+        "PLUiFeF9KuaPZiJqP0dcYoCvZ3dgUYcts2",
         "A2",
-        "UCZJJTxA36ZPNTJ1WFIByaeA",
-        "Learn English with Bob the Canadian",
-        "Simple English Conversations",
-        "canadian",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "Real Everyday Conversations",
+        "international",
         ("listening", "conversation", "everyday"),
-        "Clear Canadian English dialogues built for elementary listeners.",
+        "Authentic elementary-friendly dialogues in natural everyday settings.",
     ),
     PlaylistSpec(
-        "PLQut38RVINERkVGsP3poamBXVbXoE1rJ0",
+        "PLUiFeF9KuaPYmR2weCDV2zCrrSEnP7p71",
         "A2",
-        "UCZJJTxA36ZPNTJ1WFIByaeA",
-        "Learn English with Bob the Canadian",
-        "Full Live English Lessons (Long)",
-        "canadian",
-        ("listening", "longform", "culture", "everyday"),
-        "Full-length interactive Canadian English live listening sessions.",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "The Easy English Podcast",
+        "international",
+        ("listening", "podcast", "everyday"),
+        "Clear, modern learner podcast episodes covering everyday phrasing.",
     ),
     PlaylistSpec(
-        "PL5bLw9Uguvv0NCvhJhQ039iQPbQrCtISy",
+        "UUeTVoczn9NOZA9blls3YgUg",
         "A2",
         "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Daily English Conversations",
+        "EnglishClass101",
+        "Recent Beginner & Everyday Lessons",
         "north_american",
         ("listening", "conversation", "everyday"),
-        "Fast-track everyday exchanges for building listening automaticity.",
-    ),
-    PlaylistSpec(
-        "PLpODSd__yLPUxOf8TfnkPbWFLqfxXbwDn",
-        "A2",
-        "UCTvMDjmhpuYU8Wfvf54Fzvw",
-        "English Easy Practice",
-        "English Conversations",
-        "north_american",
-        ("listening", "conversation", "stories"),
-        "Practical pre-intermediate listening dialogues with clear pacing.",
-    ),
-    PlaylistSpec(
-        "PLpODSd__yLPULp9c7RaFXF4W8yxRnMZgd",
-        "A2",
-        "UCTvMDjmhpuYU8Wfvf54Fzvw",
-        "English Easy Practice",
-        "Learning English Podcast (Long)",
-        "north_american",
-        ("listening", "podcast", "longform"),
-        "Long-form learner podcasts for relaxed continuous listening.",
+        "Latest 5-35 minute American English listening and usage lessons.",
     ),
     # ========================= B1 =========================
     PlaylistSpec(
@@ -225,17 +255,7 @@ PLAYLIST_SPECS: tuple[PlaylistSpec, ...] = (
         "6 Minute English",
         "british",
         ("listening", "news", "science", "psychology"),
-        "Classic British intermediate listening episodes on real-world ideas.",
-    ),
-    PlaylistSpec(
-        "PLcetZ6gSk969Tk3cxyIF0_RKRuM60zK9Q",
-        "B1",
-        "UCHaHD477h-FeBbVh9Sh7syA",
-        "BBC Learning English",
-        "6 Minute English Box Sets (Long)",
-        "british",
-        ("listening", "longform", "news", "culture"),
-        "Extended multi-episode BBC listening box sets for deep practice.",
+        "Modern 6-minute British episodes covering AI, culture, science, and daily life.",
     ),
     PlaylistSpec(
         "PLcetZ6gSk96-8vlsfui2jrM0CAJ4MfrMT",
@@ -248,351 +268,219 @@ PLAYLIST_SPECS: tuple[PlaylistSpec, ...] = (
         "Intermediate headline breakdowns training real news comprehension.",
     ),
     PlaylistSpec(
-        "PL5bLw9Uguvv1VRVl3gHBt-FcM__k3UY9L",
+        "PLQut38RVINETJDG9hzlMPp62gDRCPKmrH",
         "B1",
-        "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Listening Comprehension for Intermediate Learners",
-        "north_american",
-        ("listening", "conversation", "career"),
-        "Structured intermediate American dialogues with implied meaning.",
+        "UCZJJTxA36ZPNTJ1WFIByaeA",
+        "Learn English with Bob the Canadian",
+        "Everyday English & Walk Around Lessons",
+        "canadian",
+        ("listening", "everyday", "culture"),
+        "Practical real-world Canadian English vlogs in a clear, neutral accent.",
     ),
     PlaylistSpec(
-        "PL5bLw9Uguvv3y3SMlFY-NCU_shH6djsks",
+        "PLQut38RVINETUdy7QL5GN6UPDlURhlscb",
         "B1",
-        "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Learn English LIVE with Alisha (Long)",
-        "north_american",
-        ("listening", "longform", "grammar", "conversation"),
-        "Full-length live American English sessions covering real usage.",
-    ),
-    PlaylistSpec(
-        "PLD_5T89Ssbn3XcQx6hLXT-PluORTUFPft",
-        "B1",
-        "UCrRiVfHqBIIvSgKmgnSY66g",
-        "mmmEnglish",
-        "Conversation Practice with Native Speakers",
-        "australian",
-        ("listening", "conversation", "career"),
-        "Natural Australian English conversations and active listening drills.",
-    ),
-    PlaylistSpec(
-        "PLD_5T89Ssbn34NTe8n1JBmR8jbC15RfSA",
-        "B1",
-        "UCrRiVfHqBIIvSgKmgnSY66g",
-        "mmmEnglish",
-        "English Conversation Training",
-        "australian",
+        "UCZJJTxA36ZPNTJ1WFIByaeA",
+        "Learn English with Bob the Canadian",
+        "Concise Live English Lessons",
+        "canadian",
         ("listening", "conversation", "everyday"),
-        "Practical speaking and listening turns at intermediate pace.",
+        "Tightly edited Q&A-free live lessons focused on natural spoken English.",
     ),
     PlaylistSpec(
-        "PLd9hCvj34W5jekhcE7BPlwkEqFiLrS_Wk",
+        "PLUiFeF9KuaPYJrmMK6RhEN-u1rHaYcoUE",
         "B1",
-        "UCKyTokYo0nK2OA-az-sDijA",
-        "VOA Learning English",
-        "TALK2US English Conversation (Long)",
-        "north_american",
-        ("listening", "longform", "conversation"),
-        "Long-form live discussion episodes with natural intermediate flow.",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "Easy English Street Interviews",
+        "international",
+        ("listening", "street_interviews", "conversation"),
+        "Unscripted natural street interviews with mixed accents and filler words.",
     ),
     # ========================= B2 =========================
     PlaylistSpec(
-        "PLKWcPfZiScgApTbS43FUY2Bl7Vatt1-r-",
+        "PLlpAWCqcstzoaQQMEU2d5YnZ1FZ60mtoJ",
+        "B2",
+        "UCKgpamMlm872zkGDcBJHYDg",
+        "Learn English with TV Series",
+        "Learn English with Podcasts & Interviews",
+        "international",
+        ("listening", "podcast", "connected_speech", "slang"),
+        "Authentic interviews and podcasts broken down for fast natural speech.",
+    ),
+    PlaylistSpec(
+        "UUKgpamMlm872zkGDcBJHYDg",
+        "B2",
+        "UCKgpamMlm872zkGDcBJHYDg",
+        "Learn English with TV Series",
+        "Learn English with TV Series & Movies (Recent)",
+        "international",
+        ("listening", "cinema", "connected_speech", "slang"),
+        "Recent movie and TV scene breakdowns teaching slang and reductions.",
+    ),
+    PlaylistSpec(
+        "UUxJGMJbjokfnr2-s4_RXPxQ",
         "B2",
         "UCxJGMJbjokfnr2-s4_RXPxQ",
-        "Speak English With Vanessa",
-        "English Listening Lessons",
+        "Speak English with Vanessa",
+        "Conversational American English (Recent)",
         "north_american",
-        ("listening", "conversation", "everyday"),
-        "Upper-intermediate American listening lessons with natural rhythm.",
+        ("listening", "conversation", "everyday", "fluency"),
+        "Practical conversational American English with natural phrasing and rhythm.",
     ),
     PlaylistSpec(
-        "PLBnagvvWXEU4",
+        "PLUiFeF9KuaPaHLtlLdROxtmQJhahOXo7q",
         "B2",
-        "UCxJGMJbjokfnr2-s4_RXPxQ",
-        "Speak English With Vanessa",
-        "Real English Conversations",
-        "north_american",
-        ("listening", "longform", "conversation", "psychology"),
-        "Unscripted full-length American conversations between native speakers.",
-    ),
-    PlaylistSpec(
-        "PLKWcPfZiScgDvnz7bSAR7nm1r3Y6WpBgY",
-        "B2",
-        "UCxJGMJbjokfnr2-s4_RXPxQ",
-        "Speak English With Vanessa",
-        "Live English Lessons (Long)",
-        "north_american",
-        ("listening", "longform", "fluency"),
-        "Extended live American Q&A and conversation coaching sessions.",
-    ),
-    PlaylistSpec(
-        "PLYCXLjOiLD_Di512yvsJb3oyJSgYkkju4",
-        "B2",
-        "UCLvWfeNuywHjhxI17zkMqBg",
-        "English with Greg",
-        "Understand Real English (Listening)",
+        "UCvgLaFuTGGRXl0eyvBRCifA",
+        "Easy English (Easy Languages)",
+        "British Culture Street Interviews",
         "british",
-        ("listening", "connected_speech", "pronunciation"),
-        "Fast real-world British speech decoded for upper-intermediate ears.",
+        ("listening", "street_interviews", "culture"),
+        "Unscripted British street interviews covering culture, idioms, and tone.",
     ),
     PlaylistSpec(
-        "PLYCXLjOiLD_BWX9QcdZAjGJ3Z7u8UgA1e",
-        "B2",
-        "UCLvWfeNuywHjhxI17zkMqBg",
-        "English with Greg",
-        "B2 Upper-Intermediate English",
-        "british",
-        ("listening", "grammar", "career"),
-        "Structured B2 listening, nuance, and upper-intermediate usage.",
-    ),
-    PlaylistSpec(
-        "PLYCXLjOiLD_BdfKu1-kzE-2u5TL3Ht3ah",
-        "B2",
-        "UCLvWfeNuywHjhxI17zkMqBg",
-        "English with Greg",
-        "British Connected Speech",
-        "british",
-        ("listening", "connected_speech", "pronunciation"),
-        "Focused training on British linking, elision, and weak forms.",
-    ),
-    PlaylistSpec(
-        "PLrqHrGoMJdTQHLIkaW-L89_RXbt4FZliI",
-        "B2",
-        "UCvn_XCl_mgQmt3sD753zdJA",
-        "Rachel's English",
-        "Real English Conversation",
-        "north_american",
-        ("listening", "conversation", "connected_speech"),
-        "Natural American dialogue breakdowns with authentic reductions.",
-    ),
-    PlaylistSpec(
-        "PLrqHrGoMJdTQjpAE9LLYcpGqFOVQOyT7n",
-        "B2",
-        "UCvn_XCl_mgQmt3sD753zdJA",
-        "Rachel's English",
-        "American Pronunciation via Conversation (Long)",
-        "north_american",
-        ("listening", "longform", "pronunciation", "connected_speech"),
-        "Long-form analysis of real American speech rhythm and linking.",
-    ),
-    PlaylistSpec(
-        "PLcetZ6gSk968DQPgqGfu6GOJ4yEoQAu4h",
+        "PLcetZ6gSk96-PF8EvW5280NI79fUWilWD",
         "B2",
         "UCHaHD477h-FeBbVh9Sh7syA",
         "BBC Learning English",
-        "Live English Classes (Long)",
-        "british",
-        ("listening", "longform", "career", "news"),
-        "Full-length interactive British English classes on real topics.",
-    ),
-    PlaylistSpec(
-        "PLcetZ6gSk969oGvAI0e4_PgVnlGbm64bp",
-        "B2",
-        "UCHaHD477h-FeBbVh9Sh7syA",
-        "BBC Learning English",
-        "English at Work",
+        "Learning English for Work",
         "british",
         ("listening", "career", "conversation"),
-        "Workplace narrative series practicing polite nuance and tone.",
-    ),
-    PlaylistSpec(
-        "PL2x4U6OI0-pjWn95DKYSRvhcMARCHD7sr",
-        "B2",
-        "UC9d2mNoH8coSqtnotE81Tww",
-        "RealLife English",
-        "Longer Lessons to Improve Your English",
-        "international",
-        ("listening", "longform", "fluency", "accents"),
-        "Deep-dive lessons on natural phrasing and multi-accent listening.",
+        "Upper-intermediate workplace English training nuance and professional tone.",
     ),
     # ========================= C1 =========================
     PlaylistSpec(
-        "PLzMXToX8Kzqhgsq9k0De5_5udvO6w9FzZ",
+        "UUsooa4yRKGN_zEE8iknghZA",
         "C1",
-        "UCz4tgANd4yy8Oe0iXCdSWfA",
-        "English with Lucy",
-        "English Listening Practice",
-        "british",
-        ("listening", "connected_speech", "culture"),
-        "Advanced British listening tests and real-speed comprehension.",
-    ),
-    PlaylistSpec(
-        "PLzMXToX8Kzqj3tX3m3vbIkrhyQzXFK3Mc",
-        "C1",
-        "UCz4tgANd4yy8Oe0iXCdSWfA",
-        "English with Lucy",
-        "Advanced English",
-        "british",
-        ("listening", "idioms", "career", "culture"),
-        "C1-level idioms, register shifts, and nuanced British usage.",
-    ),
-    PlaylistSpec(
-        "PLlpAWCqcstzoaQQMEU2d5YnZ1FZ60mtoJ",
-        "C1",
-        "UCKgpamMlm872zkGDcBJHYDg",
-        "Learn English With TV Series",
-        "Learn English with Podcasts (Long)",
-        "international",
-        ("listening", "podcast", "longform", "connected_speech"),
-        "Real native podcasts dissected for slang, humor, and fast speech.",
-    ),
-    PlaylistSpec(
-        "PLlpAWCqcstzpmyRgyqRYd1oJwMkoM93ih",
-        "C1",
-        "UCKgpamMlm872zkGDcBJHYDg",
-        "Learn English With TV Series",
-        "Learn English with Movies (Long)",
-        "international",
-        ("listening", "cinema", "longform", "slang"),
-        "Fast ungraded film scenes explained phrase by phrase.",
-    ),
-    PlaylistSpec(
-        "PLlpAWCqcstzrNwr2P5-AktnOT3swKWFZi",
-        "C1",
-        "UCKgpamMlm872zkGDcBJHYDg",
-        "Learn English With TV Series",
-        "Learn British English with TV Series",
-        "british",
-        ("listening", "cinema", "idioms", "slang"),
-        "Authentic British TV dialogue covering regional slang and tone.",
-    ),
-    PlaylistSpec(
-        "PLSDAUlgd1e1NTjKuE7JMOyRjsR_b3x7-W",
-        "C1",
-        "UCGLGVRO_9qDc8VDGGMTcUiQ",
-        "Speak English With Tiffani",
-        "Real English Conversations (Long)",
+        "UCsooa4yRKGN_zEE8iknghZA",
+        "TED-Ed",
+        "TED-Ed Animated Lectures (5m+)",
         "north_american",
-        ("listening", "longform", "fluency", "conversation"),
-        "Extended natural American conversations for advanced flow.",
+        ("listening", "science", "history", "ideas"),
+        "Recent crisp animated lectures packed with high-level academic vocabulary.",
     ),
     PlaylistSpec(
-        "PLSDAUlgd1e1P-anDTdAVDFLSdkQol3hKk",
+        "PLJicmE8fK0EhWPEDSksryaxiDvIKysnSR",
         "C1",
-        "UCGLGVRO_9qDc8VDGGMTcUiQ",
-        "Speak English With Tiffani",
-        "English Masterclasses (Long)",
+        "UCsooa4yRKGN_zEE8iknghZA",
+        "TED-Ed",
+        "TED-Ed Ethical Dilemmas",
         "north_american",
-        ("listening", "longform", "thinking", "career"),
-        "Full-length fluency masterclasses on structuring complex ideas.",
+        ("listening", "philosophy", "ideas"),
+        "Nuanced thought experiments testing inference and abstract reasoning.",
     ),
     PlaylistSpec(
-        "PL5bLw9Uguvv0Q6yEZUcNMs0uQDYpffIx4",
+        "PLEYPfy94feSs",
         "C1",
-        "UCeTVoczn9NOZA9blls3YgUg",
-        "Learn English with EnglishClass101.com",
-        "Listening Comprehension for Advanced Learners",
-        "north_american",
-        ("listening", "career", "conversation"),
-        "High-speed American dialogues testing inference and subtext.",
-    ),
-    PlaylistSpec(
-        "PL2x4U6OI0-phN-q-n3YT02-f425PvMYlY",
-        "C1",
-        "UC9d2mNoH8coSqtnotE81Tww",
-        "RealLife English",
-        "RealLife English Podcast (Long)",
+        "UCAuUUnT6oDeKwE6v1NGQxug",
+        "TED Talks",
+        "TED Talks: AI & the Future of Work",
         "international",
-        ("listening", "podcast", "longform", "accents"),
-        "Long-form unscripted English podcast across global accents.",
+        ("listening", "technology", "career", "ideas"),
+        "Contemporary public talks on AI, economics, and modern work.",
     ),
     PlaylistSpec(
-        "PLYCXLjOiLD_DSGbe7UPvp4gkLsh-LRyZV",
+        "PLe3qqz7JaEDM",
         "C1",
-        "UCLvWfeNuywHjhxI17zkMqBg",
-        "English with Greg",
-        "C1 Advanced English",
-        "british",
-        ("listening", "idioms", "career"),
-        "Subtle British phrasing, tone, and C1 exam-grade comprehension.",
+        "UCAuUUnT6oDeKwE6v1NGQxug",
+        "TED Talks",
+        "TED Talks: Psychology & Ideas",
+        "international",
+        ("listening", "psychology", "ideas"),
+        "Engaging native talks examining behavior, persuasion, and human thinking.",
+    ),
+    PlaylistSpec(
+        "PL8dPuuaLjXtMDCIyvFA5gbgd9AOsRGOr0",
+        "C1",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course: Futures of AI",
+        "north_american",
+        ("listening", "ai", "technology", "science"),
+        "Fast-paced breakdowns of artificial intelligence concepts and implications.",
+    ),
+    PlaylistSpec(
+        "PL8dPuuaLjXtPW_ofbxdHNciuLoTRLPMgB",
+        "C1",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course: Biology",
+        "north_american",
+        ("listening", "science", "ideas"),
+        "Rapid domain-rich biology lectures forcing quick listening comprehension.",
+    ),
+    PlaylistSpec(
+        "PLrqHrGoMJdTRceuok5qNUsiI86nI0vWrc",
+        "C1",
+        "UCvn_XCl_mgQmt3sD753zdJA",
+        "Rachel's English",
+        "English in Real Life & Pronunciation",
+        "north_american",
+        ("listening", "pronunciation", "connected_speech"),
+        "Deep dives into linking, reductions, and stress patterns in fast American speech.",
     ),
     # ========================= C2 =========================
     PlaylistSpec(
-        "PLAy2UiT23ET0kS4D9_ao821NnpklUYYWH",
+        "UUAuUUnT6oDeKwE6v1NGQxug",
         "C2",
-        "UC2L7vR43LKuBXXV2AentEMw",
-        "Luke's English Podcast",
-        "Learn British English with Luke (Long)",
-        "british",
-        ("listening", "podcast", "longform", "idioms", "culture"),
-        "Long unscripted British podcast packed with humor and nuance.",
+        "UCAuUUnT6oDeKwE6v1NGQxug",
+        "TED Talks",
+        "TED Talks Main Stage (Recent)",
+        "international",
+        ("listening", "ideas", "rhetoric", "technology"),
+        "Recent native keynote talks with varied accents and complex argumentation.",
     ),
     PlaylistSpec(
-        "PLAy2UiT23ET1GA951P4EvZoztWpanX420",
+        "PLSFVfsR3BOwI",
         "C2",
-        "UC2L7vR43LKuBXXV2AentEMw",
-        "Luke's English Podcast",
-        "Full Audio Episodes (Long)",
-        "british",
-        ("listening", "podcast", "longform", "comedy"),
-        "Full-length native-speed episodes training C2 stamina.",
+        "UCAuUUnT6oDeKwE6v1NGQxug",
+        "TED Talks",
+        "TED Talks: Communication & Rhetoric",
+        "international",
+        ("listening", "rhetoric", "career", "ideas"),
+        "Master-level talks dissecting persuasion, framing, and subtext.",
     ),
     PlaylistSpec(
-        "PLAy2UiT23ET2xbaKbc0CLqLBBWUYxeZCW",
+        "PL8dPuuaLjXtMuxfQl-TBfSHokgpbLvKX9",
         "C2",
-        "UC2L7vR43LKuBXXV2AentEMw",
-        "Luke's English Podcast",
-        "Unscripted Rambling (Long)",
-        "british",
-        ("listening", "longform", "idioms", "culture"),
-        "Spontaneous, dense native British monologues with colloquial flair.",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course: Geology",
+        "north_american",
+        ("listening", "science", "history"),
+        "Fast-paced 2026 earth science episodes dense with specialized terminology.",
     ),
     PlaylistSpec(
-        "PLbvnlSJNf_DbTn-7NIRn8gW2rj1KQsT8u",
+        "PL8dPuuaLjXtMLFBLgZgEDglkTrApbatwk",
         "C2",
-        "UC8pPDhxSn1nee70LRKJ0p3g",
-        "English Addict with Mr Duncan",
-        "Live Streams (Long)",
-        "british",
-        ("listening", "longform", "culture", "conversation"),
-        "Long unscripted British live broadcasts covering culture and idioms.",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course: Political Theory",
+        "north_american",
+        ("listening", "politics", "philosophy", "ideas"),
+        "High-density political theory lectures demanding sustained rapid parsing.",
     ),
     PlaylistSpec(
-        "PLYLEwH7oTUtg",
+        "PL8dPuuaLjXtNDV8GjzfScxgEe4OgIlh3c",
         "C2",
-        "UC8pPDhxSn1nee70LRKJ0p3g",
-        "English Addict with Mr Duncan",
-        "Full English Lessons",
-        "british",
-        ("listening", "idioms", "culture"),
-        "Comprehensive British English episodes steeped in wordplay.",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course: Religions",
+        "north_american",
+        ("listening", "history", "culture", "philosophy"),
+        "Rapid comparative history and culture lectures rich in nuance.",
     ),
     PlaylistSpec(
-        "PLbvnlSJNf_DbYzig2kYGtx_UtqsD7EYAc",
+        "UUX6b17PVsYBQ0ip5gyeme-Q",
         "C2",
-        "UC8pPDhxSn1nee70LRKJ0p3g",
-        "English Addict with Mr Duncan",
-        "Mr Duncan Explains Topics",
-        "british",
-        ("listening", "idioms", "culture", "cinema"),
-        "Nuanced cultural commentary exploring tricky idiomatic meaning.",
-    ),
-    PlaylistSpec(
-        "PLbvnlSJNf_DbsIVnI4jp9mmwDHbICa2_d",
-        "C2",
-        "UC8pPDhxSn1nee70LRKJ0p3g",
-        "English Addict with Mr Duncan",
-        "Live English Stream Archive (Long)",
-        "british",
-        ("listening", "longform", "culture", "conversation"),
-        "Archive of extended live unscripted British English broadcasts.",
-    ),
-    PlaylistSpec(
-        "PLD6t6ckHsruYbd2TIXMcD63uFXjyIpRhQ",
-        "C2",
-        "UCNbeSPp8RYKmHUliYBUDizg",
-        "Oxford Online English",
-        "IELTS & Academic Mastery",
-        "british",
-        ("listening", "exam", "career"),
-        "High-precision academic and exam-level listening preparation.",
+        "UCX6b17PVsYBQ0ip5gyeme-Q",
+        "Crash Course",
+        "Crash Course Latest Series",
+        "north_american",
+        ("listening", "science", "politics", "history"),
+        "Latest rapid-fire educational episodes across science, politics, and history.",
     ),
 )
-
-LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
 
 
 def sql_str(value: str) -> str:
@@ -611,97 +499,274 @@ def ts_str(value: str) -> str:
     return f"'{escaped}'"
 
 
-def fetch_playlist(spec: PlaylistSpec) -> tuple[PlaylistSpec, list[dict[str, object]]]:
+def is_title_eligible(title: str) -> bool:
+    clean = title.strip()
+    if not clean:
+        return False
+    lower = clean.lower()
+    if lower in ("deleted video", "private video"):
+        return False
+    return not any(pat in lower for pat in FORBIDDEN_TITLE_PATTERNS)
+
+
+def fetch_rss_dates(spec: PlaylistSpec) -> dict[str, str]:
+    """Return {video_id: iso_published_at} from official YouTube Atom RSS feed."""
+    if spec.playlist_id.startswith("UU"):
+        url = f"https://www.youtube.com/feeds/videos.xml?channel_id={spec.channel_id}"
+    else:
+        url = f"https://www.youtube.com/feeds/videos.xml?playlist_id={spec.playlist_id}"
+
+    dates: dict[str, str] = {}
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/atom+xml,application/xml"})
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            xml_bytes = resp.read()
+        root = ET.fromstring(xml_bytes)
+        for entry in root.findall("atom:entry", RSS_NS):
+            vid_el = entry.find("yt:videoId", RSS_NS)
+            pub_el = entry.find("atom:published", RSS_NS)
+            if vid_el is None or pub_el is None or not vid_el.text or not pub_el.text:
+                continue
+            vid = vid_el.text.strip()
+            pub = pub_el.text.strip()
+            if VIDEO_ID_RE.match(vid) and len(pub) >= 10:
+                # Normalize to UTC ISO-8601 string
+                if pub.endswith("Z") or "+" in pub[10:] or "-" in pub[10:]:
+                    dates[vid] = pub
+                else:
+                    dates[vid] = f"{pub}Z"
+    except Exception as ex:
+        print(f"WARN rss {spec.playlist_id}: {ex}", file=sys.stderr, flush=True)
+    return dates
+
+
+def check_oembed(video_id: str) -> bool:
+    url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return resp.status == 200
+        except urllib.error.HTTPError as err:
+            if err.code in (401, 403, 404):
+                return False
+            if attempt == 0:
+                continue
+            return False
+        except Exception:
+            if attempt == 0:
+                continue
+            return False
+    return False
+
+
+def fetch_playlist_candidates(spec: PlaylistSpec) -> tuple[PlaylistSpec, list[dict[str, object]]]:
     assert PLAYLIST_ID_RE.match(spec.playlist_id), f"Invalid playlist ID: {spec.playlist_id}"
+    rss_dates = fetch_rss_dates(spec)
+
     opts = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": True,
         "playlistend": MAX_PER_PLAYLIST_SCAN,
     }
-    videos: list[dict[str, object]] = []
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(
-            f"https://www.youtube.com/playlist?list={spec.playlist_id}",
-            download=False,
-        )
+    candidates: list[dict[str, object]] = []
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(
+                f"https://www.youtube.com/playlist?list={spec.playlist_id}",
+                download=False,
+            )
         entries = info.get("entries") or []
         for idx, entry in enumerate(entries):
             if not entry:
                 continue
             vid = str(entry.get("id") or "").strip()
             title = str(entry.get("title") or "").strip()
-            if not VIDEO_ID_RE.match(vid):
-                continue
-            lower_title = title.lower()
-            if (
-                not title
-                or "[deleted" in lower_title
-                or "[private" in lower_title
-                or "deleted video" == lower_title
-                or "private video" == lower_title
-                or "#shorts" in lower_title
-                or "#short " in lower_title
-            ):
+            if not VIDEO_ID_RE.match(vid) or not is_title_eligible(title):
                 continue
             raw_dur = entry.get("duration")
-            duration_sec: int | None = None
-            if isinstance(raw_dur, (int, float)) and raw_dur > 0:
-                rounded = int(round(raw_dur))
-                if rounded < 60:
-                    continue
-                duration_sec = rounded
+            if not isinstance(raw_dur, (int, float)):
+                continue
+            dur_sec = int(round(raw_dur))
+            if dur_sec < MIN_DURATION_SEC or dur_sec > MAX_DURATION_SEC:
+                continue
+            published_at = rss_dates.get(vid)
+            if not published_at or published_at < MIN_PUBLISHED_AT:
+                continue
             cleaned_title = re.sub(r"\s+", " ", title.replace("\x00", "")).strip()[:180]
-            videos.append(
+            candidates.append(
                 {
                     "youtube_video_id": vid,
                     "title": cleaned_title,
-                    "duration_sec": duration_sec,
+                    "duration_sec": dur_sec,
+                    "published_at": published_at,
                     "playlist_position": idx,
                     "spec": spec,
                 }
             )
-    return spec, videos
+    except Exception as ex:
+        print(f"WARN flat {spec.playlist_id}: {ex}", file=sys.stderr, flush=True)
+
+    return spec, candidates
 
 
-def build_migration_sql(
-    header_label: str,
-    specs: list[PlaylistSpec],
-    selected_videos: list[dict[str, object]],
-    levels: tuple[str, ...],
-) -> str:
+def build_migration_sql(selected_videos: list[dict[str, object]]) -> str:
     lines: list[str] = [
-        f"-- Curated English-Listening Playlist Seed ({header_label})",
-        "-- Generated by scripts/harvest_english_playlists.py from verified live YouTube playlists.",
+        "-- Listening Overhaul v2: 2023+ only, 5-35 min (300-2100s), curated 11-channel catalog",
+        "-- Generated by scripts/harvest_english_playlists.py from official RSS + oEmbed + flat playlists.",
         "-- Resolves channel/playlist UUIDs dynamically via subqueries (no hardcoded generated IDs).",
         "",
-        "insert into public.youtube_playlists (",
-        "  playlist_id,",
+        "-- 1. Allow both PL... playlists and UU... uploads playlists",
+        "alter table public.youtube_playlists drop constraint if exists youtube_playlists_playlist_id_check;",
+        "alter table public.youtube_playlists add constraint youtube_playlists_playlist_id_check",
+        "  check (playlist_id ~ '^(PL|UU)[A-Za-z0-9_-]{10,48}$');",
+        "",
+        "-- 2. Purge legacy cached clips & old catalog pool before tightening constraints",
+        "delete from public.listening_clips;",
+        "delete from public.listening_video_catalog;",
+        "update public.youtube_playlists set is_active = false, video_count = 0, last_fetched_at = null;",
+        "update public.youtube_channels set is_active = false;",
+        "",
+        "-- 3. Add published_at & verified_embeddable_at and enforce >= 2023 and 300-2100s checks",
+        "alter table public.listening_video_catalog",
+        "  add column if not exists published_at timestamptz not null default '2023-01-01T00:00:00Z'::timestamptz;",
+        "",
+        "alter table public.listening_video_catalog",
+        "  add column if not exists verified_embeddable_at timestamptz;",
+        "",
+        "alter table public.listening_video_catalog",
+        "  drop constraint if exists listening_video_catalog_duration_sec_check;",
+        "",
+        "alter table public.listening_video_catalog",
+        "  alter column duration_sec set not null;",
+        "",
+        "alter table public.listening_video_catalog",
+        "  add constraint listening_video_catalog_duration_sec_check",
+        "  check (duration_sec between 300 and 2100);",
+        "",
+        "alter table public.listening_video_catalog",
+        "  drop constraint if exists listening_video_catalog_published_at_check;",
+        "",
+        "alter table public.listening_video_catalog",
+        "  add constraint listening_video_catalog_published_at_check",
+        "  check (published_at >= '2023-01-01T00:00:00Z'::timestamptz);",
+        "",
+        "create index if not exists listening_video_catalog_published_idx",
+        "  on public.listening_video_catalog (cefr_level, is_active, published_at desc);",
+        "",
+        "alter table public.listening_clips",
+        "  add column if not exists published_at timestamptz;",
+        "",
+        "create index if not exists listening_clips_published_idx",
+        "  on public.listening_clips (verified_cefr, published_at desc);",
+        "",
+        "-- Needed for self-healing purge of blocked embeds by youtube-pipeline",
+        "grant delete on public.listening_clips to service_role;",
+        "",
+        "-- 4. Per-user watched video tracking with strict RLS",
+        "create table if not exists public.user_watched_videos (",
+        "  id uuid primary key default gen_random_uuid(),",
+        "  user_id uuid not null references public.profiles (id) on delete cascade,",
+        "  youtube_video_id text not null check (youtube_video_id ~ '^[A-Za-z0-9_-]{11}$'),",
+        "  cefr_level public.cefr_level_enum not null,",
+        "  is_watched boolean not null default true,",
+        "  watched_at timestamptz not null default now(),",
+        "  unique (user_id, youtube_video_id)",
+        ");",
+        "",
+        "create index if not exists user_watched_videos_user_id_idx",
+        "  on public.user_watched_videos (user_id, is_watched, watched_at desc);",
+        "",
+        "grant select, insert, update on public.user_watched_videos to authenticated;",
+        "",
+        "alter table public.user_watched_videos enable row level security;",
+        "alter table public.user_watched_videos force row level security;",
+        "",
+        "do $$ begin",
+        "  create policy user_watched_videos_select_own on public.user_watched_videos",
+        "    for select to authenticated",
+        "    using ((select auth.uid()) = user_id);",
+        "exception when duplicate_object then null; end $$;",
+        "",
+        "do $$ begin",
+        "  create policy user_watched_videos_insert_own on public.user_watched_videos",
+        "    for insert to authenticated",
+        "    with check ((select auth.uid()) = user_id);",
+        "exception when duplicate_object then null; end $$;",
+        "",
+        "do $$ begin",
+        "  create policy user_watched_videos_update_own on public.user_watched_videos",
+        "    for update to authenticated",
+        "    using ((select auth.uid()) = user_id)",
+        "    with check ((select auth.uid()) = user_id);",
+        "exception when duplicate_object then null; end $$;",
+        "",
+        "-- 5. Upsert the 11 curated channels",
+        "insert into public.youtube_channels (",
         "  channel_id,",
         "  title,",
-        "  channel_title,",
-        "  cefr_level,",
-        "  accent_region,",
         "  topic_tags,",
-        "  focus_summary,",
-        "  is_active",
+        "  accent_region,",
+        "  base_cefr_hint,",
+        "  is_active,",
+        "  last_fetched_at",
         ")",
         "values",
     ]
-    pl_rows: list[str] = []
-    for sp in specs:
-        pl_rows.append(
-            "  ("
-            f"{sql_str(sp.playlist_id)}, "
-            f"(select id from public.youtube_channels where channel_id = {sql_str(sp.channel_id)}), "
-            f"{sql_str(sp.title)}, "
-            f"{sql_str(sp.channel_title)}, "
-            f"{sql_str(sp.cefr_level)}::public.cefr_level_enum, "
-            f"{sql_str(sp.accent_region)}, "
-            f"{sql_text_array(sp.topic_tags)}, "
-            f"{sql_str(sp.focus_summary)}, "
-            "true)"
-        )
+
+    ch_rows = [
+        "  ("
+        f"{sql_str(ch.channel_id)}, "
+        f"{sql_str(ch.title)}, "
+        f"{sql_text_array(ch.topic_tags)}, "
+        f"{sql_str(ch.accent_region)}, "
+        f"{sql_str(ch.base_cefr_hint)}::public.cefr_level_enum, "
+        "true, null)"
+        for ch in CHANNEL_SPECS
+    ]
+    lines.append(",\n".join(ch_rows))
+    lines.extend(
+        [
+            "on conflict (channel_id) do update",
+            "set",
+            "  title = excluded.title,",
+            "  topic_tags = excluded.topic_tags,",
+            "  accent_region = excluded.accent_region,",
+            "  base_cefr_hint = excluded.base_cefr_hint,",
+            "  is_active = true,",
+            "  last_fetched_at = null;",
+            "",
+            "-- 6. Upsert curated playlists (last_fetched_at = null triggers first weekly API sync)",
+            "insert into public.youtube_playlists (",
+            "  playlist_id,",
+            "  channel_id,",
+            "  title,",
+            "  channel_title,",
+            "  cefr_level,",
+            "  accent_region,",
+            "  topic_tags,",
+            "  focus_summary,",
+            "  is_active,",
+            "  last_fetched_at",
+            ")",
+            "values",
+        ]
+    )
+
+    pl_rows = [
+        "  ("
+        f"{sql_str(sp.playlist_id)}, "
+        f"(select id from public.youtube_channels where channel_id = {sql_str(sp.channel_id)}), "
+        f"{sql_str(sp.title)}, "
+        f"{sql_str(sp.channel_title)}, "
+        f"{sql_str(sp.cefr_level)}::public.cefr_level_enum, "
+        f"{sql_str(sp.accent_region)}, "
+        f"{sql_text_array(sp.topic_tags)}, "
+        f"{sql_str(sp.focus_summary)}, "
+        "true, null)"
+        for sp in PLAYLIST_SPECS
+    ]
     lines.append(",\n".join(pl_rows))
     lines.extend(
         [
@@ -714,80 +779,87 @@ def build_migration_sql(
             "  accent_region = excluded.accent_region,",
             "  topic_tags = excluded.topic_tags,",
             "  focus_summary = excluded.focus_summary,",
-            "  is_active = true;",
+            "  is_active = true,",
+            "  last_fetched_at = null;",
             "",
         ]
     )
 
-    pl_idx_map = {sp.playlist_id: idx + 1 for idx, sp in enumerate(specs)}
-    cte_rows = ",\n".join(
-        f"    ({idx + 1}, {sql_str(sp.playlist_id)})" for idx, sp in enumerate(specs)
-    )
-    val_rows: list[str] = []
-    for item in selected_videos:
-        sp: PlaylistSpec = item["spec"]  # type: ignore[assignment]
-        dur = item["duration_sec"]
-        dur_sql = "null::int" if dur is None else str(int(dur))  # type: ignore[arg-type]
-        val_rows.append(
-            f"    ({pl_idx_map[sp.playlist_id]}, {sql_str(str(item['youtube_video_id']))}, "
-            f"{sql_str(str(item['title']))}, {dur_sql}, {int(item['playlist_position'])})"  # type: ignore[arg-type]
+    if selected_videos:
+        pl_idx_map = {sp.playlist_id: idx + 1 for idx, sp in enumerate(PLAYLIST_SPECS)}
+        cte_rows = ",\n".join(
+            f"    ({idx + 1}, {sql_str(sp.playlist_id)})"
+            for idx, sp in enumerate(PLAYLIST_SPECS)
+        )
+        val_rows = []
+        for item in selected_videos:
+            sp: PlaylistSpec = item["spec"]  # type: ignore[assignment]
+            val_rows.append(
+                f"    ({pl_idx_map[sp.playlist_id]}, {sql_str(str(item['youtube_video_id']))}, "
+                f"{sql_str(str(item['title']))}, {int(item['duration_sec'])}, "  # type: ignore[arg-type]
+                f"{sql_str(str(item['published_at']))}::timestamptz, {int(item['playlist_position'])})"  # type: ignore[arg-type]
+            )
+        lines.extend(
+            [
+                "-- 7. Seed RSS + oEmbed verified 2023+, 5-35 min catalog videos",
+                "with pl_map(idx, playlist_id) as (",
+                "  values",
+                cte_rows,
+                "),",
+                "v_data(pl_idx, youtube_video_id, title, duration_sec, published_at, playlist_position) as (",
+                "  values",
+                ",\n".join(val_rows),
+                ")",
+                "insert into public.listening_video_catalog (",
+                "  playlist_id,",
+                "  channel_id,",
+                "  youtube_video_id,",
+                "  title,",
+                "  channel_title,",
+                "  accent_region,",
+                "  cefr_level,",
+                "  duration_sec,",
+                "  published_at,",
+                "  verified_embeddable_at,",
+                "  playlist_position,",
+                "  topic_tags,",
+                "  is_active",
+                ")",
+                "select",
+                "  p.id,",
+                "  p.channel_id,",
+                "  v.youtube_video_id,",
+                "  v.title,",
+                "  p.channel_title,",
+                "  p.accent_region,",
+                "  p.cefr_level,",
+                "  v.duration_sec,",
+                "  v.published_at,",
+                "  now(),",
+                "  v.playlist_position,",
+                "  p.topic_tags,",
+                "  true",
+                "from v_data v",
+                "join pl_map m on m.idx = v.pl_idx",
+                "join public.youtube_playlists p on p.playlist_id = m.playlist_id",
+                "on conflict (youtube_video_id) do update",
+                "set",
+                "  playlist_id = excluded.playlist_id,",
+                "  channel_id = excluded.channel_id,",
+                "  title = excluded.title,",
+                "  channel_title = excluded.channel_title,",
+                "  accent_region = excluded.accent_region,",
+                "  cefr_level = excluded.cefr_level,",
+                "  duration_sec = excluded.duration_sec,",
+                "  published_at = excluded.published_at,",
+                "  verified_embeddable_at = now(),",
+                "  playlist_position = excluded.playlist_position,",
+                "  topic_tags = excluded.topic_tags,",
+                "  is_active = true;",
+                "",
+            ]
         )
 
-    lines.extend(
-        [
-            "with pl_map(idx, playlist_id) as (",
-            "  values",
-            cte_rows,
-            "),",
-            "v_data(pl_idx, youtube_video_id, title, duration_sec, playlist_position) as (",
-            "  values",
-            ",\n".join(val_rows),
-            ")",
-            "insert into public.listening_video_catalog (",
-            "  playlist_id,",
-            "  channel_id,",
-            "  youtube_video_id,",
-            "  title,",
-            "  channel_title,",
-            "  accent_region,",
-            "  cefr_level,",
-            "  duration_sec,",
-            "  playlist_position,",
-            "  topic_tags,",
-            "  is_active",
-            ")",
-            "select",
-            "  p.id,",
-            "  p.channel_id,",
-            "  v.youtube_video_id,",
-            "  v.title,",
-            "  p.channel_title,",
-            "  p.accent_region,",
-            "  p.cefr_level,",
-            "  v.duration_sec,",
-            "  v.playlist_position,",
-            "  p.topic_tags,",
-            "  true",
-            "from v_data v",
-            "join pl_map m on m.idx = v.pl_idx",
-            "join public.youtube_playlists p on p.playlist_id = m.playlist_id",
-            "on conflict (youtube_video_id) do update",
-            "set",
-            "  playlist_id = excluded.playlist_id,",
-            "  channel_id = excluded.channel_id,",
-            "  title = excluded.title,",
-            "  channel_title = excluded.channel_title,",
-            "  accent_region = excluded.accent_region,",
-            "  cefr_level = excluded.cefr_level,",
-            "  duration_sec = excluded.duration_sec,",
-            "  playlist_position = excluded.playlist_position,",
-            "  topic_tags = excluded.topic_tags,",
-            "  is_active = true;",
-            "",
-        ]
-    )
-
-    levels_sql = ", ".join(sql_str(lvl) for lvl in levels)
     lines.extend(
         [
             "update public.youtube_playlists p",
@@ -796,25 +868,79 @@ def build_migration_sql(
             "  from public.listening_video_catalog v",
             "  where v.playlist_id = p.id and v.is_active = true",
             ")",
-            f"where p.cefr_level in ({levels_sql});",
+            "where p.is_active = true;",
+            "",
+            "-- 8. Upgrade get_unseen_listening_clips RPC (same 3-arg signature)",
+            "create or replace function public.get_unseen_listening_clips(",
+            "  p_cefr public.cefr_level_enum,",
+            "  p_topic_tags text[] default array[]::text[],",
+            "  p_limit integer default 5",
+            ")",
+            "returns setof public.listening_clips",
+            "language plpgsql",
+            "security invoker",
+            "set search_path = ''",
+            "as $$",
+            "declare",
+            "  v_uid uuid := (select auth.uid());",
+            "begin",
+            "  if v_uid is null then",
+            "    raise exception 'Authentication required';",
+            "  end if;",
+            "",
+            "  return query",
+            "    select c.*",
+            "    from public.listening_clips c",
+            "    where c.verified_cefr = p_cefr",
+            "      and c.published_at >= '2023-01-01T00:00:00Z'::timestamptz",
+            "      and c.source_duration_sec between 300 and 2100",
+            "      and not exists (",
+            "        select 1",
+            "        from public.user_seen_items u",
+            "        where u.user_id = v_uid",
+            "          and u.item_kind = 'clip'",
+            "          and u.clip_id = c.id",
+            "      )",
+            "      and not exists (",
+            "        select 1",
+            "        from public.user_watched_videos w",
+            "        where w.user_id = v_uid",
+            "          and w.youtube_video_id = c.youtube_video_id",
+            "          and w.is_watched = true",
+            "      )",
+            "    order by",
+            "      coalesce(array_length(array(",
+            "        select unnest(c.topic_tags) intersect select unnest(p_topic_tags)",
+            "      ), 1), 0) desc,",
+            "      c.published_at desc,",
+            "      c.created_at desc",
+            "    limit greatest(1, least(p_limit, 25));",
+            "end;",
+            "$$;",
+            "",
+            "grant execute on function public.get_unseen_listening_clips(",
+            "  public.cefr_level_enum,",
+            "  text[],",
+            "  integer",
+            ") to authenticated;",
             "",
         ]
     )
     return "\n".join(lines)
 
 
-def build_ts_module(specs: list[PlaylistSpec], count_by_playlist: dict[str, int]) -> str:
+def build_ts_module(count_by_playlist: dict[str, int]) -> str:
     lines: list[str] = [
         "import type { CefrLevel, YouTubePlaylist } from '../domain/types';",
         "",
         "/**",
-        " * Curated dedicated English-listening YouTube playlists tagged strictly by CEFR level",
-        " * (A1-C2), including long-form lessons, podcasts, compilations, and live classes.",
+        " * Curated 2023+, 5-35 min English-listening YouTube playlists tagged strictly by CEFR level",
+        " * (A1-C2) across the 11 selected channels.",
         " * Generated by scripts/harvest_english_playlists.py.",
         " */",
         "export const CURATED_ENGLISH_PLAYLISTS: readonly YouTubePlaylist[] = [",
     ]
-    for sp in specs:
+    for sp in PLAYLIST_SPECS:
         count = count_by_playlist.get(sp.playlist_id, 0)
         tags_ts = ", ".join(ts_str(t) for t in sp.topic_tags)
         lines.extend(
@@ -850,94 +976,73 @@ def build_ts_module(specs: list[PlaylistSpec], count_by_playlist: dict[str, int]
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    print(f"Harvesting {len(PLAYLIST_SPECS)} curated playlists...", flush=True)
+    print(f"Harvesting {len(PLAYLIST_SPECS)} curated 2023+ (5-35 min) playlists...", flush=True)
 
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        fetched = list(pool.map(fetch_playlist, PLAYLIST_SPECS))
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        fetched = list(pool.map(fetch_playlist_candidates, PLAYLIST_SPECS))
 
     raw_by_playlist: dict[str, list[dict[str, object]]] = {}
-    for spec, vids in fetched:
-        raw_by_playlist[spec.playlist_id] = vids
+    for spec, items in fetched:
+        raw_by_playlist[spec.playlist_id] = items
 
-    seen_global: set[str] = set()
-    selected_by_level: dict[str, list[dict[str, object]]] = {lvl: [] for lvl in LEVELS}
+    # Global deduplication preserving playlist order and prioritizing A1->C2 assignment
+    deduped_items: list[dict[str, object]] = []
+    seen_ids: set[str] = set()
+    for sp in PLAYLIST_SPECS:
+        for item in raw_by_playlist.get(sp.playlist_id, []):
+            vid = str(item["youtube_video_id"])
+            if vid in seen_ids:
+                continue
+            seen_ids.add(vid)
+            deduped_items.append(item)
+
+    print(f"Verifying embeddability via YouTube oEmbed for {len(deduped_items)} videos...", flush=True)
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        embed_flags = list(pool.map(lambda it: check_oembed(str(it["youtube_video_id"])), deduped_items))
+
+    verified_videos = [it for it, ok in zip(deduped_items, embed_flags) if ok]
     count_by_playlist: dict[str, int] = {}
+    count_by_level: dict[str, int] = {lvl: 0 for lvl in LEVELS}
+    for item in verified_videos:
+        sp: PlaylistSpec = item["spec"]  # type: ignore[assignment]
+        count_by_playlist[sp.playlist_id] = count_by_playlist.get(sp.playlist_id, 0) + 1
+        count_by_level[sp.cefr_level] += 1
 
-    for lvl in LEVELS:
-        lvl_specs = [sp for sp in PLAYLIST_SPECS if sp.cefr_level == lvl]
-        # Build per-playlist unique candidate queues respecting global dedup.
-        queues: list[list[dict[str, object]]] = []
-        for sp in lvl_specs:
-            q: list[dict[str, object]] = []
-            for item in raw_by_playlist.get(sp.playlist_id, []):
-                vid = str(item["youtube_video_id"])
-                if vid in seen_global:
-                    continue
-                seen_global.add(vid)
-                q.append(item)
-            queues.append(q)
-
-        # Round-robin across playlists for balanced representation while preserving long videos.
-        picked: list[dict[str, object]] = []
-        pointers = [0] * len(queues)
-        while len(picked) < TARGET_VIDEOS_PER_LEVEL:
-            progressed = False
-            for qi, q in enumerate(queues):
-                if pointers[qi] < len(q):
-                    item = q[pointers[qi]]
-                    pointers[qi] += 1
-                    picked.append(item)
-                    sp = item["spec"]  # type: ignore[assignment]
-                    count_by_playlist[sp.playlist_id] = count_by_playlist.get(sp.playlist_id, 0) + 1
-                    progressed = True
-                    if len(picked) >= TARGET_VIDEOS_PER_LEVEL:
-                        break
-            if not progressed:
-                break
-
-        selected_by_level[lvl] = picked
-        long_cnt = sum(
-            1 for v in picked if isinstance(v["duration_sec"], int) and v["duration_sec"] >= 900
+    print("\n=== PER-PLAYLIST VERIFIED 2023+ (5-35m, oEmbed 200) ===")
+    for sp in PLAYLIST_SPECS:
+        print(
+            f"  {sp.cefr_level} | {sp.playlist_id:34s} | count={count_by_playlist.get(sp.playlist_id, 0):2d} | {sp.title}",
+            flush=True,
         )
-        print(f"Level {lvl}: {len(picked)} unique videos (15m+ long: {long_cnt})", flush=True)
-        if len(picked) < MIN_VIDEOS_PER_LEVEL:
-            print(
-                f"ERROR: Level {lvl} has {len(picked)} < {MIN_VIDEOS_PER_LEVEL} videos!",
-                file=sys.stderr,
-            )
-            return 1
 
-    # Write migrations 000010 (A1-B1) and 000011 (B2-C2)
-    mig_dir = repo_root / "supabase" / "migrations"
-    a1_b1_levels = ("A1", "A2", "B1")
-    b2_c2_levels = ("B2", "C1", "C2")
+    print("\n=== PER-CEFR SUMMARY ===")
+    below_min: list[str] = []
+    for lvl in LEVELS:
+        cnt = count_by_level[lvl]
+        print(f"  {lvl}: {cnt} verified seed videos", flush=True)
+        if cnt < MIN_SEED_PER_LEVEL:
+            below_min.append(f"{lvl}={cnt}")
 
-    a1_b1_specs = [sp for sp in PLAYLIST_SPECS if sp.cefr_level in a1_b1_levels]
-    b2_c2_specs = [sp for sp in PLAYLIST_SPECS if sp.cefr_level in b2_c2_levels]
-    a1_b1_vids = [v for lvl in a1_b1_levels for v in selected_by_level[lvl]]
-    b2_c2_vids = [v for lvl in b2_c2_levels for v in selected_by_level[lvl]]
-
-    m10_path = mig_dir / "20261229000010_seed_playlists_a1_b1.sql"
-    m11_path = mig_dir / "20261229000011_seed_playlists_b2_c2.sql"
+    mig_path = repo_root / "supabase" / "migrations" / "20261229000013_listening_v2_resources.sql"
     ts_path = repo_root / "src" / "data" / "curatedEnglishPlaylists.ts"
 
-    m10_sql = build_migration_sql("A1-B1", a1_b1_specs, a1_b1_vids, a1_b1_levels)
-    m11_sql = build_migration_sql("B2-C2", b2_c2_specs, b2_c2_vids, b2_c2_levels)
-    ts_code = build_ts_module(list(PLAYLIST_SPECS), count_by_playlist)
+    sql_content = build_migration_sql(verified_videos)
+    sql_bytes = len(sql_content.encode("utf-8"))
+    if sql_bytes >= MAX_SQL_BYTES:
+        print(f"ERROR: Generated SQL size {sql_bytes} >= {MAX_SQL_BYTES} bytes!", file=sys.stderr)
+        return 2
 
-    m10_path.write_text(m10_sql, encoding="utf-8")
-    m11_path.write_text(m11_sql, encoding="utf-8")
-    ts_path.write_text(ts_code, encoding="utf-8")
-
-    print(
-        f"Wrote {m10_path.name} ({len(m10_sql.encode('utf-8'))} bytes, {len(a1_b1_vids)} videos)",
-        flush=True,
-    )
-    print(
-        f"Wrote {m11_path.name} ({len(m11_sql.encode('utf-8'))} bytes, {len(b2_c2_vids)} videos)",
-        flush=True,
-    )
+    mig_path.write_text(sql_content, encoding="utf-8")
+    ts_path.write_text(build_ts_module(count_by_playlist), encoding="utf-8")
+    print(f"\nWrote {mig_path.name} ({sql_bytes} bytes, {len(verified_videos)} verified videos)", flush=True)
     print(f"Wrote {ts_path.name} ({len(PLAYLIST_SPECS)} playlists)", flush=True)
+
+    if below_min:
+        print(
+            f"ERROR: Levels below minimum {MIN_SEED_PER_LEVEL}: {', '.join(below_min)}",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 
