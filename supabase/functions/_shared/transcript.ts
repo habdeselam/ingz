@@ -330,6 +330,171 @@ export function rankDedicatedChannels(
   });
 }
 
+export const MIN_SOURCE_DURATION_SEC = 300;
+export const MAX_SOURCE_DURATION_SEC = 2100;
+export const MIN_PUBLISHED_AT_ISO = '2023-01-01T00:00:00Z';
+export const PLAYLIST_SYNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+const MIN_PUBLISHED_AT_MS = Date.parse(MIN_PUBLISHED_AT_ISO);
+
+const FORBIDDEN_TITLE_PATTERNS: readonly string[] = [
+  '#shorts',
+  '#short',
+  '[private',
+  '[deleted',
+  '24/7',
+  'live stream',
+  'members only',
+  'academy tour',
+  'black friday',
+  "inside rachel's english academy",
+  'in indonesian',
+  'in amharic',
+  'in bambara',
+  'in lingala',
+  'in korean',
+  'in vietnamese',
+];
+
+export function parseIso8601DurationSec(iso: string | null | undefined): number | null {
+  if (typeof iso !== 'string') return null;
+  const match = iso.trim().match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!match) return null;
+  const hours = match[1] ? Number(match[1]) : 0;
+  const minutes = match[2] ? Number(match[2]) : 0;
+  const seconds = match[3] ? Number(match[3]) : 0;
+  const total = hours * 3600 + minutes * 60 + seconds;
+  return Number.isFinite(total) && total > 0 ? total : null;
+}
+
+export function isTitleEligibleForListening(title: string): boolean {
+  const clean = title.trim();
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  if (lower === 'deleted video' || lower === 'private video') return false;
+  return !FORBIDDEN_TITLE_PATTERNS.some((pat) => lower.includes(pat));
+}
+
+export interface EligibleYoutubeVideo {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  durationSec: number;
+  publishedAt: string;
+}
+
+/**
+ * Filters YouTube Data API v3 `videos.list?part=snippet,contentDetails,status` items
+ * to strictly keep public, embeddable, non-live, 2023+, 5-35 min English-listening videos.
+ */
+export function filterEligibleYoutubeVideos(
+  videosListPayload: unknown,
+  options?: {
+    minDurationSec?: number;
+    maxDurationSec?: number;
+    minPublishedAtIso?: string;
+  },
+): EligibleYoutubeVideo[] {
+  const minDur = options?.minDurationSec ?? MIN_SOURCE_DURATION_SEC;
+  const maxDur = options?.maxDurationSec ?? MAX_SOURCE_DURATION_SEC;
+  const minPubMs = Date.parse(options?.minPublishedAtIso ?? MIN_PUBLISHED_AT_ISO);
+
+  const items =
+    videosListPayload &&
+    typeof videosListPayload === 'object' &&
+    Array.isArray((videosListPayload as { items?: unknown }).items)
+      ? ((videosListPayload as { items: unknown[] }).items as Array<{
+          id?: unknown;
+          snippet?: {
+            title?: unknown;
+            channelTitle?: unknown;
+            publishedAt?: unknown;
+            liveBroadcastContent?: unknown;
+          };
+          contentDetails?: { duration?: unknown };
+          status?: {
+            embeddable?: unknown;
+            privacyStatus?: unknown;
+            uploadStatus?: unknown;
+          };
+        }>)
+      : [];
+
+  const eligible: EligibleYoutubeVideo[] = [];
+  for (const item of items) {
+    if (typeof item.id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(item.id)) continue;
+    const status = item.status;
+    if (!status) continue;
+    if (status.embeddable !== true) continue;
+    if (status.privacyStatus !== 'public') continue;
+    if (status.uploadStatus === 'rejected' || status.uploadStatus === 'deleted') continue;
+
+    const snippet = item.snippet;
+    if (!snippet) continue;
+    if (snippet.liveBroadcastContent === 'live' || snippet.liveBroadcastContent === 'upcoming') {
+      continue;
+    }
+
+    const title = typeof snippet.title === 'string' ? decodeHtmlEntities(snippet.title).trim() : '';
+    if (!isTitleEligibleForListening(title)) continue;
+
+    const durationSec = parseIso8601DurationSec(
+      typeof item.contentDetails?.duration === 'string' ? item.contentDetails.duration : null,
+    );
+    if (durationSec === null || durationSec < minDur || durationSec > maxDur) continue;
+
+    const publishedRaw = typeof snippet.publishedAt === 'string' ? snippet.publishedAt.trim() : '';
+    const publishedMs = Date.parse(publishedRaw);
+    if (!publishedRaw || !Number.isFinite(publishedMs) || publishedMs < minPubMs) continue;
+
+    const channelTitle =
+      typeof snippet.channelTitle === 'string'
+        ? decodeHtmlEntities(snippet.channelTitle).trim()
+        : 'Speaker';
+
+    eligible.push({
+      videoId: item.id,
+      title: title.slice(0, 180),
+      channelTitle: channelTitle || 'Speaker',
+      durationSec,
+      publishedAt: new Date(publishedMs).toISOString(),
+    });
+  }
+
+  return eligible;
+}
+
+/**
+ * Builds a clean transcript covering the full video arc for LLM question generation.
+ * If the full transcript fits in maxChars, returns it intact; otherwise samples balanced
+ * contiguous opening (40%), middle (30%), and closing (30%) windows joined with " ... ".
+ */
+export function buildFullVideoQuestionTranscript(
+  segments: RawSegment[],
+  maxChars = 7500,
+): string {
+  const cleanedLines: string[] = [];
+  for (const seg of segments) {
+    const text = cleanSegmentText(seg.text);
+    if (text) cleanedLines.push(text);
+  }
+  const full = cleanedLines.join(' ').replace(/\s+/g, ' ').trim();
+  if (full.length <= maxChars) return full;
+
+  const sep = ' ... ';
+  const budget = Math.max(300, maxChars - sep.length * 2);
+  const headLen = Math.floor(budget * 0.4);
+  const midLen = Math.floor(budget * 0.3);
+  const tailLen = Math.max(100, budget - headLen - midLen);
+
+  const head = full.slice(0, headLen).trim();
+  const midStart = Math.max(headLen, Math.floor((full.length - midLen) / 2));
+  const mid = full.slice(midStart, midStart + midLen).trim();
+  const tail = full.slice(Math.max(midStart + midLen, full.length - tailLen)).trim();
+
+  return [head, mid, tail].filter(Boolean).join(sep);
+}
+
 export interface CatalogVideoRow {
   id: string;
   playlist_uuid: string;
@@ -342,6 +507,8 @@ export interface CatalogVideoRow {
   accent_region: string;
   cefr_level: string;
   duration_sec: number | null;
+  published_at: string | null;
+  verified_embeddable_at?: string | null;
   playlist_position: number;
   topic_tags: string[] | null;
   is_active: boolean;
@@ -350,8 +517,8 @@ export interface CatalogVideoRow {
 }
 
 /**
- * Deterministically selects curated playlist videos strictly matching targetCefr.
- * - Filters strictly to row.cefr_level === targetCefr, active, transcript-available, non-excluded.
+ * Deterministically selects curated playlist videos strictly matching targetCefr,
+ * duration 300-2100s (5-35 min), and publish date >= 2023-01-01.
  * - If requestedPlaylistIds is non-empty, keeps only rows from those playlists.
  * - Interleaves round-robin across playlists sorted by least-recently-served (null first),
  *   then playlist_position ascending (zero randomness).
@@ -376,6 +543,17 @@ export function selectCatalogCandidates(
   const filtered = rows.filter((row) => {
     if (!row.is_active || row.transcript_unavailable) return false;
     if (row.cefr_level.toUpperCase() !== target) return false;
+    if (
+      row.duration_sec === null ||
+      row.duration_sec < MIN_SOURCE_DURATION_SEC ||
+      row.duration_sec > MAX_SOURCE_DURATION_SEC
+    ) {
+      return false;
+    }
+    const pubMs = row.published_at ? Date.parse(row.published_at) : Number.NaN;
+    if (!Number.isFinite(pubMs) || pubMs < MIN_PUBLISHED_AT_MS) {
+      return false;
+    }
     if (excludeSet.has(row.youtube_video_id)) return false;
     if (requestedSet && !requestedSet.has(row.playlist_external_id)) return false;
     return true;

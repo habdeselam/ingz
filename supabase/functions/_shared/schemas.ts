@@ -357,12 +357,14 @@ export const TtsRequestSchema = z
 
 export const YoutubePipelineRequestSchema = z
   .object({
+    action: z.enum(['fetch_clip', 'sync_playlists']).optional().default('fetch_clip'),
+    force_sync: z.boolean().optional().default(false),
     channel_ids: z
       .array(z.string().regex(/^UC[A-Za-z0-9_-]{22}$/))
       .max(10)
       .optional(),
     playlist_ids: z
-      .array(z.string().regex(/^PL[A-Za-z0-9_-]{10,48}$/))
+      .array(z.string().regex(/^(PL|UU)[A-Za-z0-9_-]{10,48}$/))
       .max(10)
       .optional(),
     interest: z.string().trim().min(2).max(60).optional(),

@@ -16,17 +16,22 @@ import {
 } from '../_shared/schemas.ts';
 import {
   buildFallbackListeningQuestions,
+  buildFullVideoQuestionTranscript,
   buildTranscriptJobStatusRequest,
   buildTranscriptRequest,
   decodeHtmlEntities,
+  filterEligibleYoutubeVideos,
   isWatchHtmlEmbeddable,
+  MAX_SOURCE_DURATION_SEC,
+  MIN_PUBLISHED_AT_ISO,
+  MIN_SOURCE_DURATION_SEC,
+  parseIso8601DurationSec,
   parseTranscriptSegments,
   parseYoutubeVideoStatusEmbeddable,
-  rankDedicatedChannels,
+  PLAYLIST_SYNC_TTL_MS,
   selectCatalogCandidates,
   slice45to90,
   type CatalogVideoRow,
-  type DedicatedChannelRow,
   type RawSegment,
   type SlicedEdgeTranscript,
 } from '../_shared/transcript.ts';
@@ -38,6 +43,8 @@ interface CandidateMeta {
   playlistUuid: string | null;
   playlistTitle: string | null;
   sourceDurationSec: number | null;
+  publishedAt: string | null;
+  verifiedEmbeddableAt: string | null;
   catalogCefr: string | null;
   fromCatalog: boolean;
   speakerLabel: string;
@@ -57,6 +64,7 @@ interface ClipRow {
   end_sec: number;
   duration_sec: number;
   source_duration_sec?: number | null;
+  published_at?: string | null;
   transcript_text: string;
   transcript_segments: RawSegment[] | null;
   transcript_source: 'third_party_api';
@@ -75,101 +83,13 @@ interface ClipRow {
 interface PlaylistMetaRow {
   id: string;
   playlist_id: string;
+  channel_id: string | null;
   title: string;
+  channel_title: string;
   cefr_level: string;
   accent_region: string;
-}
-
-const TRANSIENT_LLM_STATUSES = new Set([429, 500, 502, 503, 504]);
-const LLM_FETCH_TIMEOUT_MS = 8_000;
-const TRANSCRIPT_FETCH_TIMEOUT_MS = 10_000;
-const EMBED_CHECK_TIMEOUT_MS = 6_000;
-
-async function filterEmbeddableVideoIds(
-  videoIds: string[],
-  youtubeApiKey: string | undefined,
-): Promise<{ embeddableIds: Set<string>; blockedIds: string[] }> {
-  const uniqueIds = Array.from(new Set(videoIds)).slice(0, 50);
-  if (uniqueIds.length === 0) {
-    return { embeddableIds: new Set(), blockedIds: [] };
-  }
-
-  if (youtubeApiKey) {
-    try {
-      const statusUrl = `https://www.googleapis.com/youtube/v3/videos?part=status&id=${encodeURIComponent(uniqueIds.join(','))}&key=${encodeURIComponent(youtubeApiKey)}`;
-      const statusRes = await fetch(statusUrl, {
-        signal: AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS),
-      });
-      if (statusRes.ok) {
-        const statusJson = (await statusRes.json().catch(() => null)) as unknown;
-        return parseYoutubeVideoStatusEmbeddable(uniqueIds, statusJson);
-      }
-      console.error('youtube-pipeline:embed_status_api_failed', statusRes.status);
-    } catch {
-      console.error('youtube-pipeline:embed_status_api_timeout');
-    }
-  }
-
-  const embeddableIds = new Set<string>();
-  const blockedIds: string[] = [];
-  const sampleToProbe = uniqueIds.slice(0, 6);
-  const probeSet = new Set(sampleToProbe);
-
-  await Promise.all(
-    sampleToProbe.map(async (vid) => {
-      try {
-        const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; CadenceCoach/1.0)',
-            'Accept-Language': 'en-US,en;q=0.9',
-          },
-          signal: AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS),
-        });
-        if (!res.ok) {
-          embeddableIds.add(vid);
-          return;
-        }
-        const html = await res.text();
-        const check = isWatchHtmlEmbeddable(html);
-        if (check === false) {
-          blockedIds.push(vid);
-        } else {
-          embeddableIds.add(vid);
-        }
-      } catch {
-        embeddableIds.add(vid);
-      }
-    }),
-  );
-
-  for (const vid of uniqueIds) {
-    if (!probeSet.has(vid)) {
-      embeddableIds.add(vid);
-    }
-  }
-
-  return { embeddableIds, blockedIds };
-}
-
-async function deactivateBlockedVideos(
-  admin: ReturnType<typeof createServiceWriteClient>,
-  blockedIds: string[],
-): Promise<void> {
-  if (blockedIds.length === 0) return;
-  const { error: catErr } = await admin
-    .from('listening_video_catalog')
-    .update({ is_active: false })
-    .in('youtube_video_id', blockedIds);
-  if (catErr) {
-    console.error('youtube-pipeline:deactivate_catalog_failed', catErr.code ?? 'db_error');
-  }
-  const { error: clipErr } = await admin
-    .from('listening_clips')
-    .delete()
-    .in('youtube_video_id', blockedIds);
-  if (clipErr) {
-    console.error('youtube-pipeline:purge_clips_failed', clipErr.code ?? 'db_error');
-  }
+  topic_tags: string[] | null;
+  last_fetched_at: string | null;
 }
 
 interface QuestionRow {
@@ -182,13 +102,28 @@ interface QuestionRow {
   model_used: string;
 }
 
+const TRANSIENT_LLM_STATUSES = new Set([429, 500, 502, 503, 504]);
+const LLM_FETCH_TIMEOUT_MS = 12_000;
+const TRANSCRIPT_FETCH_TIMEOUT_MS = 10_000;
+const EMBED_CHECK_TIMEOUT_MS = 6_000;
+const YOUTUBE_API_TIMEOUT_MS = 8_000;
 const SUPADATA_MIN_INTERVAL_MS = 1100;
 const MAX_LIVE_TRANSCRIPT_ATTEMPTS = 4;
 const ASYNC_JOB_MAX_POLLS = 3;
 const ASYNC_JOB_POLL_INTERVAL_MS = 1200;
+const AUTO_SYNC_MAX_PLAYLISTS = 2;
+
+const MIN_PUBLISHED_AT_MS = Date.parse(MIN_PUBLISHED_AT_ISO);
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isFreshTimestamp(iso: string | null | undefined, ttlMs: number): boolean {
+  if (!iso) return false;
+  const parsedMs = Date.parse(iso);
+  if (!Number.isFinite(parsedMs)) return false;
+  return Date.now() - parsedMs < ttlMs;
 }
 
 function parseRetryAfterMs(headerValue: string | null): number {
@@ -287,6 +222,278 @@ function extractEdgeReductionWindows(segments: RawSegment[], clipStartSec: numbe
   return out;
 }
 
+async function syncPlaylistsFromYouTubeApi(
+  admin: ReturnType<typeof createServiceWriteClient>,
+  playlists: PlaylistMetaRow[],
+  youtubeApiKey: string,
+  options?: { maxPagesPerPlaylist?: number },
+): Promise<{ syncedPlaylists: number; upsertedVideos: number; skippedVideos: number }> {
+  const maxPages = Math.max(1, Math.min(2, options?.maxPagesPerPlaylist ?? 1));
+  let syncedPlaylists = 0;
+  let upsertedVideos = 0;
+  let skippedVideos = 0;
+
+  for (const pl of playlists) {
+    const collectedIds: string[] = [];
+    const positionById = new Map<string, number>();
+    let pageToken: string | undefined;
+    let stopEarly = false;
+
+    for (let page = 0; page < maxPages; page += 1) {
+      const params = new URLSearchParams({
+        part: 'snippet,contentDetails',
+        playlistId: pl.playlist_id,
+        maxResults: '50',
+        key: youtubeApiKey,
+      });
+      if (pageToken) {
+        params.set('pageToken', pageToken);
+      }
+
+      let plRes: Response;
+      try {
+        plRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/playlistItems?${params.toString()}`,
+          { signal: AbortSignal.timeout(YOUTUBE_API_TIMEOUT_MS) },
+        );
+      } catch {
+        console.error('youtube-pipeline:playlist_items_timeout', pl.playlist_id);
+        break;
+      }
+
+      if (!plRes.ok) {
+        console.error('youtube-pipeline:playlist_items_failed', plRes.status, pl.playlist_id);
+        break;
+      }
+
+      const plJson = (await plRes.json().catch(() => null)) as {
+        nextPageToken?: unknown;
+        items?: Array<{
+          snippet?: {
+            position?: unknown;
+            publishedAt?: unknown;
+          };
+          contentDetails?: {
+            videoId?: unknown;
+            videoPublishedAt?: unknown;
+          };
+        }>;
+      } | null;
+
+      const items = plJson?.items ?? [];
+      if (items.length === 0) break;
+
+      let olderCount = 0;
+      for (const item of items) {
+        const videoId =
+          typeof item.contentDetails?.videoId === 'string' ? item.contentDetails.videoId : '';
+        if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) continue;
+
+        const pubRaw =
+          typeof item.contentDetails?.videoPublishedAt === 'string'
+            ? item.contentDetails.videoPublishedAt
+            : typeof item.snippet?.publishedAt === 'string'
+              ? item.snippet.publishedAt
+              : '';
+        const pubMs = pubRaw ? Date.parse(pubRaw) : Number.NaN;
+        if (Number.isFinite(pubMs) && pubMs < MIN_PUBLISHED_AT_MS) {
+          olderCount += 1;
+          continue;
+        }
+
+        if (!positionById.has(videoId)) {
+          const pos =
+            typeof item.snippet?.position === 'number' && Number.isFinite(item.snippet.position)
+              ? Math.max(0, Math.floor(item.snippet.position))
+              : collectedIds.length;
+          positionById.set(videoId, pos);
+          collectedIds.push(videoId);
+        }
+      }
+
+      if (olderCount === items.length) {
+        stopEarly = true;
+      }
+      pageToken =
+        !stopEarly && typeof plJson?.nextPageToken === 'string' && plJson.nextPageToken.length > 0
+          ? plJson.nextPageToken
+          : undefined;
+      if (!pageToken) break;
+    }
+
+    const nowIso = new Date().toISOString();
+    let playlistUpserted = 0;
+
+    for (let i = 0; i < collectedIds.length; i += 50) {
+      const batch = collectedIds.slice(i, i + 50);
+      const vidParams = new URLSearchParams({
+        part: 'snippet,contentDetails,status',
+        id: batch.join(','),
+        key: youtubeApiKey,
+      });
+
+      let vidRes: Response;
+      try {
+        vidRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?${vidParams.toString()}`, {
+          signal: AbortSignal.timeout(YOUTUBE_API_TIMEOUT_MS),
+        });
+      } catch {
+        console.error('youtube-pipeline:videos_list_timeout', pl.playlist_id);
+        continue;
+      }
+
+      if (!vidRes.ok) {
+        console.error('youtube-pipeline:videos_list_failed', vidRes.status, pl.playlist_id);
+        continue;
+      }
+
+      const vidJson = (await vidRes.json().catch(() => null)) as unknown;
+      const eligible = filterEligibleYoutubeVideos(vidJson, {
+        minDurationSec: MIN_SOURCE_DURATION_SEC,
+        maxDurationSec: MAX_SOURCE_DURATION_SEC,
+        minPublishedAtIso: MIN_PUBLISHED_AT_ISO,
+      });
+
+      skippedVideos += Math.max(0, batch.length - eligible.length);
+      if (eligible.length === 0) continue;
+
+      const upsertRows = eligible.map((v) => ({
+        playlist_id: pl.id,
+        channel_id: pl.channel_id,
+        youtube_video_id: v.videoId,
+        title: v.title,
+        channel_title: pl.channel_title || v.channelTitle,
+        accent_region: pl.accent_region || 'international',
+        cefr_level: pl.cefr_level,
+        duration_sec: v.durationSec,
+        published_at: v.publishedAt,
+        verified_embeddable_at: nowIso,
+        playlist_position: positionById.get(v.videoId) ?? 0,
+        topic_tags: pl.topic_tags && pl.topic_tags.length > 0 ? pl.topic_tags : ['listening'],
+        is_active: true,
+      }));
+
+      const { error: upErr } = await admin
+        .from('listening_video_catalog')
+        .upsert(upsertRows, { onConflict: 'youtube_video_id', ignoreDuplicates: true });
+      if (upErr) {
+        console.error('youtube-pipeline:catalog_sync_upsert_failed', upErr.code ?? 'db_error');
+      } else {
+        playlistUpserted += upsertRows.length;
+      }
+    }
+
+    const { count: activeCount } = await admin
+      .from('listening_video_catalog')
+      .select('id', { count: 'exact', head: true })
+      .eq('playlist_id', pl.id)
+      .eq('is_active', true);
+
+    const { error: plTouchErr } = await admin
+      .from('youtube_playlists')
+      .update({
+        last_fetched_at: nowIso,
+        video_count: activeCount ?? 0,
+      })
+      .eq('id', pl.id);
+    if (plTouchErr) {
+      console.error('youtube-pipeline:playlist_sync_touch_failed', plTouchErr.code ?? 'db_error');
+    }
+
+    syncedPlaylists += 1;
+    upsertedVideos += playlistUpserted;
+  }
+
+  return { syncedPlaylists, upsertedVideos, skippedVideos };
+}
+
+async function filterEmbeddableVideoIds(
+  videoIds: string[],
+  youtubeApiKey: string | undefined,
+): Promise<{ embeddableIds: Set<string>; blockedIds: string[] }> {
+  const uniqueIds = Array.from(new Set(videoIds)).slice(0, 50);
+  if (uniqueIds.length === 0) {
+    return { embeddableIds: new Set(), blockedIds: [] };
+  }
+
+  if (youtubeApiKey) {
+    try {
+      const statusUrl = `https://www.googleapis.com/youtube/v3/videos?part=status&id=${encodeURIComponent(uniqueIds.join(','))}&key=${encodeURIComponent(youtubeApiKey)}`;
+      const statusRes = await fetch(statusUrl, {
+        signal: AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS),
+      });
+      if (statusRes.ok) {
+        const statusJson = (await statusRes.json().catch(() => null)) as unknown;
+        return parseYoutubeVideoStatusEmbeddable(uniqueIds, statusJson);
+      }
+      console.error('youtube-pipeline:embed_status_api_failed', statusRes.status);
+    } catch {
+      console.error('youtube-pipeline:embed_status_api_timeout');
+    }
+  }
+
+  const embeddableIds = new Set<string>();
+  const blockedIds: string[] = [];
+  const sampleToProbe = uniqueIds.slice(0, 6);
+  const probeSet = new Set(sampleToProbe);
+
+  await Promise.all(
+    sampleToProbe.map(async (vid) => {
+      try {
+        const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; CadenceCoach/1.0)',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          embeddableIds.add(vid);
+          return;
+        }
+        const html = await res.text();
+        const check = isWatchHtmlEmbeddable(html);
+        if (check === false) {
+          blockedIds.push(vid);
+        } else {
+          embeddableIds.add(vid);
+        }
+      } catch {
+        embeddableIds.add(vid);
+      }
+    }),
+  );
+
+  for (const vid of uniqueIds) {
+    if (!probeSet.has(vid)) {
+      embeddableIds.add(vid);
+    }
+  }
+
+  return { embeddableIds, blockedIds };
+}
+
+async function deactivateBlockedVideos(
+  admin: ReturnType<typeof createServiceWriteClient>,
+  blockedIds: string[],
+): Promise<void> {
+  if (blockedIds.length === 0) return;
+  const { error: catErr } = await admin
+    .from('listening_video_catalog')
+    .update({ is_active: false })
+    .in('youtube_video_id', blockedIds);
+  if (catErr) {
+    console.error('youtube-pipeline:deactivate_catalog_failed', catErr.code ?? 'db_error');
+  }
+  const { error: clipErr } = await admin
+    .from('listening_clips')
+    .delete()
+    .in('youtube_video_id', blockedIds);
+  if (clipErr) {
+    console.error('youtube-pipeline:purge_clips_failed', clipErr.code ?? 'db_error');
+  }
+}
+
 function serializeClip(
   clipRow: ClipRow,
   fallbackSegments: RawSegment[],
@@ -309,6 +516,7 @@ function serializeClip(
       clipRow.source_duration_sec !== null && clipRow.source_duration_sec !== undefined
         ? Number(clipRow.source_duration_sec)
         : null,
+    publishedAt: clipRow.published_at ?? null,
     playlistId: clipRow.playlist_id ?? null,
     playlistTitle,
     transcriptText: clipRow.transcript_text,
@@ -384,6 +592,7 @@ async function generateVerifiedQuestions(params: {
   title: string;
   wpm: number;
   durationSec: number;
+  sourceDurationSec: number | null;
   transcriptText: string;
   llmSecret: string;
   targetCefr: string;
@@ -401,7 +610,10 @@ async function generateVerifiedQuestions(params: {
   let last404Model = activeModel;
 
   const baseSystemPrompt = [
-    'Assess BOTH WPM and slang/idiom density to assign verifiedCefr (A1-C2), and generate 2-5 implicit-meaning listening questions plus summaryPrompt.',
+    'You are an English listening examiner creating comprehension questions strictly grounded in the provided video transcript.',
+    'Assess BOTH WPM and slang/idiom density to assign verifiedCefr (A1-C2).',
+    `Generate 3 to 4 video-specific implicit-meaning questions calibrated to ${params.targetCefr} that directly reference concrete facts, arguments, examples, or speaker attitude from THIS transcript (never generic filler questions that could apply to any video).`,
+    'Write a specific summaryPrompt asking the learner to summarize the core claim or example from this video.',
     buildSchemaPromptAppendix('listening_questions'),
   ].join('\n\n');
 
@@ -434,8 +646,10 @@ async function generateVerifiedQuestions(params: {
               content: JSON.stringify({
                 videoId: params.videoId,
                 title: params.title,
+                targetCefr: params.targetCefr,
                 wpm: params.wpm,
-                durationSec: params.durationSec,
+                sliceDurationSec: params.durationSec,
+                sourceDurationSec: params.sourceDurationSec,
                 transcriptText: params.transcriptText,
               }),
             },
@@ -593,11 +807,48 @@ Deno.serve(async (req: Request) => {
     const youtubeApiKey = Deno.env.get('YOUTUBE_API_KEY');
     const llmApiKey = Deno.env.get('LLM_API_KEY');
 
+    const admin = createServiceWriteClient();
+
+    // Weekly playlist sync action (uses 1-unit playlistItems.list + videos.list ONLY)
+    if (parsed.data.action === 'sync_playlists') {
+      if (!youtubeApiKey) {
+        throw new HttpError(503, 'service_unavailable', 'YOUTUBE_API_KEY is not configured.');
+      }
+      let syncQuery = admin
+        .from('youtube_playlists')
+        .select(
+          'id, playlist_id, channel_id, title, channel_title, cefr_level, accent_region, topic_tags, last_fetched_at',
+        )
+        .eq('is_active', true);
+
+      if (parsed.data.target_cefr) {
+        syncQuery = syncQuery.eq('cefr_level', parsed.data.target_cefr);
+      }
+      if (parsed.data.playlist_ids && parsed.data.playlist_ids.length > 0) {
+        syncQuery = syncQuery.in('playlist_id', parsed.data.playlist_ids);
+      }
+
+      const { data: syncRows, error: syncErr } = await syncQuery;
+      if (syncErr) {
+        console.error('youtube-pipeline:sync_query_failed', syncErr.code ?? 'db_error');
+        throw new HttpError(502, 'storage_read_failed', 'Failed to load curated playlists.');
+      }
+
+      const allPlaylists = (syncRows ?? []) as PlaylistMetaRow[];
+      const targetPlaylists = parsed.data.force_sync
+        ? allPlaylists
+        : allPlaylists.filter((pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS));
+
+      const stats = await syncPlaylistsFromYouTubeApi(admin, targetPlaylists, youtubeApiKey, {
+        maxPagesPerPlaylist: 2,
+      });
+      return jsonResponse(stats, 200, corsHeaders);
+    }
+
     if (!llmApiKey) {
       throw new HttpError(503, 'service_unavailable', 'LLM_API_KEY is not configured.');
     }
 
-    const admin = createServiceWriteClient();
     const interest = parsed.data.interest?.trim().toLowerCase();
     const targetCefr = parsed.data.target_cefr ?? 'B2';
     const excludeSet = new Set(parsed.data.exclude_video_ids ?? []);
@@ -622,6 +873,17 @@ Deno.serve(async (req: Request) => {
       for (const row of (seenClipVideos ?? []) as Array<{ youtube_video_id: string }>) {
         excludeSet.add(row.youtube_video_id);
       }
+    }
+
+    // Also exclude videos explicitly marked watched by this user (RLS-scoped).
+    const { data: watchedRows } = await supabase
+      .from('user_watched_videos')
+      .select('youtube_video_id')
+      .eq('user_id', user.id)
+      .eq('is_watched', true)
+      .limit(500);
+    for (const row of (watchedRows ?? []) as Array<{ youtube_video_id: string }>) {
+      excludeSet.add(row.youtube_video_id);
     }
 
     // 1. DB cache-first path for explicit video_id requests
@@ -655,12 +917,9 @@ Deno.serve(async (req: Request) => {
           .limit(1)
           .maybeSingle();
 
-        if (existingQData) {
-          return jsonResponse(
-            buildCachedResponse(existingClip, existingQData as QuestionRow),
-            200,
-            corsHeaders,
-          );
+        const existingQ = existingQData as QuestionRow | null;
+        if (existingQ && existingQ.model_used !== 'deterministic-fallback') {
+          return jsonResponse(buildCachedResponse(existingClip, existingQ), 200, corsHeaders);
         }
 
         const { validated, modelUsed } = await generateVerifiedQuestions({
@@ -668,6 +927,11 @@ Deno.serve(async (req: Request) => {
           title: existingClip.title,
           wpm: Number(existingClip.wpm),
           durationSec: Number(existingClip.duration_sec),
+          sourceDurationSec:
+            existingClip.source_duration_sec !== null &&
+            existingClip.source_duration_sec !== undefined
+              ? Number(existingClip.source_duration_sec)
+              : null,
           transcriptText: existingClip.transcript_text,
           llmSecret: llmApiKey,
           targetCefr,
@@ -675,7 +939,7 @@ Deno.serve(async (req: Request) => {
         });
 
         const cacheHash = await sha256Hex(
-          `lq:${existingClip.youtube_video_id}:${existingClip.start_sec}:${existingClip.end_sec}:${existingClip.verified_cefr}:${targetCefr}`,
+          `lq:v2:${existingClip.youtube_video_id}:${existingClip.start_sec}:${existingClip.end_sec}:${existingClip.verified_cefr}:${targetCefr}`,
         );
         const { data: qRow, error: qError } = await admin
           .from('listening_questions')
@@ -729,19 +993,36 @@ Deno.serve(async (req: Request) => {
     };
 
     if (parsed.data.video_id) {
-      let title = 'Real English Clip';
+      let title = 'Real English Video';
       let speakerLabel = 'Speaker';
+      let sourceDurationSec: number | null = null;
+      let publishedAt: string | null = null;
       if (youtubeApiKey) {
-        const metaRes = await fetch(
-          `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${encodeURIComponent(parsed.data.video_id)}&key=${youtubeApiKey}`,
-        );
-        if (metaRes.ok) {
-          const metaJson = (await metaRes.json()) as {
-            items?: Array<{ snippet?: { title?: string; channelTitle?: string } }>;
-          };
-          const snippet = metaJson.items?.[0]?.snippet;
-          if (snippet?.title) title = decodeHtmlEntities(snippet.title);
-          if (snippet?.channelTitle) speakerLabel = decodeHtmlEntities(snippet.channelTitle);
+        try {
+          const metaRes = await fetch(
+            `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${encodeURIComponent(parsed.data.video_id)}&key=${encodeURIComponent(youtubeApiKey)}`,
+            { signal: AbortSignal.timeout(YOUTUBE_API_TIMEOUT_MS) },
+          );
+          if (metaRes.ok) {
+            const metaJson = (await metaRes.json()) as {
+              items?: Array<{
+                snippet?: { title?: string; channelTitle?: string; publishedAt?: string };
+                contentDetails?: { duration?: string };
+              }>;
+            };
+            const firstItem = metaJson.items?.[0];
+            if (firstItem?.snippet?.title) title = decodeHtmlEntities(firstItem.snippet.title);
+            if (firstItem?.snippet?.channelTitle) {
+              speakerLabel = decodeHtmlEntities(firstItem.snippet.channelTitle);
+            }
+            if (firstItem?.snippet?.publishedAt) {
+              const pubMs = Date.parse(firstItem.snippet.publishedAt);
+              if (Number.isFinite(pubMs)) publishedAt = new Date(pubMs).toISOString();
+            }
+            sourceDurationSec = parseIso8601DurationSec(firstItem?.contentDetails?.duration);
+          }
+        } catch {
+          console.error('youtube-pipeline:explicit_video_meta_timeout', parsed.data.video_id);
         }
       }
       candidates.push({
@@ -750,7 +1031,9 @@ Deno.serve(async (req: Request) => {
         channelUuid: null,
         playlistUuid: null,
         playlistTitle: null,
-        sourceDurationSec: null,
+        sourceDurationSec,
+        publishedAt,
+        verifiedEmbeddableAt: null,
         catalogCefr: null,
         fromCatalog: false,
         speakerLabel,
@@ -758,10 +1041,12 @@ Deno.serve(async (req: Request) => {
         topicTags: interest ? [interest] : ['general'],
       });
     } else {
-      // 2. Catalog-first: pull strictly from curated playlists matching targetCefr (incl. long videos).
+      // 2. Catalog-first: pull strictly from curated playlists matching targetCefr (2023+, 5-35 min)
       let playlistQuery = admin
         .from('youtube_playlists')
-        .select('id, playlist_id, title, cefr_level, accent_region')
+        .select(
+          'id, playlist_id, channel_id, title, channel_title, cefr_level, accent_region, topic_tags, last_fetched_at',
+        )
         .eq('cefr_level', targetCefr)
         .eq('is_active', true);
 
@@ -775,6 +1060,19 @@ Deno.serve(async (req: Request) => {
       }
 
       const matchedPlaylists = (playlistRows ?? []) as PlaylistMetaRow[];
+
+      // Automatic weekly refresh (max 2 stale playlists, 1 page each) via 1-unit playlistItems.list
+      if (youtubeApiKey && matchedPlaylists.length > 0) {
+        const stalePlaylists = matchedPlaylists
+          .filter((pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS))
+          .slice(0, AUTO_SYNC_MAX_PLAYLISTS);
+        if (stalePlaylists.length > 0) {
+          await syncPlaylistsFromYouTubeApi(admin, stalePlaylists, youtubeApiKey, {
+            maxPagesPerPlaylist: 1,
+          });
+        }
+      }
+
       const playlistByUuid = new Map(matchedPlaylists.map((p) => [p.id, p]));
 
       if (matchedPlaylists.length > 0) {
@@ -782,14 +1080,17 @@ Deno.serve(async (req: Request) => {
         let catalogQuery = admin
           .from('listening_video_catalog')
           .select(
-            'id, playlist_id, channel_id, youtube_video_id, title, channel_title, accent_region, cefr_level, duration_sec, playlist_position, topic_tags, is_active, transcript_unavailable, last_served_at',
+            'id, playlist_id, channel_id, youtube_video_id, title, channel_title, accent_region, cefr_level, duration_sec, published_at, verified_embeddable_at, playlist_position, topic_tags, is_active, transcript_unavailable, last_served_at',
           )
           .eq('cefr_level', targetCefr)
           .eq('is_active', true)
           .eq('transcript_unavailable', false)
+          .gte('duration_sec', MIN_SOURCE_DURATION_SEC)
+          .lte('duration_sec', MAX_SOURCE_DURATION_SEC)
+          .gte('published_at', MIN_PUBLISHED_AT_ISO)
           .in('playlist_id', playlistUuids)
           .order('last_served_at', { ascending: true, nullsFirst: true })
-          .order('playlist_position', { ascending: true })
+          .order('published_at', { ascending: false })
           .limit(80);
 
         if (parsed.data.channel_ids && parsed.data.channel_ids.length > 0) {
@@ -820,6 +1121,8 @@ Deno.serve(async (req: Request) => {
           accent_region: string;
           cefr_level: string;
           duration_sec: number | null;
+          published_at: string | null;
+          verified_embeddable_at: string | null;
           playlist_position: number;
           topic_tags: string[] | null;
           is_active: boolean;
@@ -840,6 +1143,8 @@ Deno.serve(async (req: Request) => {
             accent_region: row.accent_region || pl.accent_region || 'international',
             cefr_level: row.cefr_level,
             duration_sec: row.duration_sec,
+            published_at: row.published_at,
+            verified_embeddable_at: row.verified_embeddable_at,
             playlist_position: row.playlist_position,
             topic_tags: row.topic_tags,
             is_active: row.is_active,
@@ -863,6 +1168,8 @@ Deno.serve(async (req: Request) => {
             playlistUuid: row.playlist_uuid,
             playlistTitle: row.playlist_title,
             sourceDurationSec: row.duration_sec,
+            publishedAt: row.published_at,
+            verifiedEmbeddableAt: row.verified_embeddable_at ?? null,
             catalogCefr: row.cefr_level,
             fromCatalog: true,
             speakerLabel: row.channel_title,
@@ -873,131 +1180,43 @@ Deno.serve(async (req: Request) => {
         );
       }
 
-      // 3. Channel-level fallback ONLY when the curated catalog has 0 rows for targetCefr.
-      if (candidates.length === 0) {
-        if (!youtubeApiKey) {
-          throw new HttpError(
-            404,
-            'no_candidates',
-            `No curated ${targetCefr} English-listening playlist videos are available yet.`,
-          );
-        }
-
-        const { data: channelRows, error: channelError } = await admin
-          .from('youtube_channels')
-          .select('id, channel_id, title, topic_tags, accent_region, base_cefr_hint, last_fetched_at')
-          .eq('is_active', true);
-
-        if (channelError) {
-          console.error('youtube-pipeline:channel_query_failed', channelError.code ?? 'db_error');
-        }
-
-        const strictLevelChannels = ((channelRows ?? []) as DedicatedChannelRow[]).filter(
-          (ch) => (ch.base_cefr_hint ?? '').toUpperCase() === targetCefr,
-        );
-        const orderedChannels = rankDedicatedChannels(strictLevelChannels, {
-          targetCefr,
-          interest,
-          requestedChannelIds: parsed.data.channel_ids,
-        });
-
-        if (orderedChannels.length === 0) {
-          throw new HttpError(
-            404,
-            'no_candidates',
-            `No active ${targetCefr} dedicated English-learning channels matched.`,
-          );
-        }
-
-        // Use YouTube Data API v3 strictly for metadata search within level-matched channels (no duration cap).
-        const runSearch = async (channel: DedicatedChannelRow, mode: 'listening' | 'popular') => {
-          const params = new URLSearchParams({
-            part: 'snippet',
-            type: 'video',
-            channelId: channel.channel_id,
-            videoEmbeddable: 'true',
-            videoCaption: 'closedCaption',
-            relevanceLanguage: 'en',
-            maxResults: String(Math.max(parsed.data.max_candidates, 8)),
-            key: youtubeApiKey,
-          });
-          if (mode === 'listening') {
-            params.set('q', 'listening');
-            params.set('order', 'relevance');
-          } else {
-            params.set('order', 'viewCount');
-          }
-
-          const searchRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/search?${params.toString()}`,
-          );
-          if (!searchRes.ok) {
-            console.error('youtube-pipeline:search_failed', searchRes.status, channel.channel_id);
-            throw new HttpError(502, 'upstream_youtube_error', 'YouTube metadata lookup failed.');
-          }
-          const searchJson = (await searchRes.json()) as {
-            items?: Array<{
-              id?: { videoId?: string };
-              snippet?: { title?: string; channelTitle?: string };
-            }>;
-          };
-          return (searchJson.items ?? [])
-            .filter((item) => Boolean(item.id?.videoId))
-            .map((item) => ({
-              videoId: item.id!.videoId!,
-              title: decodeHtmlEntities(item.snippet?.title ?? 'English Listening Lesson'),
-              channelUuid: channel.id,
-              playlistUuid: null,
-              playlistTitle: null,
-              sourceDurationSec: null,
-              catalogCefr: targetCefr,
-              fromCatalog: false,
-              speakerLabel:
-                channel.title || decodeHtmlEntities(item.snippet?.channelTitle ?? 'Speaker'),
-              accentRegion: channel.accent_region ?? 'international',
-              topicTags:
-                channel.topic_tags && channel.topic_tags.length > 0
-                  ? channel.topic_tags
-                  : [interest ?? 'listening'],
-            }));
-        };
-
-        for (const ch of orderedChannels.slice(0, 3)) {
-          const beforeCount = candidates.length;
-          pushCandidates(await runSearch(ch, 'listening'));
-          if (candidates.length - beforeCount < 3) {
-            pushCandidates(await runSearch(ch, 'popular'));
-          }
-          if (candidates.length >= 4) break;
-        }
-      }
-
       if (candidates.length === 0) {
         throw new HttpError(
           404,
           'no_candidates',
-          `No embeddable ${targetCefr} English-listening videos matched the selected playlist.`,
+          `No unseen 2023+ (5-35 min) ${targetCefr} videos matched the selected playlist.`,
         );
       }
     }
 
-    // Verify all candidates allow public embedded playback and self-heal blocked rows.
-    const embedCheck = await filterEmbeddableVideoIds(
-      candidates.map((c) => c.videoId),
-      youtubeApiKey,
-    );
-    if (embedCheck.blockedIds.length > 0) {
-      await deactivateBlockedVideos(admin, embedCheck.blockedIds);
+    // Trust catalog videos verified embeddable within 7 days (zero daily API latency/quota burn).
+    const needsEmbedCheck = candidates
+      .filter((c) => !isFreshTimestamp(c.verifiedEmbeddableAt, PLAYLIST_SYNC_TTL_MS))
+      .map((c) => c.videoId);
+    if (needsEmbedCheck.length > 0) {
+      const embedCheck = await filterEmbeddableVideoIds(needsEmbedCheck, youtubeApiKey);
+      if (embedCheck.blockedIds.length > 0) {
+        await deactivateBlockedVideos(admin, embedCheck.blockedIds);
+      }
+      const blockedSet = new Set(embedCheck.blockedIds);
+      const embeddableCandidates = candidates.filter((c) => !blockedSet.has(c.videoId));
+      candidates.length = 0;
+      candidates.push(...embeddableCandidates);
+
+      const verifiedNow = Array.from(embedCheck.embeddableIds);
+      if (verifiedNow.length > 0) {
+        await admin
+          .from('listening_video_catalog')
+          .update({ verified_embeddable_at: new Date().toISOString() })
+          .in('youtube_video_id', verifiedNow);
+      }
     }
-    const embeddableCandidates = candidates.filter((c) => embedCheck.embeddableIds.has(c.videoId));
-    candidates.length = 0;
-    candidates.push(...embeddableCandidates);
 
     if (candidates.length === 0) {
       throw new HttpError(
         404,
         'no_candidates',
-        `No embeddable ${targetCefr} English-listening videos were available in the selected playlist.`,
+        `No embeddable 2023+ (5-35 min) ${targetCefr} videos were available in the selected playlist.`,
       );
     }
 
@@ -1028,6 +1247,7 @@ Deno.serve(async (req: Request) => {
     const isSupadata = transcriptApiUrl.includes('supadata.ai');
     let chosenCandidate: CandidateMeta | null = null;
     let sliced: SlicedEdgeTranscript | null = null;
+    let fullTranscriptText = '';
     let rateLimited = false;
     let upstreamErrorCount = 0;
     let lastUpstreamStatus = 0;
@@ -1162,6 +1382,7 @@ Deno.serve(async (req: Request) => {
       if (maybeSlice) {
         chosenCandidate = candidate;
         sliced = maybeSlice;
+        fullTranscriptText = buildFullVideoQuestionTranscript(rawSegments, 7500) || maybeSlice.text;
         break;
       }
     }
@@ -1180,7 +1401,8 @@ Deno.serve(async (req: Request) => {
           .limit(1)
           .maybeSingle();
 
-        if (qData) {
+        const cachedQ = qData as QuestionRow | null;
+        if (cachedQ && cachedQ.model_used !== 'deterministic-fallback') {
           if (fallbackClip.channel_id) {
             const { error: touchErr } = await admin
               .from('youtube_channels')
@@ -1190,11 +1412,7 @@ Deno.serve(async (req: Request) => {
               console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
             }
           }
-          return jsonResponse(
-            buildCachedResponse(fallbackClip, qData as QuestionRow),
-            200,
-            corsHeaders,
-          );
+          return jsonResponse(buildCachedResponse(fallbackClip, cachedQ), 200, corsHeaders);
         }
 
         const { validated, modelUsed } = await generateVerifiedQuestions({
@@ -1202,6 +1420,11 @@ Deno.serve(async (req: Request) => {
           title: fallbackClip.title,
           wpm: Number(fallbackClip.wpm),
           durationSec: Number(fallbackClip.duration_sec),
+          sourceDurationSec:
+            fallbackClip.source_duration_sec !== null &&
+            fallbackClip.source_duration_sec !== undefined
+              ? Number(fallbackClip.source_duration_sec)
+              : null,
           transcriptText: fallbackClip.transcript_text,
           llmSecret: llmApiKey,
           targetCefr,
@@ -1209,7 +1432,7 @@ Deno.serve(async (req: Request) => {
         });
 
         const cacheHash = await sha256Hex(
-          `lq:${fallbackClip.youtube_video_id}:${fallbackClip.start_sec}:${fallbackClip.end_sec}:${fallbackClip.verified_cefr}:${targetCefr}`,
+          `lq:v2:${fallbackClip.youtube_video_id}:${fallbackClip.start_sec}:${fallbackClip.end_sec}:${fallbackClip.verified_cefr}:${targetCefr}`,
         );
         const { data: qRow, error: qError } = await admin
           .from('listening_questions')
@@ -1290,7 +1513,8 @@ Deno.serve(async (req: Request) => {
       title: chosenCandidate.title,
       wpm,
       durationSec: sliced.durationSec,
-      transcriptText: sliced.text,
+      sourceDurationSec: chosenCandidate.sourceDurationSec,
+      transcriptText: fullTranscriptText,
       llmSecret: llmApiKey,
       targetCefr,
       catalogCefr: chosenCandidate.catalogCefr,
@@ -1302,7 +1526,7 @@ Deno.serve(async (req: Request) => {
       `clip:${chosenCandidate.videoId}:${sliced.startSec}:${sliced.endSec}:${assignedCefr}`,
     );
     const cacheHash = await sha256Hex(
-      `lq:${chosenCandidate.videoId}:${sliced.startSec}:${sliced.endSec}:${assignedCefr}:${targetCefr}`,
+      `lq:v2:${chosenCandidate.videoId}:${sliced.startSec}:${sliced.endSec}:${assignedCefr}:${targetCefr}`,
     );
 
     // Do NOT pass generated column `duration_sec` on insert/upsert.
@@ -1319,7 +1543,8 @@ Deno.serve(async (req: Request) => {
           start_sec: sliced.startSec,
           end_sec: sliced.endSec,
           source_duration_sec: chosenCandidate.sourceDurationSec,
-          transcript_text: sliced.text,
+          published_at: chosenCandidate.publishedAt,
+          transcript_text: fullTranscriptText,
           transcript_segments: sliced.segments,
           transcript_source: 'third_party_api',
           wpm,
@@ -1374,15 +1599,6 @@ Deno.serve(async (req: Request) => {
         console.error('youtube-pipeline:catalog_touch_failed', catTouchErr.code ?? 'db_error');
       }
     }
-    if (chosenCandidate.playlistUuid) {
-      const { error: plTouchErr } = await admin
-        .from('youtube_playlists')
-        .update({ last_fetched_at: nowIso })
-        .eq('id', chosenCandidate.playlistUuid);
-      if (plTouchErr) {
-        console.error('youtube-pipeline:playlist_touch_failed', plTouchErr.code ?? 'db_error');
-      }
-    }
     if (chosenCandidate.channelUuid) {
       const { error: touchErr } = await admin
         .from('youtube_channels')
@@ -1423,7 +1639,7 @@ Deno.serve(async (req: Request) => {
         endSec: sliced.endSec,
         durationSec: sliced.durationSec,
         wpm,
-        transcriptText: sliced.text,
+        transcriptText: fullTranscriptText,
         segments: sliced.segments,
         ...validatedData,
         modelUsed: activeModel,
