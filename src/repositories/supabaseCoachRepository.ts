@@ -15,6 +15,7 @@ import type {
   UserProfile,
   UserSeenItem,
   YouTubeChannel,
+  YouTubePlaylist,
 } from '../domain/types';
 import { isUuid } from '../lib/hash';
 import { RepositoryError } from './errors';
@@ -131,6 +132,11 @@ function mapListeningClip(row: Record<string, unknown>): ListeningClip {
     startSec: Number(row.start_sec),
     endSec: Number(row.end_sec),
     durationSec: Number(row.duration_sec),
+    sourceDurationSec:
+      row.source_duration_sec !== null && row.source_duration_sec !== undefined
+        ? Number(row.source_duration_sec)
+        : null,
+    playlistId: (row.playlist_id as string | null) ?? null,
     transcriptText: row.transcript_text as string,
     transcriptSegments: (row.transcript_segments as ListeningClip['transcriptSegments']) ?? [],
     transcriptSource: row.transcript_source as ListeningClip['transcriptSource'],
@@ -565,6 +571,32 @@ export class SupabaseCoachRepository implements CoachRepository {
         focusSummary: focusByChannelId.get(channelId),
       };
     });
+  }
+
+  public async getListeningPlaylistsByCefr(cefr: CefrLevel): Promise<YouTubePlaylist[]> {
+    const { data, error } = await this.client
+      .from('youtube_playlists')
+      .select(
+        'id, playlist_id, channel_id, title, channel_title, cefr_level, accent_region, topic_tags, focus_summary, video_count',
+      )
+      .eq('cefr_level', cefr)
+      .eq('is_active', true)
+      .order('video_count', { ascending: false });
+    if (error) {
+      throw new RepositoryError('getListeningPlaylistsByCefr', error.message, { cause: error });
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: row.id as string,
+      playlistId: row.playlist_id as string,
+      channelId: (row.channel_id as string | null) ?? null,
+      title: row.title as string,
+      channelTitle: row.channel_title as string,
+      cefrLevel: (row.cefr_level as CefrLevel) ?? cefr,
+      accentRegion: (row.accent_region as string) ?? 'international',
+      topicTags: (row.topic_tags as string[]) ?? [],
+      focusSummary: (row.focus_summary as string) ?? '',
+      videoCount: Number(row.video_count ?? 0),
+    }));
   }
 
   public async getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]> {

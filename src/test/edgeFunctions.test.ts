@@ -11,17 +11,23 @@ import {
 import {
   buildSchemaPromptAppendix,
   EmbedRequestSchema,
+  ListeningQuestionsOutputSchema,
   stripJsonFences,
   SttRequestSchema,
   TtsRequestSchema,
   YoutubePipelineRequestSchema,
 } from '../../supabase/functions/_shared/schemas';
 import {
+  buildFallbackListeningQuestions,
   buildTranscriptJobStatusRequest,
   buildTranscriptRequest,
+  isWatchHtmlEmbeddable,
   parseTranscriptSegments,
+  parseYoutubeVideoStatusEmbeddable,
   rankDedicatedChannels,
+  selectCatalogCandidates,
   slice45to90,
+  type CatalogVideoRow,
   type DedicatedChannelRow,
 } from '../../supabase/functions/_shared/transcript';
 
@@ -148,6 +154,7 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
       'listening_questions',
       'slang_check',
       'listening_verify',
+      'speaking_prompt',
     ] as const;
     for (const task of tasks) {
       const appendix = buildSchemaPromptAppendix(task);
@@ -158,6 +165,8 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(buildSchemaPromptAppendix('writing_diff')).toContain('"conversational"');
     expect(buildSchemaPromptAppendix('listening_questions')).toContain('"difficultyVerification"');
     expect(buildSchemaPromptAppendix('slang_check')).toContain('"slangDensityScore"');
+    expect(buildSchemaPromptAppendix('speaking_prompt')).toContain('"angleLabel"');
+    expect(buildSchemaPromptAppendix('speaking_prompt')).toContain('"talkingPoints"');
   });
 
   it('normalizes 3072-d MRL vectors to unit-norm 384-d and rejects invalid embeddings', () => {
@@ -376,5 +385,203 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
       'English with Lucy',
       'Speak English With Vanessa',
     ]);
+  });
+
+  it('validates playlist_ids, strictly isolates catalog selection by CEFR, skips long-video intros, and retries LLM 503', () => {
+    expect(
+      YoutubePipelineRequestSchema.safeParse({
+        playlist_ids: ['PLcetZ6gSk96-FECmH9l7Vlx5VDigvgZpt'],
+        target_cefr: 'B1',
+      }).success,
+    ).toBe(true);
+    expect(
+      YoutubePipelineRequestSchema.safeParse({
+        playlist_ids: ['BAD_PLAYLIST'],
+      }).success,
+    ).toBe(false);
+
+    const catalogRows: CatalogVideoRow[] = [
+      {
+        id: 'c1',
+        playlist_uuid: 'pu1',
+        playlist_external_id: 'PLaaaaaaaaaaaaaaaaaa',
+        playlist_title: 'B2 Playlist One',
+        channel_uuid: 'cu1',
+        youtube_video_id: 'vid00000001',
+        title: 'B2 Video 1',
+        channel_title: 'Vanessa',
+        accent_region: 'north_american',
+        cefr_level: 'B2',
+        duration_sec: 1800,
+        playlist_position: 0,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+      {
+        id: 'c2',
+        playlist_uuid: 'pu2',
+        playlist_external_id: 'PLbbbbbbbbbbbbbbbbbb',
+        playlist_title: 'B2 Playlist Two',
+        channel_uuid: 'cu2',
+        youtube_video_id: 'vid00000002',
+        title: 'B2 Video 2',
+        channel_title: 'Greg',
+        accent_region: 'british',
+        cefr_level: 'B2',
+        duration_sec: 2400,
+        playlist_position: 0,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+      {
+        id: 'c3',
+        playlist_uuid: 'pu1',
+        playlist_external_id: 'PLaaaaaaaaaaaaaaaaaa',
+        playlist_title: 'B2 Playlist One',
+        channel_uuid: 'cu1',
+        youtube_video_id: 'vid00000003',
+        title: 'B2 Video 3',
+        channel_title: 'Vanessa',
+        accent_region: 'north_american',
+        cefr_level: 'B2',
+        duration_sec: 1200,
+        playlist_position: 1,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: '2026-12-28T10:00:00Z',
+      },
+      {
+        id: 'c4',
+        playlist_uuid: 'pu3',
+        playlist_external_id: 'PLcccccccccccccccccc',
+        playlist_title: 'A1 Playlist',
+        channel_uuid: 'cu3',
+        youtube_video_id: 'vid00000004',
+        title: 'A1 Should Be Excluded',
+        channel_title: 'VOA',
+        accent_region: 'north_american',
+        cefr_level: 'A1',
+        duration_sec: 600,
+        playlist_position: 0,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+    ];
+
+    const pickedB2 = selectCatalogCandidates(catalogRows, { targetCefr: 'B2', limit: 10 });
+    expect(pickedB2.map((r) => r.youtube_video_id)).toEqual([
+      'vid00000001',
+      'vid00000002',
+      'vid00000003',
+    ]);
+    const filteredPlaylist = selectCatalogCandidates(catalogRows, {
+      targetCefr: 'B2',
+      requestedPlaylistIds: ['PLbbbbbbbbbbbbbbbbbb'],
+    });
+    expect(filteredPlaylist.map((r) => r.youtube_video_id)).toEqual(['vid00000002']);
+
+    // Long (>5m) videos skip the first 30s promo/intro bumper.
+    const longSegs = Array.from({ length: 40 }, (_, i) => ({
+      text: `Spoken sentence number ${i} inside a long English listening lesson with natural rhythm.`,
+      startSec: i * 10,
+      durationSec: 10,
+    }));
+    const longSlice = slice45to90(longSegs);
+    expect(longSlice).not.toBeNull();
+    expect(longSlice!.startSec).toBeGreaterThanOrEqual(30);
+    expect(longSlice!.durationSec).toBeGreaterThanOrEqual(45);
+    expect(longSlice!.durationSec).toBeLessThanOrEqual(90);
+
+    // 503/429 transient fallback + retry wired in both LLM Edge Functions.
+    for (const relPath of ['youtube-pipeline/index.ts', 'grade-attempt/index.ts']) {
+      const src = readEdge(relPath);
+      expect(src).toContain('TRANSIENT_LLM_STATUSES');
+      expect(src).toContain('503');
+      expect(src).toContain('resolveFallbackModelName');
+      expect(src).toContain('transientRetries');
+    }
+  });
+
+  it('uses RLS-scoped user_seen_items, fetch timeouts, and schema-valid deterministic fallback questions when LLM returns 503', () => {
+    const fallback = buildFallbackListeningQuestions({
+      title: 'Everyday English Café Conversation',
+      wpm: 142,
+      durationSec: 65,
+      transcriptText:
+        'A lot of learners try to figure out every single word, which does not make sense in real fast conversations.',
+      targetCefr: 'B2',
+      catalogCefr: 'B2',
+    });
+
+    const parsed = ListeningQuestionsOutputSchema.safeParse(fallback);
+    expect(parsed.success).toBe(true);
+    expect(fallback.difficultyVerification.verifiedCefr).toBe('B2');
+    expect(fallback.difficultyVerification.idiomCount).toBe(3);
+    expect(fallback.difficultyVerification.idiomsFound).toEqual(
+      expect.arrayContaining(['a lot of', 'figure out', 'make sense']),
+    );
+    expect(fallback.questions).toHaveLength(3);
+    for (const q of fallback.questions) {
+      expect(q.options).toHaveLength(4);
+    }
+
+    const ytSrc = readEdge('youtube-pipeline/index.ts');
+    expect(ytSrc).toContain("supabase\n      .from('user_seen_items')");
+    expect(ytSrc).not.toContain("admin\n      .from('user_seen_items')");
+    expect(ytSrc).toContain('AbortSignal.timeout');
+    expect(ytSrc).toContain('buildFallbackListeningQuestions');
+    expect(ytSrc).toContain('deterministic-fallback');
+  });
+
+  it('filters non-embeddable or private YouTube videos and wires catalog self-healing in youtube-pipeline', () => {
+    const statusParsed = parseYoutubeVideoStatusEmbeddable(
+      ['vid_ok', 'vid_no_embed', 'vid_private', 'vid_deleted', 'vid_missing'],
+      {
+        items: [
+          {
+            id: 'vid_ok',
+            status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+          },
+          {
+            id: 'vid_no_embed',
+            status: { embeddable: false, privacyStatus: 'public', uploadStatus: 'processed' },
+          },
+          {
+            id: 'vid_private',
+            status: { embeddable: true, privacyStatus: 'private', uploadStatus: 'processed' },
+          },
+          {
+            id: 'vid_deleted',
+            status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'deleted' },
+          },
+        ],
+      },
+    );
+    expect(Array.from(statusParsed.embeddableIds)).toEqual(['vid_ok']);
+    expect(statusParsed.blockedIds).toEqual([
+      'vid_no_embed',
+      'vid_private',
+      'vid_deleted',
+      'vid_missing',
+    ]);
+
+    expect(
+      isWatchHtmlEmbeddable('"playabilityStatus":{"status":"OK"},"playableInEmbed":true'),
+    ).toBe(true);
+    expect(
+      isWatchHtmlEmbeddable('"playabilityStatus":{"status":"OK"},"playableInEmbed":false'),
+    ).toBe(false);
+    expect(isWatchHtmlEmbeddable('"playabilityStatus":{"status":"UNPLAYABLE"}')).toBe(false);
+
+    const ytSrc = readEdge('youtube-pipeline/index.ts');
+    expect(ytSrc).toContain('filterEmbeddableVideoIds');
+    expect(ytSrc).toContain('deactivateBlockedVideos');
   });
 });

@@ -96,6 +96,8 @@ export function PlacementFlow() {
   const [loadingClip, setLoadingClip] = useState(true);
   const [clipError, setClipError] = useState<string | null>(null);
   const [clipRetryTick, setClipRetryTick] = useState(0);
+  const excludedVideoIdsRef = useRef<string[]>([]);
+  const autoSkipCountRef = useRef(0);
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [listeningSummary, setListeningSummary] = useState('');
@@ -222,10 +224,14 @@ export function PlacementFlow() {
             profileId,
             'B2',
             activeInterests,
-            1,
+            5,
           );
-          if (unseen[0]) {
-            chosen = unseen[0];
+          const excludedSet = new Set(excludedVideoIdsRef.current);
+          const availableUnseen = unseen.find(
+            (item) => item.verifiedCefr === 'B2' && !excludedSet.has(item.youtubeVideoId),
+          );
+          if (availableUnseen) {
+            chosen = availableUnseen;
             const qRes = await runtime.youtube.generateQuestions(chosen, 'B2');
             if (active && qRes.data.questions.length > 0) {
               setDiagnosticQuestions(qRes.data.questions);
@@ -235,6 +241,7 @@ export function PlacementFlow() {
             const ingested = await runtime.youtube.ingestLiveClip({
               interest: primaryInterest,
               targetCefr: 'B2',
+              excludeVideoIds: excludedVideoIdsRef.current.slice(-20),
             });
             chosen = ingested.clip;
             if (active && ingested.questionSet.questions.length > 0) {
@@ -557,6 +564,21 @@ export function PlacementFlow() {
                   speakerLabel={clip.speakerLabel}
                   accentRegion={clip.accentRegion}
                   offlineMode={isOfflineMode}
+                  onVideoUnavailable={(badVideoId) => {
+                    if (!excludedVideoIdsRef.current.includes(badVideoId)) {
+                      excludedVideoIdsRef.current = [...excludedVideoIdsRef.current, badVideoId];
+                    }
+                    if (autoSkipCountRef.current < 3) {
+                      autoSkipCountRef.current += 1;
+                      setClip(null);
+                      setClipRetryTick((prev) => prev + 1);
+                    } else {
+                      setClip(null);
+                      setClipError(
+                        'This YouTube video blocked embedded playback. Click Retry loading clip for another video.',
+                      );
+                    }
+                  }}
                 />
               ) : (
                 <div className="rounded-[22px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] p-6 sm:p-7 space-y-4">
@@ -583,7 +605,10 @@ export function PlacementFlow() {
                   <Button
                     variant="vermilion"
                     size="sm"
-                    onClick={() => setClipRetryTick((prev) => prev + 1)}
+                    onClick={() => {
+                      autoSkipCountRef.current = 0;
+                      setClipRetryTick((prev) => prev + 1);
+                    }}
                   >
                     <RefreshCw size={14} strokeWidth={2.25} aria-hidden="true" />
                     <span>Retry loading clip</span>

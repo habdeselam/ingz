@@ -12,6 +12,7 @@ import type {
   UserProfile,
   UserSeenItem,
   YouTubeChannel,
+  YouTubePlaylist,
 } from '../domain/types';
 
 export interface PlacementLevelUpdate {
@@ -79,6 +80,7 @@ export interface CoachRepository {
 
   // Anti-redundancy & listening catalog/caches
   getActiveYouTubeChannels(): Promise<YouTubeChannel[]>;
+  getListeningPlaylistsByCefr(cefr: CefrLevel): Promise<YouTubePlaylist[]>;
   getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]>;
   addSeenItem(item: UserSeenItem): Promise<UserSeenItem>;
   checkPromptRedundancy(

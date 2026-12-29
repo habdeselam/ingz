@@ -1,3 +1,4 @@
+import { getCuratedPlaylistsForCefr } from '../data/curatedEnglishPlaylists';
 import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
 import type {
   ActiveChunk,
@@ -13,6 +14,7 @@ import type {
   UserProfile,
   UserSeenItem,
   YouTubeChannel,
+  YouTubePlaylist,
 } from '../domain/types';
 import { mockDb } from '../lib/mockDb';
 import { cosineSimilarity } from '../services/adapters/embeddingAdapter';
@@ -127,6 +129,10 @@ export class MockCoachRepository implements CoachRepository {
     }));
   }
 
+  public async getListeningPlaylistsByCefr(cefr: CefrLevel): Promise<YouTubePlaylist[]> {
+    return getCuratedPlaylistsForCefr(cefr);
+  }
+
   public async getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]> {
     return mockDb.getSeenItems(userId, skill);
   }
@@ -176,10 +182,8 @@ export class MockCoachRepository implements CoachRepository {
     const interestSet = new Set(topicTags.map((t) => t.toLowerCase()));
     return mockDb
       .getSnapshot()
-      .listeningClips.filter((clip) => !seenClipIds.has(clip.id))
+      .listeningClips.filter((clip) => !seenClipIds.has(clip.id) && clip.verifiedCefr === cefr)
       .sort((a, b) => {
-        if (a.verifiedCefr === cefr && b.verifiedCefr !== cefr) return -1;
-        if (b.verifiedCefr === cefr && a.verifiedCefr !== cefr) return 1;
         const aHits = a.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         const bHits = b.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         return bHits - aHits;

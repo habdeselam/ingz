@@ -432,13 +432,14 @@ export function buildSubtitleFreeYouTubeEmbedUrl(
   startSec: number,
   endSec: number,
   origin?: string,
+  options?: { fullVideo?: boolean },
 ): string {
   const safeId = YouTubeVideoIdSchema.parse(videoId);
-  const safeStart = Math.max(0, Math.floor(startSec));
+  const fullVideo = Boolean(options?.fullVideo);
+  const safeStart = fullVideo ? 0 : Math.max(0, Math.floor(startSec));
   const safeEnd = Math.max(safeStart + 1, Math.floor(endSec));
   const params = new URLSearchParams({
     start: String(safeStart),
-    end: String(safeEnd),
     cc_load_policy: '0',
     iv_load_policy: '3',
     controls: '0',
@@ -448,6 +449,9 @@ export function buildSubtitleFreeYouTubeEmbedUrl(
     modestbranding: '1',
     enablejsapi: '1',
   });
+  if (!fullVideo) {
+    params.set('end', String(safeEnd));
+  }
   const resolvedOrigin =
     origin ??
     (typeof window !== 'undefined' && /^https?:\/\//.test(window.location.origin)

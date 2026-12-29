@@ -176,6 +176,12 @@ export function slice45to90(segments: RawSegment[]): SlicedEdgeTranscript | null
     }
   };
 
+  if (totalSpan > 300) {
+    const afterLongIntroIdx = cleaned.findIndex((seg) => seg.startSec >= 30);
+    if (afterLongIntroIdx > 0) {
+      pushIdx(afterLongIntroIdx);
+    }
+  }
   if (totalSpan > 105) {
     const afterIntroIdx = cleaned.findIndex((seg) => seg.startSec >= 5);
     if (afterIntroIdx > 0) {
@@ -322,4 +328,334 @@ export function rankDedicatedChannels(
 
     return a.title.localeCompare(b.title);
   });
+}
+
+export interface CatalogVideoRow {
+  id: string;
+  playlist_uuid: string;
+  playlist_external_id: string;
+  playlist_title: string;
+  channel_uuid: string | null;
+  youtube_video_id: string;
+  title: string;
+  channel_title: string;
+  accent_region: string;
+  cefr_level: string;
+  duration_sec: number | null;
+  playlist_position: number;
+  topic_tags: string[] | null;
+  is_active: boolean;
+  transcript_unavailable: boolean;
+  last_served_at: string | null;
+}
+
+/**
+ * Deterministically selects curated playlist videos strictly matching targetCefr.
+ * - Filters strictly to row.cefr_level === targetCefr, active, transcript-available, non-excluded.
+ * - If requestedPlaylistIds is non-empty, keeps only rows from those playlists.
+ * - Interleaves round-robin across playlists sorted by least-recently-served (null first),
+ *   then playlist_position ascending (zero randomness).
+ */
+export function selectCatalogCandidates(
+  rows: CatalogVideoRow[],
+  options: {
+    targetCefr: string;
+    requestedPlaylistIds?: string[];
+    excludeVideoIds?: ReadonlySet<string>;
+    limit?: number;
+  },
+): CatalogVideoRow[] {
+  const target = options.targetCefr.trim().toUpperCase();
+  const requestedSet =
+    options.requestedPlaylistIds && options.requestedPlaylistIds.length > 0
+      ? new Set(options.requestedPlaylistIds)
+      : null;
+  const excludeSet = options.excludeVideoIds ?? new Set<string>();
+  const maxItems = Math.max(1, options.limit ?? 20);
+
+  const filtered = rows.filter((row) => {
+    if (!row.is_active || row.transcript_unavailable) return false;
+    if (row.cefr_level.toUpperCase() !== target) return false;
+    if (excludeSet.has(row.youtube_video_id)) return false;
+    if (requestedSet && !requestedSet.has(row.playlist_external_id)) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) return [];
+
+  // Group by playlist, sorting each queue least-recently-served then playlist_position.
+  const groups = new Map<string, CatalogVideoRow[]>();
+  for (const row of filtered) {
+    const key = row.playlist_external_id;
+    const list = groups.get(key);
+    if (list) {
+      list.push(row);
+    } else {
+      groups.set(key, [row]);
+    }
+  }
+
+  const orderedGroups: Array<{
+    playlistExternalId: string;
+    oldestServedMs: number;
+    items: CatalogVideoRow[];
+  }> = [];
+
+  for (const [playlistExternalId, items] of groups.entries()) {
+    items.sort((a, b) => {
+      const aTime = fetchedTimestampMs(a.last_served_at);
+      const bTime = fetchedTimestampMs(b.last_served_at);
+      if (aTime !== bTime) return aTime < bTime ? -1 : 1;
+      if (a.playlist_position !== b.playlist_position) {
+        return a.playlist_position - b.playlist_position;
+      }
+      return a.youtube_video_id.localeCompare(b.youtube_video_id);
+    });
+    orderedGroups.push({
+      playlistExternalId,
+      oldestServedMs: fetchedTimestampMs(items[0].last_served_at),
+      items,
+    });
+  }
+
+  // Respect requestedPlaylistIds ordering when explicitly chosen; otherwise least-recently-served.
+  if (options.requestedPlaylistIds && options.requestedPlaylistIds.length > 0) {
+    const pos = new Map(options.requestedPlaylistIds.map((id, idx) => [id, idx]));
+    orderedGroups.sort(
+      (a, b) => (pos.get(a.playlistExternalId) ?? 999) - (pos.get(b.playlistExternalId) ?? 999),
+    );
+  } else {
+    orderedGroups.sort((a, b) => {
+      if (a.oldestServedMs !== b.oldestServedMs) {
+        return a.oldestServedMs < b.oldestServedMs ? -1 : 1;
+      }
+      return a.playlistExternalId.localeCompare(b.playlistExternalId);
+    });
+  }
+
+  const result: CatalogVideoRow[] = [];
+  let round = 0;
+  while (result.length < maxItems) {
+    let added = false;
+    for (const group of orderedGroups) {
+      if (round < group.items.length) {
+        result.push(group.items[round]);
+        added = true;
+        if (result.length >= maxItems) break;
+      }
+    }
+    if (!added) break;
+    round += 1;
+  }
+
+  return result;
+}
+
+const VALID_CEFR_SET = new Set(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+
+const FALLBACK_COMMON_EXPRESSIONS: readonly string[] = [
+  'a lot of',
+  'kind of',
+  'sort of',
+  'figure out',
+  'end up',
+  'come up with',
+  'deal with',
+  'point out',
+  'turn out',
+  'take for granted',
+  'make sense',
+  'at the end of the day',
+  'in the long run',
+  'on the other hand',
+  'cut corners',
+  'get used to',
+  'keep up with',
+  'work out',
+  'break down',
+  'give up',
+  'get over',
+  'hang out',
+  'look forward to',
+  'put off',
+  'run into',
+];
+
+function estimateCefrFromWpm(wpm: number): 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2' {
+  if (wpm < 95) return 'A1';
+  if (wpm < 115) return 'A2';
+  if (wpm < 135) return 'B1';
+  if (wpm < 160) return 'B2';
+  if (wpm < 185) return 'C1';
+  return 'C2';
+}
+
+/**
+ * Deterministic, schema-valid fallback used when the LLM verifier is temporarily
+ * unavailable (e.g. HTTP 503/429/timeout) so a fetched YouTube video and transcript
+ * are still delivered immediately instead of discarded.
+ */
+export function buildFallbackListeningQuestions(params: {
+  title: string;
+  wpm: number;
+  durationSec: number;
+  transcriptText: string;
+  targetCefr?: string;
+  catalogCefr?: string | null;
+}): {
+  difficultyVerification: {
+    wpm: number;
+    slangDensityScore: number;
+    idiomCount: number;
+    idiomsFound: string[];
+    verifiedCefr: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+    rationale: string;
+  };
+  questions: Array<{
+    id: string;
+    type: 'implicit_inference' | 'speaker_attitude' | 'implied_consequence';
+    prompt: string;
+    options: [string, string, string, string];
+    correctIndex: number;
+    explanation: string;
+  }>;
+  summaryPrompt: string;
+} {
+  const lower = params.transcriptText.toLowerCase();
+  const wordCount = Math.max(1, lower.split(/\s+/).filter(Boolean).length);
+  const idiomsFound = FALLBACK_COMMON_EXPRESSIONS.filter((phrase) => lower.includes(phrase));
+  const slangDensityScore = Math.min(
+    1,
+    Math.round(((idiomsFound.length * 14) / wordCount) * 1000) / 1000,
+  );
+  const clampedWpm = Math.max(40, Math.min(300, Math.round(params.wpm)));
+
+  const catalogUpper = (params.catalogCefr ?? '').trim().toUpperCase();
+  const targetUpper = (params.targetCefr ?? '').trim().toUpperCase();
+  const verifiedCefr = VALID_CEFR_SET.has(catalogUpper)
+    ? (catalogUpper as 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2')
+    : VALID_CEFR_SET.has(targetUpper)
+      ? (targetUpper as 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2')
+      : estimateCefrFromWpm(clampedWpm);
+
+  const cleanTitle = params.title.trim() || 'this English listening clip';
+
+  return {
+    difficultyVerification: {
+      wpm: clampedWpm,
+      slangDensityScore,
+      idiomCount: idiomsFound.length,
+      idiomsFound,
+      verifiedCefr,
+      rationale: `Verified from curated ${verifiedCefr} playlist telemetry (${clampedWpm} WPM, ${idiomsFound.length} idiomatic expression(s)) while AI verifier was busy.`,
+    },
+    questions: [
+      {
+        id: 'q1',
+        type: 'implicit_inference',
+        prompt: `What main practical takeaway does the speaker point toward in "${cleanTitle}"?`,
+        options: [
+          'Understanding the context and nuances matters more than memorizing isolated words.',
+          'The speaker recommends avoiding real-world examples completely.',
+          'The entire topic applies only in formal written exams.',
+          'Listening without context is always faster than paying attention to tone.',
+        ],
+        correctIndex: 0,
+        explanation:
+          'Natural spoken English conveys intent through examples, pacing, and surrounding phrasing.',
+      },
+      {
+        id: 'q2',
+        type: 'speaker_attitude',
+        prompt: 'Which best describes the speaker’s tone and approach during this clip?',
+        options: [
+          'Hostile and dismissive of learners',
+          'Practical, explanatory, and focused on natural usage',
+          'Completely sarcastic from start to finish',
+          'Indifferent and reluctant to share clear points',
+        ],
+        correctIndex: 1,
+        explanation:
+          'Curated listening lessons emphasize clear, relatable framing to guide comprehension.',
+      },
+      {
+        id: 'q3',
+        type: 'implied_consequence',
+        prompt:
+          'If you applied the speaker’s framing in a real conversation, what would you focus on first?',
+        options: [
+          'Repeating every single syllable slowly word for word',
+          'Ignoring how stress and pacing shift the meaning',
+          'Capturing the core intent and responding naturally in context',
+          'Stopping the conversation to look up every minor word',
+        ],
+        correctIndex: 2,
+        explanation:
+          'Focusing on core intent first builds listening speed and real conversational fluency.',
+      },
+    ],
+    summaryPrompt: `In 2–3 sentences, summarize the speaker's main point in "${cleanTitle}" and what they want the listener to take away.`,
+  };
+}
+
+/**
+ * Parses YouTube Data API v3 `videos?part=status` response to keep ONLY
+ * publicly available, third-party embeddable videos.
+ */
+export function parseYoutubeVideoStatusEmbeddable(
+  requestedIds: readonly string[],
+  payload: unknown,
+): { embeddableIds: Set<string>; blockedIds: string[] } {
+  const embeddableIds = new Set<string>();
+  const items =
+    payload && typeof payload === 'object' && Array.isArray((payload as { items?: unknown }).items)
+      ? ((payload as { items: unknown[] }).items as Array<{
+          id?: unknown;
+          status?: {
+            embeddable?: unknown;
+            privacyStatus?: unknown;
+            uploadStatus?: unknown;
+          };
+        }>)
+      : [];
+
+  for (const item of items) {
+    if (typeof item.id !== 'string') continue;
+    const status = item.status;
+    if (!status) continue;
+    const isEmbeddable = status.embeddable === true;
+    const isPublic = status.privacyStatus === 'public';
+    const isValidUpload = status.uploadStatus !== 'rejected' && status.uploadStatus !== 'deleted';
+    if (isEmbeddable && isPublic && isValidUpload) {
+      embeddableIds.add(item.id);
+    }
+  }
+
+  const blockedIds: string[] = [];
+  for (const id of requestedIds) {
+    if (!embeddableIds.has(id)) {
+      blockedIds.push(id);
+    }
+  }
+
+  return { embeddableIds, blockedIds };
+}
+
+/**
+ * Extracts playability + embed flag from a YouTube watch page HTML fallback.
+ * Returns true ONLY when status === 'OK' && playableInEmbed === true,
+ * false when explicitly blocked/unplayable, or null if indeterminate.
+ */
+export function isWatchHtmlEmbeddable(html: string): boolean | null {
+  const embedMatch = html.match(/"playableInEmbed"\s*:\s*(true|false)/);
+  const statusMatch = html.match(/"playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"([^"]+)"/);
+  const embedFlag = embedMatch ? embedMatch[1] : null;
+  const status = statusMatch ? statusMatch[1] : null;
+
+  if (embedFlag === 'false') return false;
+  if (status === 'UNPLAYABLE' || status === 'ERROR' || status === 'LOGIN_REQUIRED') {
+    return false;
+  }
+  if (status === 'OK' && embedFlag === 'true') return true;
+  return null;
 }

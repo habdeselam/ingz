@@ -7,11 +7,19 @@ interface YouTubeClipPlayerProps {
   title: string;
   startSec: number;
   endSec: number;
+  sourceDurationSec?: number | null;
   speakerLabel: string;
   accentRegion: string;
   offlineMode?: boolean;
   windowOverride?: { startSec: number; endSec: number; label?: string } | null;
+  onVideoUnavailable?: (videoId: string, errorCode: number) => void;
 }
+
+const YOUTUBE_UNAVAILABLE_ERROR_CODES = new Set([2, 5, 100, 101, 150]);
+const ALLOWED_YOUTUBE_ORIGINS = new Set([
+  'https://www.youtube-nocookie.com',
+  'https://www.youtube.com',
+]);
 
 function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -25,21 +33,35 @@ export function YouTubeClipPlayer({
   title,
   startSec,
   endSec,
+  sourceDurationSec = null,
   speakerLabel,
   accentRegion,
   offlineMode = true,
   windowOverride = null,
+  onVideoUnavailable,
 }: YouTubeClipPlayerProps) {
   const activeStart = windowOverride ? windowOverride.startSec : startSec;
   const activeEnd = windowOverride ? windowOverride.endSec : endSec;
-  const durationSec = Math.max(1, activeEnd - activeStart);
+  const sliceDurationSec = Math.max(1, activeEnd - activeStart);
+  const canToggleFullVideo =
+    Boolean(sourceDurationSec && sourceDurationSec > sliceDurationSec + 30) && !windowOverride;
   const [embedKey, setEmbedKey] = useState(0);
+  const [fullVideoMode, setFullVideoMode] = useState(false);
   const [simPlaying, setSimPlaying] = useState(false);
   const [simElapsed, setSimElapsed] = useState(0);
   const [iframePlaying, setIframePlaying] = useState(false);
+  const [unavailableError, setUnavailableError] = useState<number | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const reportedVideoIdRef = useRef<string | null>(null);
 
-  const embedUrl = buildSubtitleFreeYouTubeEmbedUrl(videoId, activeStart, activeEnd);
+  const useFullVideo = fullVideoMode && canToggleFullVideo;
+  const durationSec =
+    useFullVideo && sourceDurationSec
+      ? Math.max(sliceDurationSec, sourceDurationSec)
+      : sliceDurationSec;
+  const embedUrl = buildSubtitleFreeYouTubeEmbedUrl(videoId, activeStart, activeEnd, undefined, {
+    fullVideo: useFullVideo,
+  });
 
   const postPlayerCommand = (func: 'playVideo' | 'pauseVideo' | 'seekTo', args: unknown[] = []) => {
     try {
@@ -56,7 +78,52 @@ export function YouTubeClipPlayer({
     setSimElapsed(0);
     setSimPlaying(false);
     setIframePlaying(false);
+    setFullVideoMode(false);
+    setUnavailableError(null);
+    reportedVideoIdRef.current = null;
   }, [videoId, activeStart, activeEnd]);
+
+  useEffect(() => {
+    if (offlineMode) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (!ALLOWED_YOUTUBE_ORIGINS.has(event.origin)) return;
+      let payload: unknown = event.data;
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          return;
+        }
+      }
+      if (!payload || typeof payload !== 'object') return;
+      const msg = payload as { event?: unknown; info?: unknown };
+      let code: number | null = null;
+      if (
+        msg.event === 'onError' &&
+        typeof msg.info === 'number' &&
+        YOUTUBE_UNAVAILABLE_ERROR_CODES.has(msg.info)
+      ) {
+        code = msg.info;
+      } else if (
+        msg.event === 'infoDelivery' &&
+        msg.info &&
+        typeof msg.info === 'object' &&
+        typeof (msg.info as { errorCode?: unknown }).errorCode === 'number'
+      ) {
+        const deliveryCode = (msg.info as { errorCode: number }).errorCode;
+        if (YOUTUBE_UNAVAILABLE_ERROR_CODES.has(deliveryCode)) {
+          code = deliveryCode;
+        }
+      }
+      if (code === null || reportedVideoIdRef.current === videoId) return;
+      reportedVideoIdRef.current = videoId;
+      setUnavailableError(code);
+      setIframePlaying(false);
+      onVideoUnavailable?.(videoId, code);
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [offlineMode, videoId, onVideoUnavailable]);
 
   const isPlaying = offlineMode ? simPlaying : iframePlaying;
 
@@ -159,7 +226,10 @@ export function YouTubeClipPlayer({
                     {title}
                   </p>
                   <p className="font-mono-metric text-[11px] text-[var(--media-ink-muted)] truncate">
-                    Speaker: {speakerLabel} · {accentRegion} · {activeStart}s–{activeEnd}s
+                    Speaker: {speakerLabel} · {accentRegion} ·{' '}
+                    {useFullVideo
+                      ? `Full video (${Math.round(durationSec / 60)}m)`
+                      : `${activeStart}s–${activeEnd}s`}
                   </p>
                 </div>
                 <button
@@ -187,21 +257,42 @@ export function YouTubeClipPlayer({
               tabIndex={-1}
               referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            />
-            {/* Non-focusable click shield prevents toggling native YouTube CC during blind listens */}
-            <div
-              className="absolute inset-0 z-10 bg-transparent"
-              aria-hidden="true"
-              onClick={() => {
-                if (iframePlaying) {
-                  postPlayerCommand('pauseVideo');
-                  setIframePlaying(false);
-                } else {
-                  postPlayerCommand('playVideo');
-                  setIframePlaying(true);
+              onLoad={() => {
+                try {
+                  iframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: 'listening', id: embedKey, channel: 'widget' }),
+                    'https://www.youtube-nocookie.com',
+                  );
+                } catch {
+                  // Ignore cross-origin postMessage restrictions.
                 }
               }}
             />
+            {unavailableError !== null ? (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[var(--media-surface)] px-6 text-center text-[var(--media-ink)]">
+                <p className="text-sm font-semibold">
+                  Video unavailable for embedded playback — loading an available clip...
+                </p>
+                <p className="font-mono-metric text-[11px] text-[var(--media-ink-muted)]">
+                  YouTube error {unavailableError}
+                </p>
+              </div>
+            ) : (
+              /* Non-focusable click shield prevents toggling native YouTube CC during blind listens */
+              <div
+                className="absolute inset-0 z-10 bg-transparent"
+                aria-hidden="true"
+                onClick={() => {
+                  if (iframePlaying) {
+                    postPlayerCommand('pauseVideo');
+                    setIframePlaying(false);
+                  } else {
+                    postPlayerCommand('playVideo');
+                    setIframePlaying(true);
+                  }
+                }}
+              />
+            )}
           </div>
         )}
       </div>
@@ -212,10 +303,27 @@ export function YouTubeClipPlayer({
           <EyeOff size={13} strokeWidth={2} aria-hidden="true" />
           <span>Subtitles hidden until submission</span>
         </span>
-        <div className="flex items-center gap-2 font-mono-metric">
+        <div className="flex flex-wrap items-center gap-2 font-mono-metric">
           <span className="text-[var(--ink-tertiary)]">
-            Slice {simElapsed}s / {durationSec}s
+            {useFullVideo ? 'Full' : 'Slice'} {formatClock(simElapsed)} / {formatClock(durationSec)}
           </span>
+          {canToggleFullVideo && sourceDurationSec ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFullVideoMode((prev) => !prev);
+                setSimElapsed(0);
+                setSimPlaying(false);
+                setIframePlaying(false);
+                setEmbedKey((prev) => prev + 1);
+              }}
+              className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
+            >
+              {fullVideoMode
+                ? `Practice slice (${sliceDurationSec}s)`
+                : `Full video (${Math.round(sourceDurationSec / 60)}m)`}
+            </button>
+          ) : null}
           {!offlineMode ? (
             <>
               <button
@@ -237,14 +345,14 @@ export function YouTubeClipPlayer({
                 type="button"
                 onClick={() => {
                   setSimElapsed(0);
-                  postPlayerCommand('seekTo', [activeStart, true]);
+                  postPlayerCommand('seekTo', [useFullVideo ? 0 : activeStart, true]);
                   postPlayerCommand('playVideo');
                   setIframePlaying(true);
                   setEmbedKey((prev) => prev + 1);
                 }}
                 className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
               >
-                Replay slice
+                {useFullVideo ? 'Restart video' : 'Replay slice'}
               </button>
             </>
           ) : null}

@@ -23,6 +23,7 @@ export interface LiveClipIngestParams {
   targetCefr?: CefrLevel;
   videoId?: string;
   channelIds?: string[];
+  playlistIds?: string[];
   excludeVideoIds?: string[];
 }
 
@@ -40,7 +41,8 @@ export interface TranscriptProvider {
 function buildIngestDedupeKey(params: LiveClipIngestParams): string {
   const excluded = (params.excludeVideoIds ?? []).slice().sort().join(',');
   const channels = (params.channelIds ?? []).slice().sort().join(',');
-  return `${params.videoId ?? ''}|${params.interest ?? ''}|${params.targetCefr ?? ''}|${channels}|${excluded}`;
+  const playlists = (params.playlistIds ?? []).slice().sort().join(',');
+  return `${params.videoId ?? ''}|${params.interest ?? ''}|${params.targetCefr ?? ''}|${channels}|${playlists}|${excluded}`;
 }
 
 async function callYoutubePipelineIngest(
@@ -66,19 +68,37 @@ async function callYoutubePipelineIngest(
   if (params.channelIds && params.channelIds.length > 0) {
     body.channel_ids = params.channelIds;
   }
+  if (params.playlistIds && params.playlistIds.length > 0) {
+    body.playlist_ids = params.playlistIds;
+  }
   if (params.excludeVideoIds && params.excludeVideoIds.length > 0) {
     body.exclude_video_ids = params.excludeVideoIds;
   }
 
-  const res = await fetch(`${env.edgeFunctionBaseUrl}/youtube-pipeline`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      apikey: env.supabasePublishableKey,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), 25_000);
+  let res: Response;
+  try {
+    res = await fetch(`${env.edgeFunctionBaseUrl}/youtube-pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: env.supabasePublishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(
+        'Loading the YouTube listening clip timed out. Click Retry loading clip to try again.',
+      );
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
   if (!res.ok) {
     let detail = '';
     try {

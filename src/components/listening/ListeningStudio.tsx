@@ -1,10 +1,7 @@
 import { CheckCircle2, Eye, Headphones, Mic, PenLine, SkipForward, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  DEDICATED_ENGLISH_CHANNELS,
-  sortDedicatedChannelsForCefr,
-} from '../../data/dedicatedEnglishChannels';
-import type { ListeningClip, ListeningQuestion, YouTubeChannel } from '../../domain/types';
+import { getCuratedPlaylistsForCefr } from '../../data/curatedEnglishPlaylists';
+import type { ListeningClip, ListeningQuestion, YouTubePlaylist } from '../../domain/types';
 import { cn } from '../../lib/utils';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { AudioRecorder } from '../audio/AudioRecorder';
@@ -45,41 +42,49 @@ export function ListeningStudio() {
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [channels, setChannels] = useState<YouTubeChannel[]>([]);
-  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
+  const [playlists, setPlaylists] = useState<YouTubePlaylist[]>([]);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
   const loadedVideoIdsRef = useRef<string[]>([]);
+  const autoSkipCountRef = useRef(0);
 
   const learnerCefr = getSkillLevel('listening')?.cefrLevel ?? 'B2';
   const profileId = profile?.id ?? null;
   const interests = profile?.interests ?? ['technology', 'career'];
   const interestsKey = interests.join(',');
 
-  const orderedChannels = useMemo(
-    () => sortDedicatedChannelsForCefr(channels, learnerCefr),
-    [channels, learnerCefr],
+  const selectedPlaylist = useMemo(
+    () => playlists.find((pl) => pl.playlistId === selectedPlaylistId) ?? null,
+    [playlists, selectedPlaylistId],
   );
-  const selectedChannel = useMemo(
-    () => orderedChannels.find((ch) => ch.channelId === selectedChannelId) ?? null,
-    [orderedChannels, selectedChannelId],
+  const totalPlaylistVideos = useMemo(
+    () => playlists.reduce((sum, pl) => sum + pl.videoCount, 0),
+    [playlists],
   );
 
   useEffect(() => {
+    setSelectedPlaylistId(null);
+    setClipIdx(0);
+  }, [learnerCefr]);
+
+  useEffect(() => {
     let active = true;
-    async function loadChannels() {
+    async function loadPlaylists() {
       try {
-        const list = await runtime.repository.getActiveYouTubeChannels();
-        if (active) setChannels(list);
+        const list = await runtime.repository.getListeningPlaylistsByCefr(learnerCefr);
+        if (active) setPlaylists(list);
       } catch {
         if (active && runtime.useMocks) {
-          setChannels([...DEDICATED_ENGLISH_CHANNELS]);
+          setPlaylists(getCuratedPlaylistsForCefr(learnerCefr));
+        } else if (active) {
+          setPlaylists([]);
         }
       }
     }
-    void loadChannels();
+    void loadPlaylists();
     return () => {
       active = false;
     };
-  }, [runtime]);
+  }, [runtime, learnerCefr]);
 
   useEffect(() => {
     let active = true;
@@ -106,26 +111,26 @@ export function ListeningStudio() {
             profileId,
             learnerCefr,
             activeInterests,
-            selectedChannelId ? 15 : 5,
+            selectedPlaylistId ? 15 : 5,
           );
-          if (selectedChannelId) {
-            const targetTitle = selectedChannel?.title.toLowerCase();
-            const matchingUnseen = targetTitle
-              ? unseen.filter((item) => item.speakerLabel.toLowerCase() === targetTitle)
+          const levelUnseen = unseen.filter((item) => item.verifiedCefr === learnerCefr);
+          if (selectedPlaylistId) {
+            const matchingUnseen = selectedPlaylist
+              ? levelUnseen.filter((item) => item.playlistId === selectedPlaylist.id)
               : [];
             if (clipIdx < matchingUnseen.length) {
               built = matchingUnseen[clipIdx];
             } else {
               const ingested = await runtime.youtube.ingestLiveClip({
-                channelIds: [selectedChannelId],
+                playlistIds: [selectedPlaylistId],
                 targetCefr: learnerCefr,
                 excludeVideoIds: loadedVideoIdsRef.current.slice(-20),
               });
               built = ingested.clip;
               preloadedQuestions = ingested.questionSet;
             }
-          } else if (clipIdx < unseen.length) {
-            built = unseen[clipIdx];
+          } else if (clipIdx < levelUnseen.length) {
+            built = levelUnseen[clipIdx];
           } else {
             const ingested = await runtime.youtube.ingestLiveClip({
               interest: activeInterests[clipIdx % activeInterests.length],
@@ -141,20 +146,20 @@ export function ListeningStudio() {
             learnerCefr,
             activeInterests,
           );
-          const channelFiltered = selectedChannel
-            ? candidates.filter(
-                (c) =>
-                  c.cefrHint === selectedChannel.baseCefrHint ||
-                  c.accentRegion === selectedChannel.accentRegion,
-              )
+          const levelMatched = candidates.filter((c) => c.cefrHint === learnerCefr);
+          const basePool = levelMatched.length > 0 ? levelMatched : candidates;
+          const accentFiltered = selectedPlaylist
+            ? basePool.filter((c) => c.accentRegion === selectedPlaylist.accentRegion)
             : [];
-          const pool = channelFiltered.length > 0 ? channelFiltered : candidates;
+          const pool = accentFiltered.length > 0 ? accentFiltered : basePool;
           const chosen = pool[clipIdx % pool.length];
           built = await runtime.youtube.buildClipFromCandidate(chosen, 0);
         }
         if (!built) {
           if (active) {
-            setErrorMsg('No listening clips available yet. Seed youtube_channels to load clips.');
+            setErrorMsg(
+              `No ${learnerCefr} listening clips available yet. Retry to ingest from curated ${learnerCefr} playlists.`,
+            );
             setLoading(false);
           }
           return;
@@ -186,8 +191,8 @@ export function ListeningStudio() {
     learnerCefr,
     profileId,
     interestsKey,
-    selectedChannelId,
-    selectedChannel,
+    selectedPlaylistId,
+    selectedPlaylist,
     runtime,
   ]);
 
@@ -259,7 +264,10 @@ export function ListeningStudio() {
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => setClipIdx((prev) => prev + 1)}
+          onClick={() => {
+            autoSkipCountRef.current = 0;
+            setClipIdx((prev) => prev + 1);
+          }}
           className="shrink-0"
         >
           <span>Next clip</span>
@@ -275,47 +283,51 @@ export function ListeningStudio() {
           Listening studio
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
-          Structured 45–90s clips from dedicated CEFR-matched English-learning channels with
-          captions locked off. Answer implicit checks before unlocking the transcript.
+          Curated {learnerCefr} English-listening playlists (including long-form lessons and
+          podcasts) with focused 45–90s comprehension checks and captions locked off.
         </p>
       </header>
 
-      {orderedChannels.length > 0 ? (
-        <section aria-label="Dedicated English channels" className="space-y-2">
+      {playlists.length > 0 ? (
+        <section aria-label={`Curated ${learnerCefr} listening playlists`} className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono-metric text-[11px] font-medium text-[var(--ink-tertiary)]">
-              Dedicated English channels · Structured {learnerCefr} rotation
+              Curated {learnerCefr} listening playlists · {totalPlaylistVideos} videos
             </p>
-            {selectedChannel?.focusSummary ? (
-              <p className="text-xs text-[var(--ink-secondary)]">{selectedChannel.focusSummary}</p>
+            {selectedPlaylist?.focusSummary ? (
+              <p className="text-xs text-[var(--ink-secondary)]">
+                {selectedPlaylist.channelTitle} — {selectedPlaylist.focusSummary}
+              </p>
             ) : null}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              aria-pressed={selectedChannelId === null}
+              aria-pressed={selectedPlaylistId === null}
               onClick={() => {
-                setSelectedChannelId(null);
+                autoSkipCountRef.current = 0;
+                setSelectedPlaylistId(null);
                 setClipIdx(0);
               }}
               className={cn(
                 'min-h-[34px] px-3 rounded-full text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap',
-                selectedChannelId === null
+                selectedPlaylistId === null
                   ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
                   : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
               )}
             >
               Auto · {learnerCefr} track
             </button>
-            {orderedChannels.map((ch) => {
-              const active = selectedChannelId === ch.channelId;
+            {playlists.map((pl) => {
+              const active = selectedPlaylistId === pl.playlistId;
               return (
                 <button
-                  key={ch.channelId}
+                  key={pl.playlistId}
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
-                    setSelectedChannelId(ch.channelId);
+                    autoSkipCountRef.current = 0;
+                    setSelectedPlaylistId(pl.playlistId);
                     setClipIdx(0);
                   }}
                   className={cn(
@@ -325,8 +337,8 @@ export function ListeningStudio() {
                       : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
                   )}
                 >
-                  <span>{ch.title}</span>{' '}
-                  <span className="font-mono-metric opacity-75">· {ch.baseCefrHint}</span>
+                  <span>{pl.title}</span>{' '}
+                  <span className="font-mono-metric opacity-75">· {pl.videoCount}</span>
                 </button>
               );
             })}
@@ -382,7 +394,9 @@ export function ListeningStudio() {
               {clip.speakerLabel}
             </Badge>
             <Badge variant="secondary" className="font-mono-metric">
-              {clip.durationSec}s
+              {clip.sourceDurationSec && clip.sourceDurationSec > clip.durationSec + 30
+                ? `Full ${Math.round(clip.sourceDurationSec / 60)}m · ${clip.durationSec}s slice`
+                : `${clip.durationSec}s`}
             </Badge>
             <Badge variant="secondary" className="font-mono-metric">
               {clip.wpm} WPM
@@ -462,6 +476,7 @@ export function ListeningStudio() {
             title={clip.title}
             startSec={clip.startSec}
             endSec={clip.endSec}
+            sourceDurationSec={clip.sourceDurationSec ?? null}
             speakerLabel={clip.speakerLabel}
             accentRegion={clip.accentRegion}
             offlineMode={isOfflineMode}
@@ -474,6 +489,19 @@ export function ListeningStudio() {
                   }
                 : null
             }
+            onVideoUnavailable={(badVideoId) => {
+              if (!loadedVideoIdsRef.current.includes(badVideoId)) {
+                loadedVideoIdsRef.current = [...loadedVideoIdsRef.current, badVideoId];
+              }
+              if (autoSkipCountRef.current < 3) {
+                autoSkipCountRef.current += 1;
+                setClipIdx((prev) => prev + 1);
+              } else {
+                setErrorMsg(
+                  'This video blocked embedded playback. Click Try next clip for another video.',
+                );
+              }
+            }}
           />
 
           <div className="grid gap-6 lg:grid-cols-[1.22fr_0.78fr] items-start">

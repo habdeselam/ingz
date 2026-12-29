@@ -205,6 +205,19 @@ export interface YouTubeChannel {
   focusSummary?: string;
 }
 
+export interface YouTubePlaylist {
+  id: string;
+  playlistId: string;
+  channelId: string | null;
+  title: string;
+  channelTitle: string;
+  cefrLevel: CefrLevel;
+  accentRegion: string;
+  topicTags: string[];
+  focusSummary: string;
+  videoCount: number;
+}
+
 export interface ListeningClip {
   id: string;
   youtubeVideoId: string;
@@ -214,6 +227,9 @@ export interface ListeningClip {
   startSec: number;
   endSec: number;
   durationSec: number;
+  sourceDurationSec?: number | null;
+  playlistId?: string | null;
+  playlistTitle?: string | null;
   transcriptText: string;
   transcriptSegments: TranscriptSegment[];
   transcriptSource: 'youtube_transcript_api' | 'third_party_api' | 'seeded_mock';

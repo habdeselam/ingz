@@ -273,8 +273,8 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     expect(accents.size).toBeGreaterThanOrEqual(4);
   });
 
-  it('renders dedicated English channel selector pills inside ListeningStudio', async () => {
-    mockDb.ensureDemoUser('Amine');
+  it('renders ONLY CEFR-matched English listening playlists inside ListeningStudio', async () => {
+    mockDb.ensureDemoUser('Amine'); // Default mock listening level is B2
     const user = userEvent.setup();
 
     render(
@@ -283,14 +283,79 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
       </AppProvider>,
     );
 
-    expect(await screen.findByRole('button', { name: /auto · .* track/i })).toBeInTheDocument();
-    const bbcBtn = await screen.findByRole('button', { name: /bbc learning english/i });
-    expect(bbcBtn).toHaveAttribute('aria-pressed', 'false');
-    await user.click(bbcBtn);
-    expect(bbcBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: /auto · b2 track/i })).toBeInTheDocument();
+    const b2Btn = await screen.findByRole('button', { name: /english listening lessons/i });
+    expect(b2Btn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(b2Btn);
+    expect(b2Btn).toHaveAttribute('aria-pressed', 'true');
+
+    // Playlists belonging to A1 or C2 must NEVER be rendered for a B2 learner.
+    expect(screen.queryByRole('button', { name: /let's learn english level 1/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /unscripted rambling/i })).toBeNull();
   });
 
-  it('forwards channel_ids when ThirdPartyTranscriptApiProvider.ingestLiveClip receives channelIds', async () => {
+  it('shows full-video toggle on YouTubeClipPlayer for long videos while keeping captions locked off', async () => {
+    const user = userEvent.setup();
+    render(
+      <YouTubeClipPlayer
+        videoId="dQw4w9WgXcQ"
+        title="Long podcast lesson"
+        startSec={40}
+        endSec={100}
+        sourceDurationSec={1800}
+        speakerLabel="Speaker"
+        accentRegion="british"
+        offlineMode={false}
+      />,
+    );
+
+    const iframe = screen.getByTitle('Long podcast lesson');
+    expect(iframe.getAttribute('src')).toContain('cc_load_policy=0');
+    expect(iframe.getAttribute('src')).toContain('end=100');
+
+    const toggleBtn = screen.getByRole('button', { name: /full video \(30m\)/i });
+    await user.click(toggleBtn);
+
+    const updatedIframe = screen.getByTitle('Long podcast lesson');
+    expect(updatedIframe.getAttribute('src')).toContain('cc_load_policy=0');
+    expect(updatedIframe.getAttribute('src')).not.toContain('end=');
+    expect(screen.getByRole('button', { name: /practice slice \(60s\)/i })).toBeInTheDocument();
+  });
+
+  it('detects YouTube IFrame error 150 and calls onVideoUnavailable once with fallback overlay', async () => {
+    const onUnavailable = vi.fn();
+    render(
+      <YouTubeClipPlayer
+        videoId="DTGiMpY_xVM"
+        title="Blocked embed video"
+        startSec={10}
+        endSec={70}
+        speakerLabel="RealLife English"
+        accentRegion="international"
+        offlineMode={false}
+        onVideoUnavailable={onUnavailable}
+      />,
+    );
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.youtube-nocookie.com',
+        data: JSON.stringify({ event: 'onError', info: 150 }),
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        origin: 'https://www.youtube-nocookie.com',
+        data: JSON.stringify({ event: 'onError', info: 150 }),
+      }),
+    );
+
+    expect(await screen.findByText(/video unavailable for embedded playback/i)).toBeInTheDocument();
+    expect(onUnavailable).toHaveBeenCalledTimes(1);
+    expect(onUnavailable).toHaveBeenCalledWith('DTGiMpY_xVM', 150);
+  });
+
+  it('forwards playlist_ids and channel_ids when ThirdPartyTranscriptApiProvider.ingestLiveClip receives them', async () => {
     const fakeSupabase = {
       auth: {
         getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: 'jwt-test' } } }),
@@ -315,6 +380,8 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
             startSec: 10,
             endSec: 70,
             durationSec: 60,
+            sourceDurationSec: 1800,
+            playlistId: 'pl-uuid',
             transcriptText: 'Transcript',
             transcriptSegments: [],
             transcriptSource: 'third_party_api',
@@ -343,11 +410,13 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
       const provider = new ThirdPartyTranscriptApiProvider();
       await provider.ingestLiveClip({
         channelIds: ['UCHaHD477h-FeBbVh9Sh7syA'],
+        playlistIds: ['PLcetZ6gSk96-FECmH9l7Vlx5VDigvgZpt'],
         targetCefr: 'B1',
       });
       const callInit = fetchSpy.mock.calls[0]?.[1];
       const parsedBody = JSON.parse(String(callInit?.body ?? '{}')) as Record<string, unknown>;
       expect(parsedBody.channel_ids).toEqual(['UCHaHD477h-FeBbVh9Sh7syA']);
+      expect(parsedBody.playlist_ids).toEqual(['PLcetZ6gSk96-FECmH9l7Vlx5VDigvgZpt']);
       expect(parsedBody.target_cefr).toBe('B1');
     } finally {
       envSpy.mockRestore();
