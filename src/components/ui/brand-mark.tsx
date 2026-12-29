@@ -7,7 +7,7 @@ interface BrandMarkProps {
 }
 
 /**
- * Cadence v5 mark: minimal Signal Vermilion acoustic dot (default)
+ * ingz v5 mark: minimal Signal Vermilion acoustic dot (default)
  * or Pitch Obsidian circular emblem with Vermilion pulse bar.
  */
 export function BrandMark({ className, size = 'md', variant = 'dot' }: BrandMarkProps) {

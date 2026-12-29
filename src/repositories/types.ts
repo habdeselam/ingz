@@ -1,5 +1,6 @@
 import type {
   ActiveChunk,
+  CatalogListeningVideo,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -96,6 +97,15 @@ export interface CoachRepository {
     topicTags: string[],
     limit?: number,
   ): Promise<ListeningClip[]>;
+  getUnseenCatalogVideos(
+    userId: string,
+    cefr: CefrLevel,
+    options?: {
+      playlistUuid?: string | null;
+      excludeVideoIds?: string[];
+      limit?: number;
+    },
+  ): Promise<CatalogListeningVideo[]>;
   markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void>;
   getListeningClipByHash(contentHash: string): Promise<ListeningClip | null>;
   upsertListeningClip(clip: ListeningClip): Promise<ListeningClip>;

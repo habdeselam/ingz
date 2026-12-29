@@ -70,4 +70,23 @@ describe('Round 4 — PlacementFlow component parity & aligned 800ms pause contr
 
     expect(await screen.findByText(/initial cefr levels assigned/i)).toBeInTheDocument();
   });
+
+  it('supports Voice short summary capture with STT transcription in Stage 0', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AppProvider>
+        <PlacementFlow />
+      </AppProvider>,
+    );
+
+    expect(await screen.findByText(/short summary \(1–2 sentences\)/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^voice$/i }));
+
+    await user.click(screen.getByRole('button', { name: /start recording/i }));
+    await user.click(screen.getByRole('button', { name: /stop & analyze/i }));
+
+    const transcribed = await screen.findByLabelText(/transcribed voice summary/i);
+    expect((transcribed as HTMLTextAreaElement).value.trim().length).toBeGreaterThan(15);
+  });
 });

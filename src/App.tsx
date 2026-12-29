@@ -240,7 +240,7 @@ function ProfileView() {
                 L1 transfer calibration
               </CardTitle>
               <CardDescription>
-                Recurring interference habits Cadence monitors across your sessions.
+                Recurring interference habits ingz monitors across your sessions.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -314,7 +314,7 @@ function ProfileView() {
                   <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                     {isOfflineMode
                       ? 'Running locally with offline mock adapters. Progress stays on this device.'
-                      : 'Synced with your private Cadence account and protected by Row-Level Security.'}
+                      : 'Synced with your private ingz account and protected by Row-Level Security.'}
                   </p>
                 </div>
               </div>
@@ -335,10 +335,10 @@ function AppContent() {
         <div className="flex items-center gap-2.5">
           <BrandMark />
           <span className="font-display text-2xl font-semibold tracking-[-0.03em] text-[var(--ink-primary)]">
-            Cadence
+            ingz
           </span>
         </div>
-        <p className="text-xs font-medium">Loading Cadence...</p>
+        <p className="text-xs font-medium">Loading ingz...</p>
       </div>
     );
   }

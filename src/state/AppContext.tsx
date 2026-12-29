@@ -405,7 +405,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return {
         error: null,
-        message: 'Magic link sent. Check your inbox to open Cadence.',
+        message: 'Magic link sent. Check your inbox to open ingz.',
       };
     },
     [runtime],

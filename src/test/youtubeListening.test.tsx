@@ -455,4 +455,63 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
       fetchSpy.mockRestore();
     }
   });
+
+  it('transcribes Voice short summary via STT instead of inserting placeholder text', async () => {
+    mockDb.ensureDemoUser('Amine');
+    const user = userEvent.setup();
+
+    render(
+      <AppProvider>
+        <ListeningStudio />
+      </AppProvider>,
+    );
+
+    expect(await screen.findByText(/short summary \(1–2 sentences\)/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^voice$/i }));
+
+    const startButtons = await screen.findAllByRole('button', { name: /start recording/i });
+    await user.click(startButtons[startButtons.length - 1]);
+    await user.click(screen.getByRole('button', { name: /stop & analyze/i }));
+
+    const transcribed = await screen.findByLabelText(/transcribed voice summary/i);
+    const value = (transcribed as HTMLTextAreaElement).value;
+    expect(value.trim().length).toBeGreaterThan(15);
+    expect(value).not.toMatch(/captured for implicit meaning check/i);
+  });
+
+  it('preserves playback elapsed time when startSec/endSec update in fullVideo mode for same videoId', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <YouTubeClipPlayer
+        videoId="dQw4w9WgXcQ"
+        title="Progressive video"
+        startSec={0}
+        endSec={60}
+        sourceDurationSec={1800}
+        defaultFullVideo={true}
+        speakerLabel="Speaker"
+        accentRegion="british"
+        offlineMode={false}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /forward 15 seconds/i }));
+    expect(screen.getByText(/full 00:15 \/ 30:00/i)).toBeInTheDocument();
+
+    rerender(
+      <YouTubeClipPlayer
+        videoId="dQw4w9WgXcQ"
+        title="Progressive video"
+        startSec={32}
+        endSec={92}
+        sourceDurationSec={1800}
+        defaultFullVideo={true}
+        speakerLabel="Speaker"
+        accentRegion="british"
+        offlineMode={false}
+      />,
+    );
+
+    expect(screen.getByText(/full 00:15 \/ 30:00/i)).toBeInTheDocument();
+  });
 });

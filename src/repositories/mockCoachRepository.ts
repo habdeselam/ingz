@@ -1,7 +1,9 @@
 import { getCuratedPlaylistsForCefr } from '../data/curatedEnglishPlaylists';
 import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
+import { SEEDED_YOUTUBE_SOURCES } from '../data/seededYouTubeClips';
 import type {
   ActiveChunk,
+  CatalogListeningVideo,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -195,6 +197,40 @@ export class MockCoachRepository implements CoachRepository {
         return bHits - aHits;
       })
       .slice(0, limit);
+  }
+
+  public async getUnseenCatalogVideos(
+    userId: string,
+    cefr: CefrLevel,
+    options?: {
+      playlistUuid?: string | null;
+      excludeVideoIds?: string[];
+      limit?: number;
+    },
+  ): Promise<CatalogListeningVideo[]> {
+    const watched = mockDb.getWatchedVideoIds(userId);
+    const excluded = new Set(options?.excludeVideoIds ?? []);
+    const maxItems = Math.max(1, options?.limit ?? 10);
+    return SEEDED_YOUTUBE_SOURCES.filter(
+      (src) =>
+        src.cefrHint === cefr &&
+        !watched.has(src.youtubeVideoId) &&
+        !excluded.has(src.youtubeVideoId),
+    )
+      .slice(0, maxItems)
+      .map((src) => ({
+        id: `cat-${src.youtubeVideoId}`,
+        playlistId: options?.playlistUuid ?? 'mock-playlist',
+        playlistTitle: null,
+        youtubeVideoId: src.youtubeVideoId,
+        title: src.title,
+        speakerLabel: src.speakerLabel,
+        accentRegion: src.accentRegion,
+        cefrLevel: src.cefrHint,
+        sourceDurationSec: src.sourceDurationSec,
+        publishedAt: src.publishedAt,
+        topicTags: [...src.topicTags],
+      }));
   }
 
   public async markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void> {

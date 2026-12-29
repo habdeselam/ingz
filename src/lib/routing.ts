@@ -15,10 +15,10 @@ const VALID_PRACTICE_TABS: readonly PracticeTab[] = [
 ];
 
 const STUDIO_TITLES: Record<PracticeTab, string> = {
-  listening: 'Cadence — Listening Studio',
-  speaking: 'Cadence — Speaking Studio',
-  thinking: 'Cadence — Thinking Studio',
-  writing: 'Cadence — Writing Studio',
+  listening: 'ingz — Listening Studio',
+  speaking: 'ingz — Speaking Studio',
+  thinking: 'ingz — Thinking Studio',
+  writing: 'ingz — Writing Studio',
 };
 
 const PLACEMENT_STEP_SLUGS: Record<PlacementStepIndex, string> = {
@@ -34,7 +34,7 @@ function isPracticeTab(value: string): value is PracticeTab {
 }
 
 /**
- * Parses a browser pathname into the matching Cadence route and active practice tab.
+ * Parses a browser pathname into the matching ingz route and active practice tab.
  */
 export function parseAppLocation(
   pathname: string,
@@ -75,7 +75,7 @@ export function parseAppLocation(
 }
 
 /**
- * Builds the canonical clean pathname for a Cadence route and practice tab.
+ * Builds the canonical clean pathname for an ingz route and practice tab.
  */
 export function buildAppPath(route: AppRoute, practiceTab: PracticeTab): string {
   switch (route) {
@@ -93,7 +93,7 @@ export function buildAppPath(route: AppRoute, practiceTab: PracticeTab): string 
 }
 
 /**
- * Returns the browser tab title for the active Cadence view.
+ * Returns the browser tab title for the active ingz view.
  */
 export function getDocumentTitle(
   isAuthenticated: boolean,
@@ -101,20 +101,20 @@ export function getDocumentTitle(
   practiceTab: PracticeTab,
 ): string {
   if (!isAuthenticated) {
-    return 'Cadence — AI English Output Coach';
+    return 'ingz — AI English Output Coach';
   }
 
   switch (route) {
     case 'dashboard':
-      return 'Cadence — Dashboard';
+      return 'ingz — Dashboard';
     case 'practice':
       return STUDIO_TITLES[practiceTab];
     case 'weaknesses':
-      return 'Cadence — Weaknesses';
+      return 'ingz — Weaknesses';
     case 'profile':
-      return 'Cadence — Profile';
+      return 'ingz — Profile';
     case 'placement':
-      return 'Cadence — Placement';
+      return 'ingz — Placement';
   }
 }
 

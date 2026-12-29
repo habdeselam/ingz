@@ -94,6 +94,9 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(src).toContain('user_watched_videos');
     expect(src).not.toContain('youtube/v3/search');
     expect(src).toContain('last_fetched_at');
+    expect(src).toContain('EdgeRuntime');
+    expect(src).toContain('ingzCoach/1.0');
+    expect(src).not.toContain('CadenceCoach/1.0');
     expect(src).not.toContain('Math.random');
     expect(src).not.toContain('runSearch(undefined');
   });

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
 import type {
   ActiveChunk,
+  CatalogListeningVideo,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -683,6 +684,79 @@ export class SupabaseCoachRepository implements CoachRepository {
       throw new RepositoryError('getUnseenListeningClips', error.message, { cause: error });
     }
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapListeningClip);
+  }
+
+  public async getUnseenCatalogVideos(
+    userId: string,
+    cefr: CefrLevel,
+    options?: {
+      playlistUuid?: string | null;
+      excludeVideoIds?: string[];
+      limit?: number;
+    },
+  ): Promise<CatalogListeningVideo[]> {
+    let catalogQuery = this.client
+      .from('listening_video_catalog')
+      .select(
+        'id, playlist_id, youtube_video_id, title, channel_title, accent_region, cefr_level, duration_sec, published_at, topic_tags',
+      )
+      .eq('is_active', true)
+      .eq('transcript_unavailable', false)
+      .eq('cefr_level', cefr)
+      .gte('duration_sec', 300)
+      .lte('duration_sec', 2100)
+      .gte('published_at', '2023-01-01T00:00:00Z');
+
+    if (options?.playlistUuid) {
+      catalogQuery = catalogQuery.eq('playlist_id', options.playlistUuid);
+    }
+
+    const [catalogRes, watchedRes] = await Promise.all([
+      catalogQuery
+        .order('last_served_at', { ascending: true, nullsFirst: true })
+        .order('published_at', { ascending: false })
+        .limit(40),
+      this.client
+        .from('user_watched_videos')
+        .select('youtube_video_id')
+        .eq('user_id', userId)
+        .eq('is_watched', true)
+        .limit(500),
+    ]);
+
+    if (catalogRes.error) {
+      throw new RepositoryError('getUnseenCatalogVideos', catalogRes.error.message, {
+        cause: catalogRes.error,
+      });
+    }
+    if (watchedRes.error) {
+      throw new RepositoryError('getUnseenCatalogVideos', watchedRes.error.message, {
+        cause: watchedRes.error,
+      });
+    }
+
+    const excluded = new Set(options?.excludeVideoIds ?? []);
+    for (const row of (watchedRes.data ?? []) as Array<{ youtube_video_id: string }>) {
+      excluded.add(row.youtube_video_id);
+    }
+
+    const maxItems = Math.max(1, options?.limit ?? 10);
+    return ((catalogRes.data ?? []) as Array<Record<string, unknown>>)
+      .filter((row) => !excluded.has(row.youtube_video_id as string))
+      .slice(0, maxItems)
+      .map((row) => ({
+        id: row.id as string,
+        playlistId: row.playlist_id as string,
+        playlistTitle: null,
+        youtubeVideoId: row.youtube_video_id as string,
+        title: row.title as string,
+        speakerLabel: (row.channel_title as string) ?? 'Speaker',
+        accentRegion: (row.accent_region as string) ?? 'international',
+        cefrLevel: (row.cefr_level as CefrLevel) ?? cefr,
+        sourceDurationSec: Number(row.duration_sec),
+        publishedAt: row.published_at as string,
+        topicTags: (row.topic_tags as string[]) ?? ['listening'],
+      }));
   }
 
   public async markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void> {

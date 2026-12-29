@@ -88,14 +88,21 @@ export function YouTubeClipPlayer({
     }
   };
 
+  const playbackResetKey = useFullVideo
+    ? `${videoId}|full`
+    : `${videoId}|${activeStart}|${activeEnd}`;
+
+  useEffect(() => {
+    setFullVideoMode(initialFullVideo);
+    setUnavailableError(null);
+    reportedVideoIdRef.current = null;
+  }, [videoId, initialFullVideo]);
+
   useEffect(() => {
     setSimElapsed(0);
     setSimPlaying(false);
     setIframePlaying(false);
-    setFullVideoMode(initialFullVideo);
-    setUnavailableError(null);
-    reportedVideoIdRef.current = null;
-  }, [videoId, activeStart, activeEnd, initialFullVideo]);
+  }, [playbackResetKey]);
 
   useEffect(() => {
     if (offlineMode) return;

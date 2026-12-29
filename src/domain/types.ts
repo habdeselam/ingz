@@ -218,6 +218,20 @@ export interface YouTubePlaylist {
   videoCount: number;
 }
 
+export interface CatalogListeningVideo {
+  id: string;
+  playlistId: string;
+  playlistTitle: string | null;
+  youtubeVideoId: string;
+  title: string;
+  speakerLabel: string;
+  accentRegion: string;
+  cefrLevel: CefrLevel;
+  sourceDurationSec: number;
+  publishedAt: string;
+  topicTags: string[];
+}
+
 export interface ListeningClip {
   id: string;
   youtubeVideoId: string;

@@ -78,14 +78,12 @@ describe('Browser History Routing', () => {
     expect(buildPlacementStepPath(3)).toBe('/placement?step=writing');
     expect(buildPlacementStepPath(4)).toBe('/placement?step=results');
 
-    expect(getDocumentTitle(false, 'weaknesses', 'writing')).toBe(
-      'Cadence — AI English Output Coach',
-    );
-    expect(getDocumentTitle(true, 'dashboard', 'speaking')).toBe('Cadence — Dashboard');
-    expect(getDocumentTitle(true, 'practice', 'listening')).toBe('Cadence — Listening Studio');
-    expect(getDocumentTitle(true, 'weaknesses', 'speaking')).toBe('Cadence — Weaknesses');
-    expect(getDocumentTitle(true, 'profile', 'speaking')).toBe('Cadence — Profile');
-    expect(getDocumentTitle(true, 'placement', 'speaking')).toBe('Cadence — Placement');
+    expect(getDocumentTitle(false, 'weaknesses', 'writing')).toBe('ingz — AI English Output Coach');
+    expect(getDocumentTitle(true, 'dashboard', 'speaking')).toBe('ingz — Dashboard');
+    expect(getDocumentTitle(true, 'practice', 'listening')).toBe('ingz — Listening Studio');
+    expect(getDocumentTitle(true, 'weaknesses', 'speaking')).toBe('ingz — Weaknesses');
+    expect(getDocumentTitle(true, 'profile', 'speaking')).toBe('ingz — Profile');
+    expect(getDocumentTitle(true, 'placement', 'speaking')).toBe('ingz — Placement');
 
     expect(isSupabaseAuthHash('#transfers')).toBe(false);
     expect(isSupabaseAuthHash('#studios')).toBe(false);

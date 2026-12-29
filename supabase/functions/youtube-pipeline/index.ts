@@ -119,6 +119,18 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function scheduleBackground(promise: Promise<unknown>): void {
+  const safePromise = promise.catch((err) => {
+    console.error('youtube-pipeline:bg_task_failed', err instanceof Error ? err.message : 'error');
+  });
+  const runtime = (
+    globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }
+  ).EdgeRuntime;
+  if (typeof runtime?.waitUntil === 'function') {
+    runtime.waitUntil(safePromise);
+  }
+}
+
 function isFreshTimestamp(iso: string | null | undefined, ttlMs: number): boolean {
   if (!iso) return false;
   const parsedMs = Date.parse(iso);
@@ -442,7 +454,7 @@ async function filterEmbeddableVideoIds(
       try {
         const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`, {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; CadenceCoach/1.0)',
+            'User-Agent': 'Mozilla/5.0 (compatible; ingzCoach/1.0)',
             'Accept-Language': 'en-US,en;q=0.9',
           },
           signal: AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS),
@@ -854,15 +866,44 @@ Deno.serve(async (req: Request) => {
     const excludeSet = new Set(parsed.data.exclude_video_ids ?? []);
     const requestedPlaylistIds = parsed.data.playlist_ids ?? [];
 
-    // Exclude clips this learner has already seen using the caller's RLS-scoped client.
-    const { data: seenRows } = await supabase
+    // Exclude clips/videos this learner has already seen/watched in parallel (RLS-scoped).
+    // Also fetch curated playlists in parallel when not targeting an explicit video_id.
+    const seenItemsPromise = supabase
       .from('user_seen_items')
       .select('clip_id')
       .eq('user_id', user.id)
       .eq('item_kind', 'clip')
       .not('clip_id', 'is', null)
       .limit(200);
-    const seenClipIds = ((seenRows ?? []) as Array<{ clip_id: string | null }>)
+    const watchedVideosPromise = supabase
+      .from('user_watched_videos')
+      .select('youtube_video_id')
+      .eq('user_id', user.id)
+      .eq('is_watched', true)
+      .limit(500);
+    const playlistsPromise = !parsed.data.video_id
+      ? (() => {
+          let playlistQuery = admin
+            .from('youtube_playlists')
+            .select(
+              'id, playlist_id, channel_id, title, channel_title, cefr_level, accent_region, topic_tags, last_fetched_at',
+            )
+            .eq('cefr_level', targetCefr)
+            .eq('is_active', true);
+          if (requestedPlaylistIds.length > 0) {
+            playlistQuery = playlistQuery.in('playlist_id', requestedPlaylistIds);
+          }
+          return playlistQuery;
+        })()
+      : Promise.resolve(null);
+
+    const [seenRes, watchedRes, playlistsRes] = await Promise.all([
+      seenItemsPromise,
+      watchedVideosPromise,
+      playlistsPromise,
+    ]);
+
+    const seenClipIds = ((seenRes.data ?? []) as Array<{ clip_id: string | null }>)
       .map((r) => r.clip_id)
       .filter((id): id is string => Boolean(id));
     if (seenClipIds.length > 0) {
@@ -875,29 +916,12 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Also exclude videos explicitly marked watched by this user (RLS-scoped).
-    const { data: watchedRows } = await supabase
-      .from('user_watched_videos')
-      .select('youtube_video_id')
-      .eq('user_id', user.id)
-      .eq('is_watched', true)
-      .limit(500);
-    for (const row of (watchedRows ?? []) as Array<{ youtube_video_id: string }>) {
+    for (const row of (watchedRes.data ?? []) as Array<{ youtube_video_id: string }>) {
       excludeSet.add(row.youtube_video_id);
     }
 
-    // 1. DB cache-first path for explicit video_id requests
+    // 1. DB cache-first path for explicit video_id requests (zero external calls on cache hit)
     if (parsed.data.video_id) {
-      const explicitCheck = await filterEmbeddableVideoIds([parsed.data.video_id], youtubeApiKey);
-      if (explicitCheck.blockedIds.length > 0) {
-        await deactivateBlockedVideos(admin, explicitCheck.blockedIds);
-        throw new HttpError(
-          422,
-          'video_unembeddable',
-          'This video does not allow embedded playback.',
-        );
-      }
-
       const { data: existingClipData } = await admin
         .from('listening_clips')
         .select('*')
@@ -993,89 +1017,133 @@ Deno.serve(async (req: Request) => {
     };
 
     if (parsed.data.video_id) {
-      let title = 'Real English Video';
-      let speakerLabel = 'Speaker';
-      let sourceDurationSec: number | null = null;
-      let publishedAt: string | null = null;
-      if (youtubeApiKey) {
-        try {
-          const metaRes = await fetch(
-            `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${encodeURIComponent(parsed.data.video_id)}&key=${encodeURIComponent(youtubeApiKey)}`,
-            { signal: AbortSignal.timeout(YOUTUBE_API_TIMEOUT_MS) },
-          );
-          if (metaRes.ok) {
-            const metaJson = (await metaRes.json()) as {
-              items?: Array<{
-                snippet?: { title?: string; channelTitle?: string; publishedAt?: string };
-                contentDetails?: { duration?: string };
-              }>;
-            };
-            const firstItem = metaJson.items?.[0];
-            if (firstItem?.snippet?.title) title = decodeHtmlEntities(firstItem.snippet.title);
-            if (firstItem?.snippet?.channelTitle) {
-              speakerLabel = decodeHtmlEntities(firstItem.snippet.channelTitle);
-            }
-            if (firstItem?.snippet?.publishedAt) {
-              const pubMs = Date.parse(firstItem.snippet.publishedAt);
-              if (Number.isFinite(pubMs)) publishedAt = new Date(pubMs).toISOString();
-            }
-            sourceDurationSec = parseIso8601DurationSec(firstItem?.contentDetails?.duration);
-          }
-        } catch {
-          console.error('youtube-pipeline:explicit_video_meta_timeout', parsed.data.video_id);
+      const { data: catMetaData } = await admin
+        .from('listening_video_catalog')
+        .select(
+          'playlist_id, channel_id, youtube_video_id, title, channel_title, accent_region, cefr_level, duration_sec, published_at, verified_embeddable_at, topic_tags',
+        )
+        .eq('youtube_video_id', parsed.data.video_id)
+        .eq('is_active', true)
+        .limit(1)
+        .maybeSingle();
+
+      const catMeta = catMetaData as {
+        playlist_id: string | null;
+        channel_id: string | null;
+        youtube_video_id: string;
+        title: string;
+        channel_title: string;
+        accent_region: string;
+        cefr_level: string;
+        duration_sec: number | null;
+        published_at: string | null;
+        verified_embeddable_at: string | null;
+        topic_tags: string[] | null;
+      } | null;
+
+      if (catMeta) {
+        let playlistTitle: string | null = null;
+        if (catMeta.playlist_id) {
+          const { data: plRow } = await admin
+            .from('youtube_playlists')
+            .select('title')
+            .eq('id', catMeta.playlist_id)
+            .maybeSingle();
+          playlistTitle = (plRow as { title?: string } | null)?.title ?? null;
         }
+        candidates.push({
+          videoId: catMeta.youtube_video_id,
+          title: catMeta.title,
+          channelUuid: catMeta.channel_id,
+          playlistUuid: catMeta.playlist_id,
+          playlistTitle,
+          sourceDurationSec: catMeta.duration_sec,
+          publishedAt: catMeta.published_at,
+          verifiedEmbeddableAt: catMeta.verified_embeddable_at,
+          catalogCefr: catMeta.cefr_level,
+          fromCatalog: true,
+          speakerLabel: catMeta.channel_title || 'Speaker',
+          accentRegion: catMeta.accent_region || 'international',
+          topicTags:
+            catMeta.topic_tags && catMeta.topic_tags.length > 0
+              ? catMeta.topic_tags
+              : interest
+                ? [interest]
+                : ['general'],
+        });
+      } else {
+        const explicitCheck = await filterEmbeddableVideoIds([parsed.data.video_id], youtubeApiKey);
+        if (explicitCheck.blockedIds.length > 0) {
+          await deactivateBlockedVideos(admin, explicitCheck.blockedIds);
+          throw new HttpError(
+            422,
+            'video_unembeddable',
+            'This video does not allow embedded playback.',
+          );
+        }
+
+        let title = 'Real English Video';
+        let speakerLabel = 'Speaker';
+        let sourceDurationSec: number | null = null;
+        let publishedAt: string | null = null;
+        if (youtubeApiKey) {
+          try {
+            const metaRes = await fetch(
+              `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${encodeURIComponent(parsed.data.video_id)}&key=${encodeURIComponent(youtubeApiKey)}`,
+              { signal: AbortSignal.timeout(YOUTUBE_API_TIMEOUT_MS) },
+            );
+            if (metaRes.ok) {
+              const metaJson = (await metaRes.json()) as {
+                items?: Array<{
+                  snippet?: { title?: string; channelTitle?: string; publishedAt?: string };
+                  contentDetails?: { duration?: string };
+                }>;
+              };
+              const firstItem = metaJson.items?.[0];
+              if (firstItem?.snippet?.title) title = decodeHtmlEntities(firstItem.snippet.title);
+              if (firstItem?.snippet?.channelTitle) {
+                speakerLabel = decodeHtmlEntities(firstItem.snippet.channelTitle);
+              }
+              if (firstItem?.snippet?.publishedAt) {
+                const pubMs = Date.parse(firstItem.snippet.publishedAt);
+                if (Number.isFinite(pubMs)) publishedAt = new Date(pubMs).toISOString();
+              }
+              sourceDurationSec = parseIso8601DurationSec(firstItem?.contentDetails?.duration);
+            }
+          } catch {
+            console.error('youtube-pipeline:explicit_video_meta_timeout', parsed.data.video_id);
+          }
+        }
+        candidates.push({
+          videoId: parsed.data.video_id,
+          title,
+          channelUuid: null,
+          playlistUuid: null,
+          playlistTitle: null,
+          sourceDurationSec,
+          publishedAt,
+          verifiedEmbeddableAt: new Date().toISOString(),
+          catalogCefr: null,
+          fromCatalog: false,
+          speakerLabel,
+          accentRegion: 'international',
+          topicTags: interest ? [interest] : ['general'],
+        });
       }
-      candidates.push({
-        videoId: parsed.data.video_id,
-        title,
-        channelUuid: null,
-        playlistUuid: null,
-        playlistTitle: null,
-        sourceDurationSec,
-        publishedAt,
-        verifiedEmbeddableAt: null,
-        catalogCefr: null,
-        fromCatalog: false,
-        speakerLabel,
-        accentRegion: 'international',
-        topicTags: interest ? [interest] : ['general'],
-      });
     } else {
       // 2. Catalog-first: pull strictly from curated playlists matching targetCefr (2023+, 5-35 min)
-      let playlistQuery = admin
-        .from('youtube_playlists')
-        .select(
-          'id, playlist_id, channel_id, title, channel_title, cefr_level, accent_region, topic_tags, last_fetched_at',
-        )
-        .eq('cefr_level', targetCefr)
-        .eq('is_active', true);
-
-      if (requestedPlaylistIds.length > 0) {
-        playlistQuery = playlistQuery.in('playlist_id', requestedPlaylistIds);
+      if (playlistsRes?.error) {
+        console.error(
+          'youtube-pipeline:playlist_query_failed',
+          playlistsRes.error.code ?? 'db_error',
+        );
       }
 
-      const { data: playlistRows, error: playlistError } = await playlistQuery;
-      if (playlistError) {
-        console.error('youtube-pipeline:playlist_query_failed', playlistError.code ?? 'db_error');
-      }
-
-      const matchedPlaylists = (playlistRows ?? []) as PlaylistMetaRow[];
-
-      // Automatic weekly refresh (max 2 stale playlists, 1 page each) via 1-unit playlistItems.list
-      if (youtubeApiKey && matchedPlaylists.length > 0) {
-        const stalePlaylists = matchedPlaylists
-          .filter((pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS))
-          .slice(0, AUTO_SYNC_MAX_PLAYLISTS);
-        if (stalePlaylists.length > 0) {
-          await syncPlaylistsFromYouTubeApi(admin, stalePlaylists, youtubeApiKey, {
-            maxPagesPerPlaylist: 1,
-          });
-        }
-      }
-
+      const matchedPlaylists = (playlistsRes?.data ?? []) as PlaylistMetaRow[];
       const playlistByUuid = new Map(matchedPlaylists.map((p) => [p.id, p]));
 
-      if (matchedPlaylists.length > 0) {
+      const fetchCatalogRows = async () => {
+        if (matchedPlaylists.length === 0) return [];
         const playlistUuids = matchedPlaylists.map((p) => p.id);
         let catalogQuery = admin
           .from('listening_video_catalog')
@@ -1109,9 +1177,7 @@ Deno.serve(async (req: Request) => {
         if (catalogError) {
           console.error('youtube-pipeline:catalog_query_failed', catalogError.code ?? 'db_error');
         }
-
-        const normalizedCatalog: CatalogVideoRow[] = [];
-        for (const row of (catalogRows ?? []) as Array<{
+        return (catalogRows ?? []) as Array<{
           id: string;
           playlist_id: string;
           channel_id: string | null;
@@ -1128,7 +1194,35 @@ Deno.serve(async (req: Request) => {
           is_active: boolean;
           transcript_unavailable: boolean;
           last_served_at: string | null;
-        }>) {
+        }>;
+      };
+
+      let catalogRows = await fetchCatalogRows();
+
+      // Never block user requests on weekly playlist sync when catalog already has videos.
+      if (youtubeApiKey && matchedPlaylists.length > 0) {
+        const stalePlaylists = matchedPlaylists
+          .filter((pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS))
+          .slice(0, AUTO_SYNC_MAX_PLAYLISTS);
+        if (stalePlaylists.length > 0) {
+          if (catalogRows.length === 0) {
+            await syncPlaylistsFromYouTubeApi(admin, stalePlaylists, youtubeApiKey, {
+              maxPagesPerPlaylist: 1,
+            });
+            catalogRows = await fetchCatalogRows();
+          } else {
+            scheduleBackground(
+              syncPlaylistsFromYouTubeApi(admin, stalePlaylists, youtubeApiKey, {
+                maxPagesPerPlaylist: 1,
+              }),
+            );
+          }
+        }
+      }
+
+      if (matchedPlaylists.length > 0) {
+        const normalizedCatalog: CatalogVideoRow[] = [];
+        for (const row of catalogRows) {
           const pl = playlistByUuid.get(row.playlist_id);
           if (!pl) continue;
           normalizedCatalog.push({
@@ -1236,9 +1330,31 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Prefer un-cached videos first to grow the listening library
+    // Reuse any unseen cached clip with non-fallback questions BEFORE calling Supadata.
     const uncachedCandidates = candidates.filter((c) => !cachedByVideoId.has(c.videoId));
     const cachedFallbackCandidates = candidates.filter((c) => cachedByVideoId.has(c.videoId));
+    if (cachedFallbackCandidates.length > 0 && !parsed.data.video_id) {
+      for (const meta of cachedFallbackCandidates) {
+        const cachedClip = cachedByVideoId.get(meta.videoId);
+        if (!cachedClip) continue;
+        const { data: qData } = await admin
+          .from('listening_questions')
+          .select('*')
+          .eq('clip_id', cachedClip.id)
+          .eq('target_cefr', targetCefr)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const cachedQ = qData as QuestionRow | null;
+        if (cachedQ && cachedQ.model_used !== 'deterministic-fallback') {
+          return jsonResponse(
+            buildCachedResponse(cachedClip, cachedQ, meta.playlistTitle),
+            200,
+            corsHeaders,
+          );
+        }
+      }
+    }
     const liveQueue = [...uncachedCandidates, ...cachedFallbackCandidates].slice(
       0,
       MAX_LIVE_TRANSCRIPT_ATTEMPTS,
@@ -1382,7 +1498,7 @@ Deno.serve(async (req: Request) => {
       if (maybeSlice) {
         chosenCandidate = candidate;
         sliced = maybeSlice;
-        fullTranscriptText = buildFullVideoQuestionTranscript(rawSegments, 7500) || maybeSlice.text;
+        fullTranscriptText = buildFullVideoQuestionTranscript(rawSegments, 4200) || maybeSlice.text;
         break;
       }
     }
@@ -1590,23 +1706,37 @@ Deno.serve(async (req: Request) => {
     }
 
     const nowIso = new Date().toISOString();
+    const touchTasks: Promise<unknown>[] = [];
     if (chosenCandidate.fromCatalog) {
-      const { error: catTouchErr } = await admin
-        .from('listening_video_catalog')
-        .update({ last_served_at: nowIso })
-        .eq('youtube_video_id', chosenCandidate.videoId);
-      if (catTouchErr) {
-        console.error('youtube-pipeline:catalog_touch_failed', catTouchErr.code ?? 'db_error');
-      }
+      touchTasks.push(
+        Promise.resolve(
+          admin
+            .from('listening_video_catalog')
+            .update({ last_served_at: nowIso })
+            .eq('youtube_video_id', chosenCandidate.videoId),
+        ).then(({ error: catTouchErr }) => {
+          if (catTouchErr) {
+            console.error('youtube-pipeline:catalog_touch_failed', catTouchErr.code ?? 'db_error');
+          }
+        }),
+      );
     }
     if (chosenCandidate.channelUuid) {
-      const { error: touchErr } = await admin
-        .from('youtube_channels')
-        .update({ last_fetched_at: nowIso })
-        .eq('id', chosenCandidate.channelUuid);
-      if (touchErr) {
-        console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
-      }
+      touchTasks.push(
+        Promise.resolve(
+          admin
+            .from('youtube_channels')
+            .update({ last_fetched_at: nowIso })
+            .eq('id', chosenCandidate.channelUuid),
+        ).then(({ error: touchErr }) => {
+          if (touchErr) {
+            console.error('youtube-pipeline:channel_touch_failed', touchErr.code ?? 'db_error');
+          }
+        }),
+      );
+    }
+    if (touchTasks.length > 0) {
+      scheduleBackground(Promise.all(touchTasks));
     }
 
     const clip = serializeClip(

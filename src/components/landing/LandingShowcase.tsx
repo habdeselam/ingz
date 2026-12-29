@@ -163,7 +163,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
           >
             <BrandMark />
             <span className="font-display text-[19px] sm:text-[21px] font-semibold tracking-[-0.03em] leading-none">
-              Cadence
+              ingz
             </span>
           </a>
 
@@ -251,7 +251,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
           {/* Desktop Fanned Arc of 5 Tactile Vector Studio Cards (Brilliant-Inspired) */}
           <div
             className="hidden lg:flex items-end justify-center gap-3 xl:gap-4 mt-12 pt-4 pb-6 px-2"
-            aria-label="Preview the four Cadence output studios"
+            aria-label="Preview the four ingz output studios"
           >
             {/* Card 1 — Listening Cinema */}
             <button
@@ -896,7 +896,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                 </div>
 
                 <div className="rounded-[20px] bg-[var(--obsidian-card)] border border-[#8A4D45] p-6 space-y-3">
-                  <p className="text-xs font-semibold text-[#FF9D8A]">Cadence output coach</p>
+                  <p className="text-xs font-semibold text-[#FF9D8A]">ingz output coach</p>
                   <ul className="space-y-2.5 text-[13px] text-[var(--obsidian-ink)]">
                     <li>Subtitles locked off until decode</li>
                     <li>Live REC &amp; 20s anti-translation sprints</li>
@@ -966,7 +966,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
                 Calibrated for French, Arabic, and Darja speakers.
               </h2>
               <p className="text-[15px] leading-relaxed text-[var(--ink-secondary)]">
-                Cadence remembers your recurring L1 transfer habits and turns them into crisp native
+                ingz remembers your recurring L1 transfer habits and turns them into crisp native
                 rewrites inside every daily session.
               </p>
             </div>
@@ -1041,7 +1041,7 @@ export function LandingShowcase({ theme, onToggleTheme, authSlot }: LandingShowc
           <div className="flex items-center gap-2.5">
             <BrandMark size="sm" />
             <span className="font-display text-[15px] font-semibold text-[var(--ink-primary)]">
-              Cadence
+              ingz
             </span>
             <span>Adult English output school</span>
           </div>
