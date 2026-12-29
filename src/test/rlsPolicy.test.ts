@@ -112,4 +112,28 @@ describe('PostgreSQL schema & RLS policy assertions', () => {
       }
     }
   });
+
+  it('hardens migration 000009 (curated playlists, video catalog, strict CEFR RPC)', () => {
+    const sql = readSql('supabase/migrations/20261229000009_curated_playlists_catalog.sql');
+    expect(sql).not.toMatch(/auth\.role\s*\(\)/i);
+    expect(sql).toContain('create table if not exists public.youtube_playlists');
+    expect(sql).toContain('create table if not exists public.listening_video_catalog');
+    expect(sql).toContain('alter table public.youtube_playlists enable row level security;');
+    expect(sql).toContain('alter table public.listening_video_catalog enable row level security;');
+    expect(sql).toContain('grant select on public.youtube_playlists to authenticated;');
+    expect(sql).toContain('grant select on public.listening_video_catalog to authenticated;');
+    expect(sql).toContain(
+      'grant select, insert, update on public.youtube_playlists to service_role;',
+    );
+    expect(sql).toContain(
+      'grant select, insert, update on public.listening_video_catalog to service_role;',
+    );
+    expect(sql).toContain('where c.verified_cefr = p_cefr');
+    expect(sql).toContain("set search_path = ''");
+    const policies = sql.match(/create policy[\s\S]*?;/gi) ?? [];
+    expect(policies.length).toBeGreaterThanOrEqual(2);
+    for (const p of policies) {
+      expect(p).toMatch(/to authenticated/i);
+    }
+  });
 });
