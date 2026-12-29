@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { DEFAULT_SPEAKING_INTEREST_IDS } from '../data/speakingCategories';
 import type { SkillLevel, SkillType, ThemeMode, UserProfile } from '../domain/types';
 import {
   buildAppPath,
@@ -312,8 +313,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (displayName: string, interests: string[]) => {
       if (!runtime.useMocks) return;
       const cleanName = displayName.trim() || 'Learner';
-      const cleanInterests =
-        interests.length > 0 ? interests : ['technology', 'design', 'career', 'psychology'];
+      const cleanInterests = interests.length > 0 ? interests : [...DEFAULT_SPEAKING_INTEREST_IDS];
       const { profile: demoProfile, skills: demoSkills } = runtime.repository.ensureDemoUser(
         cleanName,
         cleanInterests,

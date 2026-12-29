@@ -1,4 +1,9 @@
 import { selectModelTier } from '../config/models';
+import {
+  buildFallbackCustomPrompt,
+  getSpeakingCategoryById,
+  type SpeakingCategoryId,
+} from '../data/speakingCategories';
 import { assessResponseLatency, scoreToCefr } from '../domain/cefr';
 import {
   analyzeTextWeaknesses,
@@ -9,6 +14,7 @@ import {
 import {
   AttemptGradingResultSchema,
   PlacementResultSchema,
+  SpeakingPromptOutputSchema,
   WritingGradingResultSchema,
 } from '../domain/schemas';
 import type {
@@ -53,6 +59,21 @@ export interface AttemptGradingInput {
   responseLatencyMs: number | null;
   targetCefr: CefrLevel;
   accentLabel?: string; // Intentionally ignored for scoring — accent-neutral guarantee.
+}
+
+export interface SpeakingPromptGenerationInput {
+  categoryId: SpeakingCategoryId;
+  cefrLevel: CefrLevel;
+  focusTopic?: string;
+  recentPrompts?: string[];
+}
+
+export interface SpeakingPromptGenerationResult {
+  prompt: string;
+  angleLabel: string;
+  talkingPoints: string[];
+  modelUsed: string;
+  source: 'ai' | 'fallback';
 }
 
 const STRICT_EXAMINER_BASE =
@@ -156,6 +177,71 @@ export class AIGradingService {
     voiceId?: string,
   ): Promise<TTSSynthesisResult> {
     return this.tts.synthesize(nativeRewriteText, voiceId);
+  }
+
+  public async generateSpeakingPrompt(
+    input: SpeakingPromptGenerationInput,
+  ): Promise<SpeakingPromptGenerationResult> {
+    const category = getSpeakingCategoryById(input.categoryId);
+    const focusTopic = (input.focusTopic ?? '').trim();
+    const recentPrompts = (input.recentPrompts ?? []).slice(-6);
+
+    const systemPrompt = [
+      'You are a sharp, energetic English speaking host designing prompts for learners aged 18 to 30.',
+      `Match vocabulary and complexity strictly to CEFR ${input.cefrLevel}.`,
+      'Never write boring textbook questions like "What do you want to do?", "Describe your hobby", or "Why is X important?".',
+      'Frame each prompt like a real conversation: a match breakdown, hot take, pitch, debate, story, or realistic scenario.',
+      focusTopic.length > 0
+        ? `Center the question directly on the learner's chosen focus: "${focusTopic}".`
+        : `Keep the prompt fresh and tightly inside ${category.label}.`,
+      'Avoid repeating any prompt in recentPrompts. Return ONLY strict JSON with prompt, angleLabel, and 3 short talkingPoints.',
+    ].join(' ');
+
+    const userPrompt = JSON.stringify({
+      categoryId: category.id,
+      categoryLabel: category.label,
+      tagline: category.tagline,
+      cefrLevel: input.cefrLevel,
+      focusTopic,
+      recentPrompts,
+    });
+
+    for (let attempt = 0; attempt <= 1; attempt += 1) {
+      try {
+        const res = await this.llm.completeJson({
+          tier: 'FAST_MODEL',
+          task: 'speaking_prompt',
+          sessionType: 'daily',
+          systemPrompt:
+            attempt === 0
+              ? systemPrompt
+              : `${systemPrompt} Previous output failed schema validation. Emit strict valid JSON only.`,
+          userPrompt,
+          repairAttempt: attempt,
+        });
+        const parsed = SpeakingPromptOutputSchema.safeParse(JSON.parse(res.rawJson));
+        if (parsed.success) {
+          return {
+            prompt: parsed.data.prompt,
+            angleLabel: parsed.data.angleLabel,
+            talkingPoints: parsed.data.talkingPoints,
+            modelUsed: res.modelUsed,
+            source: 'ai',
+          };
+        }
+      } catch {
+        // Retry once on malformed JSON or transient upstream errors.
+      }
+    }
+
+    const fallback = buildFallbackCustomPrompt(category, input.cefrLevel, focusTopic);
+    return {
+      prompt: fallback.prompt,
+      angleLabel: fallback.angleLabel,
+      talkingPoints: [...fallback.talkingPoints],
+      modelUsed: 'fallback-local',
+      source: 'fallback',
+    };
   }
 
   public async gradePlacement(

@@ -8,6 +8,7 @@ import { MockLLMAdapter } from '../services/adapters/llmAdapter';
 import { countFillers, extractPauseEvents, MockSTTAdapter } from '../services/adapters/sttAdapter';
 import { MockTTSAdapter } from '../services/adapters/ttsAdapter';
 import { AIGradingService } from '../services/aiGradingService';
+import { resolveFavoriteCategoryIds, SPEAKING_CATEGORIES } from '../data/speakingCategories';
 import { AppProvider } from '../state/AppContext';
 
 describe('Sprint 3 — Speaking, Thinking, STT, TTS cache & AudioRecorder', () => {
@@ -111,5 +112,87 @@ describe('Sprint 3 — Speaking, Thinking, STT, TTS cache & AudioRecorder', () =
 
     expect(await screen.findByText(/natural native rewrite/i)).toBeInTheDocument();
     expect(screen.getByText(/accent-neutral rubric/i)).toBeInTheDocument();
+  });
+
+  it('ships 12 curated 18-30 speaking categories with 144 unique CEFR-banded prompts and legacy alias mapping', () => {
+    expect(SPEAKING_CATEGORIES).toHaveLength(12);
+    const seenIds = new Set<string>();
+    const seenPrompts = new Set<string>();
+
+    for (const category of SPEAKING_CATEGORIES) {
+      expect(category.prompts).toHaveLength(12);
+      const counts = { foundation: 0, fluency: 0, mastery: 0 };
+      for (const item of category.prompts) {
+        expect(seenIds.has(item.id)).toBe(false);
+        expect(seenPrompts.has(item.prompt.toLowerCase())).toBe(false);
+        seenIds.add(item.id);
+        seenPrompts.add(item.prompt.toLowerCase());
+        expect(item.talkingPoints).toHaveLength(3);
+        expect(item.talkingPoints.every((cue) => cue.trim().length > 0)).toBe(true);
+        counts[item.cefrBand] += 1;
+      }
+      expect(counts).toEqual({ foundation: 4, fluency: 4, mastery: 4 });
+    }
+
+    expect(
+      resolveFavoriteCategoryIds([
+        'football',
+        'technology',
+        'entrepreneurship',
+        'psychology',
+        'cinema',
+        'career',
+      ]),
+    ).toEqual([
+      'football_sports',
+      'tech_ai',
+      'business_startups',
+      'personal_growth',
+      'cinema_music',
+      'career_study',
+    ]);
+  });
+
+  it('switches speaking categories, advances prompts, toggles favorites, and asks about a custom focus topic', async () => {
+    const { profile } = mockDb.ensureDemoUser('Amine', ['technology']);
+    const user = userEvent.setup();
+
+    render(
+      <AppProvider>
+        <SpeakingThinkingStudio initialMode="speaking" />
+      </AppProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /football & sports/i }));
+    const firstHeading = screen.getByRole('heading', { level: 2 }).textContent;
+    expect(firstHeading).toMatch(/real madrid/i);
+    expect(screen.getByRole('list', { name: /talking cues/i }).children).toHaveLength(3);
+
+    await user.click(screen.getByRole('button', { name: /next prompt/i }));
+    const secondHeading = screen.getByRole('heading', { level: 2 }).textContent;
+    expect(secondHeading).not.toBe(firstHeading);
+
+    await user.click(screen.getByRole('button', { name: /finance & money/i }));
+    const financeHeading = screen.getByRole('heading', { level: 2 }).textContent;
+    expect(financeHeading).not.toBe(firstHeading);
+    expect(financeHeading).not.toBe(secondHeading);
+
+    await user.click(screen.getByRole('button', { name: /save favorite/i }));
+    expect(await screen.findByRole('button', { name: /saved favorite/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(mockDb.getProfile(profile.id)?.interests).toContain('finance_investing');
+
+    await user.click(screen.getByRole('button', { name: /football & sports/i }));
+    await user.type(
+      screen.getByLabelText(/specific topic focus/i),
+      "yesterday's match of Real Madrid",
+    );
+    await user.click(screen.getByRole('button', { name: /ask about this/i }));
+
+    expect(await screen.findByText(/ai tailored/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/real madrid/i);
+    expect(screen.getByRole('list', { name: /talking cues/i }).children).toHaveLength(3);
   });
 });

@@ -13,20 +13,15 @@ import { SkillProgressRing } from './components/ui/gauges';
 import { Progress } from './components/ui/progress';
 import { WeaknessDrillQueue } from './components/weaknesses/WeaknessDrillQueue';
 import { WritingStudio } from './components/writing/WritingStudio';
+import {
+  resolveFavoriteCategoryIds,
+  SPEAKING_CATEGORIES,
+  toggleInterestWithCategoryId,
+  type SpeakingCategoryId,
+} from './data/speakingCategories';
 import { SKILL_LABELS } from './domain/cefr';
 import type { SkillType } from './domain/types';
 import { AppProvider, useApp, type PracticeTab } from './state/AppContext';
-
-const INTEREST_OPTIONS = [
-  'technology',
-  'design',
-  'career',
-  'psychology',
-  'cinema',
-  'football',
-  'science',
-  'entrepreneurship',
-];
 
 const SKILL_RING_COLOR: Record<SkillType, string> = {
   listening: 'var(--vermilion)',
@@ -76,15 +71,14 @@ function ProfileView() {
   } = useApp();
 
   const activeInterests = profile?.interests ?? [];
-  const interestChoices = Array.from(new Set([...INTEREST_OPTIONS, ...activeInterests]));
+  const favoriteCategoryIds = resolveFavoriteCategoryIds(activeInterests);
   const nativeLanguages = profile?.nativeLanguages ?? ['arabic', 'darja', 'french'];
 
-  const handleToggleInterest = (topic: string) => {
-    const exists = activeInterests.includes(topic);
-    if (exists && activeInterests.length <= 1) return;
-    const next = exists
-      ? activeInterests.filter((item) => item !== topic)
-      : [...activeInterests, topic];
+  const handleToggleCategory = (categoryId: SpeakingCategoryId) => {
+    const next = toggleInterestWithCategoryId(activeInterests, categoryId);
+    if (next.length === activeInterests.length && next.every((v, i) => v === activeInterests[i])) {
+      return;
+    }
     void updateInterests(next);
   };
 
@@ -208,29 +202,29 @@ function ProfileView() {
                   Active prompt interests
                 </CardTitle>
                 <Badge variant="outline" className="font-mono-metric">
-                  {activeInterests.length} selected
+                  {favoriteCategoryIds.length} selected
                 </Badge>
               </div>
               <CardDescription>
-                Toggle topics to steer daily Speaking, Thinking, Writing, and Listening prompts.
+                Toggle topic categories to steer daily Speaking, Listening, and practice prompts.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {interestChoices.map((topic) => {
-                const selected = activeInterests.includes(topic);
+              {SPEAKING_CATEGORIES.map((category) => {
+                const selected = favoriteCategoryIds.includes(category.id);
                 return (
                   <button
-                    key={topic}
+                    key={category.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => handleToggleInterest(topic)}
+                    onClick={() => handleToggleCategory(category.id)}
                     className={
                       selected
-                        ? 'min-h-[38px] px-4 rounded-full text-xs font-semibold capitalize cursor-pointer border bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f6f7fa] dark:text-[#151a25] transition-colors'
-                        : 'min-h-[38px] px-4 rounded-full text-xs font-semibold capitalize cursor-pointer border bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] transition-colors'
+                        ? 'min-h-[38px] px-4 rounded-full text-xs font-semibold cursor-pointer border bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f6f7fa] dark:text-[#151a25] transition-colors'
+                        : 'min-h-[38px] px-4 rounded-full text-xs font-semibold cursor-pointer border bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] transition-colors'
                     }
                   >
-                    {topic}
+                    {category.label}
                   </button>
                 );
               })}

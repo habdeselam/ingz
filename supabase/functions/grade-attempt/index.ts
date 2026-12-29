@@ -15,6 +15,12 @@ import {
   validateGradeOutput,
 } from '../_shared/schemas.ts';
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const TRANSIENT_LLM_STATUSES = new Set([429, 500, 502, 503, 504]);
+
 Deno.serve(async (req: Request) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -51,6 +57,7 @@ Deno.serve(async (req: Request) => {
       .join('\n\n');
 
     let attempt = 0;
+    let transientRetries = 0;
     while (attempt < 2) {
       const upstream = await fetch(chatUrl, {
         method: 'POST',
@@ -60,7 +67,7 @@ Deno.serve(async (req: Request) => {
         },
         body: JSON.stringify({
           model: activeModel,
-          temperature: 0.2,
+          temperature: task === 'speaking_prompt' ? 0.85 : 0.2,
           response_format: { type: 'json_object' },
           messages: [
             {
@@ -85,7 +92,8 @@ Deno.serve(async (req: Request) => {
           summary.hostPath,
           summary.snippet,
         );
-        if (upstream.status === 404 && !usedFallbackModel) {
+        const isTransient = TRANSIENT_LLM_STATUSES.has(upstream.status);
+        if ((upstream.status === 404 || isTransient) && !usedFallbackModel) {
           const fallbackModel = resolveFallbackModelName(activeModel, tier);
           if (fallbackModel) {
             activeModel = fallbackModel;
@@ -93,7 +101,16 @@ Deno.serve(async (req: Request) => {
             continue;
           }
         }
-        throw new HttpError(502, 'upstream_llm_error', 'Grading provider failed.');
+        if (isTransient && transientRetries < 1) {
+          transientRetries += 1;
+          await sleep(1200);
+          continue;
+        }
+        throw new HttpError(
+          502,
+          'upstream_llm_error',
+          `Grading provider failed (HTTP ${upstream.status} for model "${activeModel}").`,
+        );
       }
 
       const data = (await upstream.json()) as {

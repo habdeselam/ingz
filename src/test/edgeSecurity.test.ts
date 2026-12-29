@@ -82,6 +82,16 @@ describe('Round 2 — Edge Function Security Layer & grade-attempt Hardening', (
     expect(resolveServerTier('daily_drill', 'daily')).toBe('FAST_MODEL');
     expect(resolveServerTier('writing_diff', 'daily')).toBe('FAST_MODEL');
     expect(resolveServerTier('slang_check')).toBe('FAST_MODEL');
+    expect(resolveServerTier('speaking_prompt')).toBe('FAST_MODEL');
+
+    expect(
+      GradeAttemptRequestSchema.safeParse({
+        task: 'speaking_prompt',
+        sessionType: 'daily',
+        systemPrompt: 'Generate an engaging speaking prompt as JSON.',
+        userPrompt: '{"categoryLabel":"Football & Sports","cefrLevel":"B2"}',
+      }).success,
+    ).toBe(true);
 
     expect(validateGradeOutput('placement', '{not json').ok).toBe(false);
     expect(validateGradeOutput('placement', '{"skills":{}}').ok).toBe(false);
@@ -97,5 +107,21 @@ describe('Round 2 — Edge Function Security Layer & grade-attempt Hardening', (
         }),
       ).ok,
     ).toBe(true);
+    expect(
+      validateGradeOutput(
+        'speaking_prompt',
+        JSON.stringify({
+          prompt: "Break down Real Madrid's latest match like a pundit over coffee.",
+          angleLabel: 'Post-match take',
+          talkingPoints: ['Turning point', 'Subs impact', 'Player of the match'],
+        }),
+      ).ok,
+    ).toBe(true);
+    expect(
+      validateGradeOutput(
+        'speaking_prompt',
+        JSON.stringify({ prompt: 'Too short', angleLabel: 'x', talkingPoints: ['a'] }),
+      ).ok,
+    ).toBe(false);
   });
 });

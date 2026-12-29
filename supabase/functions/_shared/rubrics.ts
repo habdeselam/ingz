@@ -661,7 +661,8 @@ export function buildStrictExaminerPrompt(task: string): string {
   if (
     task === 'listening_questions' ||
     task === 'slang_check' ||
-    task === 'listening_verify'
+    task === 'listening_verify' ||
+    task === 'speaking_prompt'
   ) {
     return '';
   }
@@ -727,7 +728,8 @@ export function applyStrictServerGuardrails(
   if (
     task === 'listening_questions' ||
     task === 'slang_check' ||
-    task === 'listening_verify'
+    task === 'listening_verify' ||
+    task === 'speaking_prompt'
   ) {
     return normalizedJson;
   }

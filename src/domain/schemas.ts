@@ -194,3 +194,9 @@ export const DailySessionPlanSchema = z.object({
 });
 
 export const YouTubeVideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+
+export const SpeakingPromptOutputSchema = z.object({
+  prompt: z.string().min(12).max(400),
+  angleLabel: z.string().min(2).max(48),
+  talkingPoints: z.array(z.string().min(3).max(120)).min(2).max(4),
+});

@@ -1,5 +1,39 @@
-import { Headphones, Mic, PenLine, RefreshCw, ShieldCheck, Zap } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Briefcase,
+  Clapperboard,
+  Compass,
+  Cpu,
+  Dumbbell,
+  Flame,
+  Gamepad2,
+  Globe,
+  GraduationCap,
+  Headphones,
+  MessageCircle,
+  Mic,
+  PenLine,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  cefrToSpeakingBand,
+  formatSpeakingBandLabel,
+  getSpeakingCategoryById,
+  getSpeakingPromptsForSelection,
+  isSpeakingCategoryId,
+  resolveFavoriteCategoryIds,
+  SPEAKING_CATEGORIES,
+  toggleInterestWithCategoryId,
+  type SpeakingCategoryIconKey,
+  type SpeakingCategoryId,
+} from '../../data/speakingCategories';
 import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import { computeFluencyMetrics } from '../../domain/fluency';
 import type { AttemptGradingResult, FluencyMetrics, WordTimestamp } from '../../domain/types';
@@ -17,13 +51,57 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
 import { SkillProgressRing } from '../ui/gauges';
+import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 
-const SPEAKING_PROMPTS = [
-  'Explain a product or habit you changed recently and why the trade-off was worth it.',
-  'Walk a teammate through a blocker that depends on two teams agreeing on a deadline.',
-];
+const SPEAKING_CATEGORY_STORAGE_KEY = 'cadence_speaking_category_v1';
+
+const CATEGORY_ICONS: Record<SpeakingCategoryIconKey, typeof Trophy> = {
+  trophy: Trophy,
+  briefcase: Briefcase,
+  trending_up: TrendingUp,
+  globe: Globe,
+  flame: Flame,
+  cpu: Cpu,
+  graduation_cap: GraduationCap,
+  clapperboard: Clapperboard,
+  dumbbell: Dumbbell,
+  gamepad: Gamepad2,
+  compass: Compass,
+  message_circle: MessageCircle,
+};
+
+function readSavedCategory(
+  favoriteCategoryIds: readonly SpeakingCategoryId[],
+): SpeakingCategoryId | 'for_you' {
+  try {
+    const saved = window.localStorage.getItem(SPEAKING_CATEGORY_STORAGE_KEY);
+    if (saved === 'for_you' || (saved && isSpeakingCategoryId(saved))) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+  return favoriteCategoryIds.length > 0 ? 'for_you' : 'football_sports';
+}
+
+function saveCategoryPreference(value: SpeakingCategoryId | 'for_you'): void {
+  try {
+    window.localStorage.setItem(SPEAKING_CATEGORY_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage write errors.
+  }
+}
+
+interface CustomAiPrompt {
+  id: string;
+  categoryId: SpeakingCategoryId;
+  angleLabel: string;
+  prompt: string;
+  talkingPoints: string[];
+  source: 'ai' | 'fallback';
+}
 
 const THINKING_PROMPTS = [
   'A stakeholder asks for an extra feature two hours before launch. Respond immediately.',
@@ -48,7 +126,13 @@ interface SpeakingThinkingStudioProps {
 }
 
 export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThinkingStudioProps) {
-  const { runtime, profile, getSkillLevel, refreshSkills, setPracticeTab } = useApp();
+  const { runtime, profile, getSkillLevel, refreshSkills, setPracticeTab, updateInterests } =
+    useApp();
+  const profileInterests = profile?.interests;
+  const favoriteCategoryIds = useMemo(
+    () => resolveFavoriteCategoryIds(profileInterests ?? []),
+    [profileInterests],
+  );
   const [mode, setMode] = useState<'speaking' | 'thinking'>(initialMode);
   const prevInitialModeRef = useRef(initialMode);
   const [speakingFormat, setSpeakingFormat] = useState<'daily' | 'compression_432'>('daily');
@@ -58,7 +142,14 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
   const [blindShadow, setBlindShadow] = useState(false);
   const [retryOpen, setRetryOpen] = useState(false);
   const [retryMetrics, setRetryMetrics] = useState<FluencyMetrics | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<SpeakingCategoryId | 'for_you'>(() =>
+    readSavedCategory(favoriteCategoryIds),
+  );
   const [promptIndex, setPromptIndex] = useState(0);
+  const [focusTopic, setFocusTopic] = useState('');
+  const [aiPrompt, setAiPrompt] = useState<CustomAiPrompt | null>(null);
+  const [generatingPrompt, setGeneratingPrompt] = useState(false);
+  const recentPromptsRef = useRef<string[]>([]);
   const [transcriptHint, setTranscriptHint] = useState(
     'Well, um, I think we should do a delay, ... you know, because the release depends of our final QA check.',
   );
@@ -70,9 +161,115 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
   const [ttsResult, setTtsResult] = useState<TTSSynthesisResult | null>(null);
   const [storagePath, setStoragePath] = useState<string | null>(null);
 
-  const activePrompts = mode === 'speaking' ? SPEAKING_PROMPTS : THINKING_PROMPTS;
-  const activePrompt = activePrompts[promptIndex % activePrompts.length];
   const currentCefr = getSkillLevel(mode)?.cefrLevel ?? 'B1';
+  const prevCefrRef = useRef(currentCefr);
+
+  const speakingPool = useMemo(
+    () => getSpeakingPromptsForSelection(selectedCategory, currentCefr, favoriteCategoryIds),
+    [selectedCategory, currentCefr, favoriteCategoryIds],
+  );
+  const activePoolItem = speakingPool[promptIndex % speakingPool.length] ?? speakingPool[0];
+  const activeSpeakingCategory = getSpeakingCategoryById(
+    aiPrompt ? aiPrompt.categoryId : activePoolItem.categoryId,
+  );
+  const selectedCategoryDef =
+    selectedCategory === 'for_you' ? null : getSpeakingCategoryById(selectedCategory);
+  const isSelectedFavorite =
+    selectedCategory !== 'for_you' && favoriteCategoryIds.includes(selectedCategory);
+  const speakingBandLabel = formatSpeakingBandLabel(cefrToSpeakingBand(currentCefr));
+
+  const activePrompt =
+    mode === 'speaking'
+      ? (aiPrompt?.prompt ?? activePoolItem.prompt)
+      : THINKING_PROMPTS[promptIndex % THINKING_PROMPTS.length];
+  const activePromptKey =
+    mode === 'speaking' ? (aiPrompt?.id ?? activePoolItem.id) : `thinking-${promptIndex}`;
+  const activeAngleLabel =
+    mode === 'speaking'
+      ? (aiPrompt?.angleLabel ?? activePoolItem.angleLabel)
+      : '20s anti-translation sprint';
+  const activeTalkingPoints =
+    mode === 'speaking' ? (aiPrompt?.talkingPoints ?? activePoolItem.talkingPoints) : [];
+
+  const resetAttemptState = () => {
+    setGradingResult(null);
+    setSttResult(null);
+    setTtsResult(null);
+    setFluencyMetrics(null);
+    setCompressionRound(0);
+    setCompressionMetrics([]);
+    setBlindShadow(false);
+    setRetryOpen(false);
+    setRetryMetrics(null);
+    setErrorMsg(null);
+  };
+
+  useEffect(() => {
+    if (prevCefrRef.current !== currentCefr) {
+      prevCefrRef.current = currentCefr;
+      setPromptIndex(0);
+      setAiPrompt(null);
+    }
+  }, [currentCefr]);
+
+  useEffect(() => {
+    if (mode !== 'speaking' || !activePrompt) return;
+    if (!recentPromptsRef.current.includes(activePrompt)) {
+      recentPromptsRef.current = [...recentPromptsRef.current.slice(-5), activePrompt];
+    }
+  }, [mode, activePrompt]);
+
+  const handleSelectCategory = (next: SpeakingCategoryId | 'for_you') => {
+    setSelectedCategory(next);
+    saveCategoryPreference(next);
+    setPromptIndex(0);
+    setAiPrompt(null);
+    setFocusTopic('');
+    resetAttemptState();
+  };
+
+  const handleToggleFavorite = () => {
+    if (!profile || selectedCategory === 'for_you') return;
+    void updateInterests(toggleInterestWithCategoryId(profile.interests, selectedCategory));
+  };
+
+  const handleGeneratePrompt = async (customFocus?: string) => {
+    if (mode !== 'speaking' || generatingPrompt) return;
+    const targetCategoryId =
+      selectedCategory === 'for_you' ? activePoolItem.categoryId : selectedCategory;
+    const trimmedFocus = (customFocus ?? '').trim();
+
+    setGeneratingPrompt(true);
+    setErrorMsg(null);
+    try {
+      const generated = await runtime.grading.generateSpeakingPrompt({
+        categoryId: targetCategoryId,
+        cefrLevel: currentCefr,
+        focusTopic: trimmedFocus || undefined,
+        recentPrompts: recentPromptsRef.current,
+      });
+      setAiPrompt({
+        id: stableId('sp'),
+        categoryId: targetCategoryId,
+        angleLabel: generated.angleLabel,
+        prompt: generated.prompt,
+        talkingPoints: generated.talkingPoints,
+        source: generated.source,
+      });
+      resetAttemptState();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to generate a fresh prompt.');
+    } finally {
+      setGeneratingPrompt(false);
+    }
+  };
+
+  const handleCustomTopicSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const cleaned = focusTopic.trim();
+    if (cleaned.length < 2) return;
+    void handleGeneratePrompt(cleaned);
+  };
 
   const processCapture = async (capture: RecordingCapture) => {
     if (!profile) return;
@@ -418,36 +615,190 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         </p>
       ) : null}
 
-      <Card>
-        <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <span className="font-mono-metric text-[11px] font-medium text-[var(--on-vermilion-soft)]">
-              {mode === 'speaking'
-                ? speakingFormat === 'compression_432'
-                  ? 'Micro-4/3/2 uninterrupted compression'
-                  : 'Free speech prompt'
-                : '20s anti-translation sprint'}
-            </span>
-            <h2 className="font-display text-[1.3rem] sm:text-[1.5rem] font-semibold leading-snug tracking-[-0.02em]">
-              &ldquo;{activePrompt}&rdquo;
-            </h2>
+      {mode === 'speaking' ? (
+        <section aria-label="Speaking topic selector" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <p className="font-mono-metric text-[11px] font-medium text-[var(--ink-tertiary)]">
+                Speaking topics · {currentCefr} track
+              </p>
+              <p className="text-xs text-[var(--ink-secondary)]">
+                {selectedCategoryDef
+                  ? selectedCategoryDef.tagline
+                  : 'Mixed from your favorite topics.'}
+              </p>
+            </div>
+            {selectedCategoryDef && profile ? (
+              <button
+                type="button"
+                aria-pressed={isSelectedFavorite}
+                onClick={handleToggleFavorite}
+                className={cn(
+                  'inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-full text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap',
+                  isSelectedFavorite
+                    ? 'bg-[var(--vermilion-soft)] border-[var(--vermilion-border)] text-[var(--on-vermilion-soft)]'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]',
+                )}
+              >
+                {isSelectedFavorite ? (
+                  <BookmarkCheck size={13} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Bookmark size={13} strokeWidth={2} aria-hidden="true" />
+                )}
+                <span>{isSelectedFavorite ? 'Saved favorite' : 'Save favorite'}</span>
+              </button>
+            ) : null}
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setPromptIndex((prev) => prev + 1);
-              setGradingResult(null);
-              setSttResult(null);
-              setTtsResult(null);
-              setFluencyMetrics(null);
-              setCompressionRound(0);
-              setCompressionMetrics([]);
-            }}
-            className="w-full sm:w-auto shrink-0"
+
+          <div
+            role="group"
+            aria-label="Speaking topic categories"
+            className="flex flex-wrap gap-1.5"
           >
-            Next prompt
-          </Button>
+            <button
+              type="button"
+              aria-pressed={selectedCategory === 'for_you'}
+              onClick={() => handleSelectCategory('for_you')}
+              className={cn(
+                'inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-xs border cursor-pointer transition-colors whitespace-nowrap',
+                selectedCategory === 'for_you'
+                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f] font-semibold'
+                  : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] font-medium',
+              )}
+            >
+              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+              <span>For you</span>
+            </button>
+
+            {SPEAKING_CATEGORIES.map((category) => {
+              const Icon = CATEGORY_ICONS[category.iconKey];
+              const active = selectedCategory === category.id;
+              const isFav = favoriteCategoryIds.includes(category.id);
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectCategory(category.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-xs border cursor-pointer transition-colors whitespace-nowrap',
+                    active
+                      ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f] font-semibold'
+                      : 'bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)] font-medium',
+                  )}
+                >
+                  <Icon size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{category.label}</span>
+                  {isFav && !active ? (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-[var(--vermilion)] shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <Card>
+        <CardContent className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div className="space-y-2.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {mode === 'speaking' ? (
+                  <>
+                    <Badge variant="outline" className="text-[11px]">
+                      {activeSpeakingCategory.label}
+                    </Badge>
+                    <Badge variant="secondary" className="text-[11px]">
+                      {activeAngleLabel}
+                    </Badge>
+                    <Badge variant="secondary" className="font-mono-metric text-[11px]">
+                      {speakingBandLabel}
+                    </Badge>
+                    {aiPrompt?.source === 'ai' ? (
+                      <Badge variant="vermilion" className="text-[11px]">
+                        AI tailored
+                      </Badge>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="font-mono-metric text-[11px] font-medium text-[var(--on-vermilion-soft)]">
+                    20s anti-translation sprint
+                  </span>
+                )}
+              </div>
+              <h2 className="font-display text-[1.3rem] sm:text-[1.5rem] font-semibold leading-snug tracking-[-0.02em]">
+                &ldquo;{activePrompt}&rdquo;
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setAiPrompt(null);
+                  setPromptIndex((prev) => prev + 1);
+                  resetAttemptState();
+                }}
+                className="w-full sm:w-auto shrink-0"
+              >
+                Next prompt
+              </Button>
+              {mode === 'speaking' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={generatingPrompt}
+                  onClick={() => void handleGeneratePrompt()}
+                  className="w-full sm:w-auto shrink-0"
+                >
+                  <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{generatingPrompt ? 'Generating...' : 'Fresh AI prompt'}</span>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {mode === 'speaking' && activeTalkingPoints.length > 0 ? (
+            <ul aria-label="Talking cues" className="flex flex-wrap items-center gap-2 pt-0.5">
+              {activeTalkingPoints.map((cue) => (
+                <li
+                  key={cue}
+                  className="px-3 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-inset)] border border-[var(--border-hairline)] text-[var(--ink-secondary)]"
+                >
+                  {cue}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {mode === 'speaking' ? (
+            <form
+              onSubmit={handleCustomTopicSubmit}
+              className="flex flex-col sm:flex-row gap-2 pt-4 border-t border-[var(--border-subtle)]"
+            >
+              <Input
+                aria-label="Specific topic focus"
+                placeholder={`Pin a moment (${activeSpeakingCategory.placeholderExample})`}
+                value={focusTopic}
+                onChange={(e) => setFocusTopic(e.target.value)}
+                className="flex-1"
+              />
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                disabled={generatingPrompt || focusTopic.trim().length < 2}
+                className="shrink-0 sm:min-h-[40px]"
+              >
+                {generatingPrompt ? 'Asking...' : 'Ask about this'}
+              </Button>
+            </form>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -489,8 +840,8 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
                 three rounds.
               </p>
               <AudioRecorder
-                key={`c432-${promptIndex}-${compressionRound}`}
-                promptKey={`c432-${promptIndex}-${compressionRound}`}
+                key={`c432-${activePromptKey}-${compressionRound}`}
+                promptKey={`c432-${activePromptKey}-${compressionRound}`}
                 maxSeconds={COMPRESSION_ROUNDS[compressionRound].seconds}
                 countdownSeconds={COMPRESSION_ROUNDS[compressionRound].seconds}
                 disabled={loading}
@@ -547,7 +898,7 @@ export function SpeakingThinkingStudio({ initialMode = 'speaking' }: SpeakingThi
         </section>
       ) : (
         <AudioRecorder
-          promptKey={`${mode}-${promptIndex}`}
+          promptKey={`${mode}-${activePromptKey}`}
           maxSeconds={60}
           countdownSeconds={mode === 'thinking' ? 20 : undefined}
           disabled={loading}

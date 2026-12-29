@@ -11,6 +11,7 @@ export const GradeModeSchema = z.enum([
   'writing',
   'listening_questions',
   'listening_verify',
+  'speaking_prompt',
 ]);
 
 export const SessionTypeEdgeSchema = z.enum([
@@ -212,6 +213,12 @@ export const SlangCheckOutputSchema = z.object({
   rationale: z.string().min(4),
 });
 
+export const SpeakingPromptOutputSchema = z.object({
+  prompt: z.string().min(12).max(400),
+  angleLabel: z.string().min(2).max(48),
+  talkingPoints: z.array(z.string().min(3).max(120)).min(2).max(4),
+});
+
 export function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
@@ -245,6 +252,13 @@ export function buildSchemaPromptAppendix(task: GradeAttemptRequest['task']): st
       'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
       '{"slangDensityScore":0.2,"idiomCount":1,"idiomsFound":["string"],"verifiedCefr":"A1|A2|B1|B2|C1|C2","rationale":"string"}',
       'slangDensityScore is 0-1; idiomCount is non-negative integer.',
+    ].join(' ');
+  }
+  if (task === 'speaking_prompt') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"prompt":"string","angleLabel":"string","talkingPoints":["string","string","string"]}',
+      'prompt is 12-400 chars, natural and engaging for ages 18-30. angleLabel is 2-48 chars. talkingPoints has 3 crisp cues (3-7 words each).',
     ].join(' ');
   }
   return [
@@ -291,7 +305,9 @@ export function validateGradeOutput(
           ? ListeningQuestionsOutputSchema
           : task === 'slang_check' || task === 'listening_verify'
             ? SlangCheckOutputSchema
-            : AttemptOutputSchema;
+            : task === 'speaking_prompt'
+              ? SpeakingPromptOutputSchema
+              : AttemptOutputSchema;
 
   const check = schema.safeParse(parsed);
   if (!check.success) {
@@ -343,6 +359,10 @@ export const YoutubePipelineRequestSchema = z
   .object({
     channel_ids: z
       .array(z.string().regex(/^UC[A-Za-z0-9_-]{22}$/))
+      .max(10)
+      .optional(),
+    playlist_ids: z
+      .array(z.string().regex(/^PL[A-Za-z0-9_-]{10,48}$/))
       .max(10)
       .optional(),
     interest: z.string().trim().min(2).max(60).optional(),

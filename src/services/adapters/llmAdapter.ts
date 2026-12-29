@@ -6,7 +6,12 @@ import type { CefrLevel, DetectedMistake, L1Transfer, SessionType } from '../../
 import { getSupabaseClient } from '../../lib/supabase';
 
 export type LLMTask =
-  'placement' | 'attempt' | 'writing' | 'listening_verify' | 'listening_questions';
+  | 'placement'
+  | 'attempt'
+  | 'writing'
+  | 'listening_verify'
+  | 'listening_questions'
+  | 'speaking_prompt';
 
 export interface LLMJsonRequest {
   tier: ModelTier;
@@ -623,6 +628,68 @@ export class MockLLMAdapter implements LLMAdapter {
           ],
           summaryPrompt:
             'In 2–3 sentences, summarize the speaker’s main point and the implied warning behind it.',
+        }),
+      };
+    }
+
+    if (request.task === 'speaking_prompt') {
+      const payload = JSON.parse(request.userPrompt) as {
+        categoryLabel: string;
+        focusTopic?: string;
+        cefrLevel: CefrLevel;
+        recentPrompts?: string[];
+      };
+      const cleanFocus = (payload.focusTopic ?? '').trim();
+      const cefr = payload.cefrLevel;
+      const isFoundation = cefr === 'A1' || cefr === 'A2';
+      const isMastery = cefr === 'C1' || cefr === 'C2';
+
+      if (cleanFocus.length > 0) {
+        const prompt = isFoundation
+          ? `Tell me about ${cleanFocus} in simple steps—what stood out to you and how did you feel about it?`
+          : isMastery
+            ? `Take a sharp stance on ${cleanFocus}: what detail did most people miss, and how does it shift the bigger picture in ${payload.categoryLabel}?`
+            : `Break down ${cleanFocus} like you're explaining it to a friend over coffee—what was the key turning point and your honest take?`;
+
+        return {
+          modelUsed,
+          rawJson: JSON.stringify({
+            prompt,
+            angleLabel: 'Custom spotlight',
+            talkingPoints: isFoundation
+              ? ['What stood out first', 'Moment you liked or hated', 'Your honest feeling']
+              : isMastery
+                ? [
+                    'Detail others overlooked',
+                    'Hidden incentive or trade-off',
+                    'Long-term shift ahead',
+                  ]
+                : ['Quick context upfront', 'Key turning point', 'Your honest take'],
+          }),
+        };
+      }
+
+      const recent = new Set((payload.recentPrompts ?? []).map((p) => p.toLowerCase()));
+      const angleTemplates = [
+        `Pitch one bold hot take in ${payload.categoryLabel} that most of your friends disagree with—and back it up with a real example.`,
+        `Pick a recent headline or moment in ${payload.categoryLabel} that surprised you. What did people get wrong on day one?`,
+        `You get 60 seconds to advise an 18-year-old jumping into ${payload.categoryLabel}. What trap do you warn them to skip first?`,
+        `Compare how ${payload.categoryLabel} looked five years ago versus right now—did it actually get better or just louder?`,
+      ];
+      const freshPrompt =
+        angleTemplates.find((candidate) => !recent.has(candidate.toLowerCase())) ??
+        angleTemplates[this.callHistory.length % angleTemplates.length];
+
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          prompt: freshPrompt,
+          angleLabel: 'Fresh angle',
+          talkingPoints: [
+            'Your blunt take upfront',
+            'One real-world example',
+            'What critics get wrong',
+          ],
         }),
       };
     }
