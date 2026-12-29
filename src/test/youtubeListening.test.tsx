@@ -514,4 +514,25 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
 
     expect(screen.getByText(/full 00:15 \/ 30:00/i)).toBeInTheDocument();
   });
+
+  it('defaults to full-video playback even when defaultFullVideo and sourceDurationSec are omitted', () => {
+    render(
+      <YouTubeClipPlayer
+        videoId="dQw4w9WgXcQ"
+        title="Full default test"
+        startSec={35}
+        endSec={95}
+        speakerLabel="Speaker"
+        accentRegion="north_american"
+        offlineMode={false}
+      />,
+    );
+
+    const iframe = screen.getByTitle('Full default test');
+    const src = iframe.getAttribute('src') ?? '';
+    expect(src).toContain('start=0');
+    expect(src).toContain('cc_load_policy=0');
+    expect(src).not.toContain('end=');
+    expect(screen.getByText(/full 00:00$/i)).toBeInTheDocument();
+  });
 });

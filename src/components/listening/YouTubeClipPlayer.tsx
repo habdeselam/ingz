@@ -35,7 +35,7 @@ export function YouTubeClipPlayer({
   startSec,
   endSec,
   sourceDurationSec = null,
-  defaultFullVideo,
+  defaultFullVideo = true,
   speakerLabel,
   accentRegion,
   offlineMode = true,
@@ -45,11 +45,9 @@ export function YouTubeClipPlayer({
   const activeStart = windowOverride ? windowOverride.startSec : startSec;
   const activeEnd = windowOverride ? windowOverride.endSec : endSec;
   const sliceDurationSec = Math.max(1, activeEnd - activeStart);
-  const canToggleFullVideo =
-    Boolean(sourceDurationSec && sourceDurationSec > sliceDurationSec + 30) && !windowOverride;
-  const initialFullVideo =
-    (defaultFullVideo ?? Boolean(sourceDurationSec && sourceDurationSec >= 300)) &&
-    canToggleFullVideo;
+  const canToggleSlice =
+    !windowOverride && (!sourceDurationSec || sourceDurationSec > sliceDurationSec + 30);
+  const initialFullVideo = defaultFullVideo && !windowOverride;
   const [embedKey, setEmbedKey] = useState(0);
   const [fullVideoMode, setFullVideoMode] = useState(initialFullVideo);
   const [simPlaying, setSimPlaying] = useState(false);
@@ -59,7 +57,8 @@ export function YouTubeClipPlayer({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const reportedVideoIdRef = useRef<string | null>(null);
 
-  const useFullVideo = fullVideoMode && canToggleFullVideo;
+  const useFullVideo = fullVideoMode && !windowOverride;
+  const hasKnownFullDuration = Boolean(useFullVideo && sourceDurationSec);
   const durationSec =
     useFullVideo && sourceDurationSec
       ? Math.max(sliceDurationSec, sourceDurationSec)
@@ -80,7 +79,10 @@ export function YouTubeClipPlayer({
   };
 
   const handleSeekRelative = (deltaSec: number) => {
-    const nextElapsed = Math.max(0, Math.min(durationSec, simElapsed + deltaSec));
+    const nextElapsed =
+      useFullVideo && !sourceDurationSec
+        ? Math.max(0, simElapsed + deltaSec)
+        : Math.max(0, Math.min(durationSec, simElapsed + deltaSec));
     setSimElapsed(nextElapsed);
     if (!offlineMode) {
       const targetAbsolute = useFullVideo ? nextElapsed : activeStart + nextElapsed;
@@ -152,6 +154,9 @@ export function YouTubeClipPlayer({
     if (!isPlaying) return;
     const id = window.setInterval(() => {
       setSimElapsed((prev) => {
+        if (useFullVideo && !sourceDurationSec) {
+          return prev + 1;
+        }
         if (prev + 1 >= durationSec) {
           if (offlineMode) {
             setSimPlaying(false);
@@ -164,7 +169,7 @@ export function YouTubeClipPlayer({
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, durationSec, offlineMode]);
+  }, [isPlaying, durationSec, offlineMode, useFullVideo, sourceDurationSec]);
 
   const progressPct = Math.min(100, Math.round((simElapsed / durationSec) * 100));
 
@@ -249,7 +254,9 @@ export function YouTubeClipPlayer({
                   <p className="font-mono-metric text-[11px] text-[var(--media-ink-muted)] truncate">
                     Speaker: {speakerLabel} · {accentRegion} ·{' '}
                     {useFullVideo
-                      ? `Full video (${Math.round(durationSec / 60)}m)`
+                      ? hasKnownFullDuration
+                        ? `Full video (${Math.round(durationSec / 60)}m)`
+                        : 'Full video'
                       : `${activeStart}s–${activeEnd}s`}
                   </p>
                 </div>
@@ -326,7 +333,11 @@ export function YouTubeClipPlayer({
         </span>
         <div className="flex flex-wrap items-center gap-2 font-mono-metric">
           <span className="text-[var(--ink-tertiary)]">
-            {useFullVideo ? 'Full' : 'Slice'} {formatClock(simElapsed)} / {formatClock(durationSec)}
+            {useFullVideo
+              ? hasKnownFullDuration
+                ? `Full ${formatClock(simElapsed)} / ${formatClock(durationSec)}`
+                : `Full ${formatClock(simElapsed)}`
+              : `Slice ${formatClock(simElapsed)} / ${formatClock(durationSec)}`}
           </span>
           <button
             type="button"
@@ -344,7 +355,7 @@ export function YouTubeClipPlayer({
           >
             +15s
           </button>
-          {canToggleFullVideo && sourceDurationSec ? (
+          {canToggleSlice ? (
             <button
               type="button"
               onClick={() => {
@@ -358,7 +369,9 @@ export function YouTubeClipPlayer({
             >
               {fullVideoMode
                 ? `Practice slice (${sliceDurationSec}s)`
-                : `Full video (${Math.round(sourceDurationSec / 60)}m)`}
+                : sourceDurationSec
+                  ? `Full video (${Math.round(sourceDurationSec / 60)}m)`
+                  : 'Full video'}
             </button>
           ) : null}
           {!offlineMode ? (

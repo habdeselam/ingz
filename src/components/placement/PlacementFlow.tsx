@@ -646,7 +646,7 @@ export function PlacementFlow() {
                     1. Listening (subtitles hidden)
                   </h2>
                   <p className="text-sm text-[var(--ink-secondary)]">
-                    Watch the real human clip slice below with captions locked off, then answer the
+                    Watch the real human video below with captions locked off, then answer the
                     implicit questions.
                   </p>
                 </div>
@@ -663,7 +663,7 @@ export function PlacementFlow() {
                   startSec={clip ? clip.startSec : 0}
                   endSec={clip ? clip.endSec : 60}
                   sourceDurationSec={(clip ?? videoPreview!).sourceDurationSec ?? null}
-                  defaultFullVideo={!clip}
+                  defaultFullVideo={true}
                   speakerLabel={(clip ?? videoPreview!).speakerLabel}
                   accentRegion={(clip ?? videoPreview!).accentRegion}
                   offlineMode={isOfflineMode}
