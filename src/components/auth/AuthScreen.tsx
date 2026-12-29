@@ -1,21 +1,17 @@
 import { useState, type FormEvent } from 'react';
+import {
+  DEFAULT_SPEAKING_INTEREST_IDS,
+  resolveFavoriteCategoryIds,
+  SPEAKING_CATEGORIES,
+  toggleInterestWithCategoryId,
+  type SpeakingCategoryId,
+} from '../../data/speakingCategories';
 import { useApp } from '../../state/AppContext';
 import { LandingShowcase } from '../landing/LandingShowcase';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
-
-const INTEREST_OPTIONS = [
-  'technology',
-  'design',
-  'career',
-  'psychology',
-  'cinema',
-  'football',
-  'science',
-  'entrepreneurship',
-];
 
 type AuthMode = 'signin' | 'signup' | 'magic_link';
 
@@ -32,9 +28,7 @@ export function AuthScreen() {
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [displayName, setDisplayName] = useState('');
   const [selectedInterests, setSelectedInterests] = useState<string[]>([
-    'technology',
-    'career',
-    'psychology',
+    ...DEFAULT_SPEAKING_INTEREST_IDS,
   ]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,10 +36,10 @@ export function AuthScreen() {
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const toggleInterest = (topic: string) => {
-    setSelectedInterests((prev) =>
-      prev.includes(topic) ? prev.filter((item) => item !== topic) : [...prev, topic],
-    );
+  const selectedCategoryIds = resolveFavoriteCategoryIds(selectedInterests);
+
+  const toggleCategory = (categoryId: SpeakingCategoryId) => {
+    setSelectedInterests((prev) => toggleInterestWithCategoryId(prev, categoryId));
   };
 
   const switchMode = (next: AuthMode) => {
@@ -232,21 +226,21 @@ export function AuthScreen() {
               Topics for your daily prompts
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {INTEREST_OPTIONS.map((topic) => {
-                const selected = selectedInterests.includes(topic);
+              {SPEAKING_CATEGORIES.map((category) => {
+                const selected = selectedCategoryIds.includes(category.id);
                 return (
                   <button
-                    key={topic}
+                    key={category.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => toggleInterest(topic)}
+                    onClick={() => toggleCategory(category.id)}
                     className={
                       selected
-                        ? 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold capitalize cursor-pointer border bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f] transition-colors'
-                        : 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold capitalize cursor-pointer border bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] transition-colors'
+                        ? 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold cursor-pointer border bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border-[var(--obsidian-canvas)] dark:bg-[#f7f7f5] dark:text-[#090a0f] transition-colors'
+                        : 'min-h-[34px] px-3.5 rounded-full text-xs font-semibold cursor-pointer border bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)] transition-colors'
                     }
                   >
-                    {topic}
+                    {category.label}
                   </button>
                 );
               })}

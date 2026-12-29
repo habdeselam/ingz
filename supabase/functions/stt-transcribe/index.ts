@@ -3,10 +3,35 @@ import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { SttRequestSchema } from '../_shared/schemas.ts';
 
-// Mirrors shared contract PAUSE_EVENT_THRESHOLD_MS in src/domain/audio.ts.
-const PAUSE_THRESHOLD_MS = 800;
+// Mirrors shared contract PAUSE_EVENT_THRESHOLD_MS in src/domain/audio.ts (SLA 250ms consensus).
+const PAUSE_THRESHOLD_MS = 250;
 const FILLER_SET = new Set(['um', 'uh', 'er', 'ah', 'like', 'basically', 'actually', 'literally']);
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety cap
+const CLAUSE_STARTERS = new Set([
+  'and',
+  'but',
+  'so',
+  'because',
+  'although',
+  'though',
+  'however',
+  'while',
+  'whereas',
+  'since',
+  'unless',
+  'therefore',
+  'meanwhile',
+  'instead',
+  'then',
+]);
+
+function classifyPauseLocation(beforeWord: string, afterWord: string): 'mid_clause' | 'end_clause' {
+  const before = beforeWord.trim();
+  const afterClean = afterWord.toLowerCase().replace(/[^a-z']/g, '');
+  if (/[.!?]["')\]]*$/.test(before)) return 'end_clause';
+  if (/[,;:—–]["')\]]*$/.test(before) && CLAUSE_STARTERS.has(afterClean)) return 'end_clause';
+  return 'mid_clause';
+}
 
 interface WhisperWord {
   word: string;
@@ -106,6 +131,8 @@ Deno.serve(async (req: Request) => {
           durationMs: gap,
           beforeWord: words[i - 1].word,
           afterWord: words[i].word,
+          location: classifyPauseLocation(words[i - 1].word, words[i].word),
+          source: 'asr',
         });
       }
     }

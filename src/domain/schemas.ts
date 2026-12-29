@@ -3,6 +3,22 @@ import { z } from 'zod';
 export const SkillTypeSchema = z.enum(['listening', 'speaking', 'thinking', 'writing']);
 export const CefrLevelSchema = z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 export const L1TransferSchema = z.enum(['none', 'french', 'arabic', 'darja']);
+export const GradingIssueTagSchema = z.enum([
+  'style',
+  'lexical_range',
+  'naturalness',
+  'l1_transfer',
+  'filler_hesitation',
+  'grammar',
+]);
+
+export const GradingIssueSchema = z.object({
+  quote: z.string().min(1),
+  tag: GradingIssueTagSchema,
+  rewrite: z.string().min(1),
+  explanation: z.string().min(3),
+  l1Transfer: L1TransferSchema.optional().default('none'),
+});
 export const WritingToneSchema = z.enum(['conversational', 'concise', 'professional']);
 export const QuestionTypeSchema = z.enum([
   'implicit_inference',
@@ -51,9 +67,27 @@ export const LatencyAssessmentSchema = z.object({
   coachingTip: z.string().min(1),
 });
 
+export const FluencyMetricsSchema = z.object({
+  speechRateSpm: z.number().finite().min(0),
+  articulationRateSpm: z.number().finite().min(0),
+  meanLengthOfRun: z.number().finite().min(0),
+  phonationTimeRatio: z.number().finite().min(0).max(1),
+  midClausePauseCount: z.number().int().min(0),
+  endClausePauseCount: z.number().int().min(0),
+  midClausePauseRatePerMin: z.number().finite().min(0),
+  fillerRatePerMin: z.number().finite().min(0),
+});
+
 export const AttemptGradingResultSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
+  fluencyMetrics: FluencyMetricsSchema.optional(),
   rubric: RubricResultSchema,
   nativeRewrite: z.string().min(1),
+  naturalRewrite: z.string().min(1).optional(),
+  issues: z.array(GradingIssueSchema).optional(),
   highlightedSpans: z.array(HighlightedSpanSchema),
   latencyAssessment: LatencyAssessmentSchema.optional(),
   detectedMistakes: z.array(DetectedMistakeSchema),
@@ -66,12 +100,21 @@ export const WritingChangeExplanationSchema = z.object({
   l1Transfer: L1TransferSchema,
 });
 
+export const FocusedWritingRepairSchema = WritingChangeExplanationSchema.extend({
+  feedbackMode: z.enum(['direct', 'indirect']),
+});
+
 export const WritingToneOutputSchema = z.object({
   rewrite: z.string().min(1),
   summary: z.string().min(2),
+  suggestedChunk: z.string().optional(),
 });
 
 export const WritingGradingResultSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
   rubric: RubricResultSchema,
   tones: z.object({
     conversational: WritingToneOutputSchema,
@@ -79,6 +122,8 @@ export const WritingGradingResultSchema = z.object({
     professional: WritingToneOutputSchema,
   }),
   explanations: z.array(WritingChangeExplanationSchema),
+  focusedRepairs: z.array(FocusedWritingRepairSchema).optional(),
+  issues: z.array(GradingIssueSchema).optional(),
   detectedMistakes: z.array(DetectedMistakeSchema),
 });
 
@@ -111,6 +156,9 @@ export const ImplicitQuestionSchema = z.object({
 
 export const ListeningDifficultyVerificationSchema = z.object({
   wpm: z.number().int().min(40).max(300),
+  spm: z.number().int().min(60).max(450).optional(),
+  lexicalCoverage: z.number().min(0).max(1).optional(),
+  speakerCount: z.number().int().min(1).optional(),
   slangDensityScore: z.number().min(0).max(1),
   idiomCount: z.number().int().min(0),
   idiomsFound: z.array(z.string()),
@@ -146,3 +194,9 @@ export const DailySessionPlanSchema = z.object({
 });
 
 export const YouTubeVideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+
+export const SpeakingPromptOutputSchema = z.object({
+  prompt: z.string().min(12).max(400),
+  angleLabel: z.string().min(2).max(48),
+  talkingPoints: z.array(z.string().min(3).max(120)).min(2).max(4),
+});

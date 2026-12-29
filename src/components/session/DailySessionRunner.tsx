@@ -49,7 +49,7 @@ export function DailySessionRunner({
   onClearRetest,
   isPrimary = true,
 }: DailySessionRunnerProps) {
-  const { runtime, profile, setPracticeTab, setRoute, refreshSkills } = useApp();
+  const { runtime, profile, navigate, refreshSkills } = useApp();
   const [plan, setPlan] = useState<DailySessionPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [retestText, setRetestText] = useState('');
@@ -202,8 +202,7 @@ export function DailySessionRunner({
                     key={item.itemKey}
                     type="button"
                     onClick={() => {
-                      setPracticeTab(item.skill as PracticeTab);
-                      setRoute('practice');
+                      navigate('practice', { practiceTab: item.skill as PracticeTab });
                     }}
                     className="group text-left rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-strong)] p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all duration-150 hover:-translate-y-[2px]"
                   >

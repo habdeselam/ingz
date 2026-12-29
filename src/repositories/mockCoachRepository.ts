@@ -1,4 +1,9 @@
+import { getCuratedPlaylistsForCefr } from '../data/curatedEnglishPlaylists';
+import { DEDICATED_ENGLISH_CHANNELS } from '../data/dedicatedEnglishChannels';
+import { SEEDED_YOUTUBE_SOURCES } from '../data/seededYouTubeClips';
 import type {
+  ActiveChunk,
+  CatalogListeningVideo,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -10,6 +15,8 @@ import type {
   TTSCacheEntry,
   UserProfile,
   UserSeenItem,
+  YouTubeChannel,
+  YouTubePlaylist,
 } from '../domain/types';
 import { mockDb } from '../lib/mockDb';
 import { cosineSimilarity } from '../services/adapters/embeddingAdapter';
@@ -76,6 +83,26 @@ export class MockCoachRepository implements CoachRepository {
     return mockDb.applyLevelUpRetestAtomic(userId, skill, newCefr, numericScore, confidence);
   }
 
+  public async updateSkillRetestTracking(
+    userId: string,
+    skill: SkillType,
+    patch: { consecutiveLowRetests?: number; trailingAvgScore?: number | null },
+  ): Promise<SkillLevel> {
+    return mockDb.updateSkillRetestTracking(userId, skill, patch);
+  }
+
+  public async getActiveChunks(userId: string): Promise<ActiveChunk[]> {
+    return mockDb.getActiveChunks(userId);
+  }
+
+  public async upsertActiveChunk(chunk: ActiveChunk): Promise<ActiveChunk> {
+    return mockDb.upsertActiveChunk(chunk);
+  }
+
+  public async markChunkReused(userId: string, chunkId: string): Promise<ActiveChunk | null> {
+    return mockDb.markChunkReused(userId, chunkId);
+  }
+
   public async addSession(session: PracticeSession): Promise<PracticeSession> {
     return mockDb.addSession(session);
   }
@@ -95,6 +122,17 @@ export class MockCoachRepository implements CoachRepository {
   public async upsertMistakePattern(pattern: MistakePattern): Promise<MistakePattern> {
     mockDb.upsertMistakePattern(pattern);
     return pattern;
+  }
+
+  public async getActiveYouTubeChannels(): Promise<YouTubeChannel[]> {
+    return DEDICATED_ENGLISH_CHANNELS.map((ch) => ({
+      ...ch,
+      topicTags: [...ch.topicTags],
+    }));
+  }
+
+  public async getListeningPlaylistsByCefr(cefr: CefrLevel): Promise<YouTubePlaylist[]> {
+    return getCuratedPlaylistsForCefr(cefr);
   }
 
   public async getSeenItems(userId: string, skill?: SkillType): Promise<UserSeenItem[]> {
@@ -143,18 +181,60 @@ export class MockCoachRepository implements CoachRepository {
         .filter((i) => i.itemKind === 'clip' && i.clipId)
         .map((i) => i.clipId as string),
     );
+    const watchedVideoIds = mockDb.getWatchedVideoIds(userId);
     const interestSet = new Set(topicTags.map((t) => t.toLowerCase()));
     return mockDb
       .getSnapshot()
-      .listeningClips.filter((clip) => !seenClipIds.has(clip.id))
+      .listeningClips.filter(
+        (clip) =>
+          !seenClipIds.has(clip.id) &&
+          !watchedVideoIds.has(clip.youtubeVideoId) &&
+          clip.verifiedCefr === cefr,
+      )
       .sort((a, b) => {
-        if (a.verifiedCefr === cefr && b.verifiedCefr !== cefr) return -1;
-        if (b.verifiedCefr === cefr && a.verifiedCefr !== cefr) return 1;
         const aHits = a.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         const bHits = b.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         return bHits - aHits;
       })
       .slice(0, limit);
+  }
+
+  public async getUnseenCatalogVideos(
+    userId: string,
+    cefr: CefrLevel,
+    options?: {
+      playlistUuid?: string | null;
+      excludeVideoIds?: string[];
+      limit?: number;
+    },
+  ): Promise<CatalogListeningVideo[]> {
+    const watched = mockDb.getWatchedVideoIds(userId);
+    const excluded = new Set(options?.excludeVideoIds ?? []);
+    const maxItems = Math.max(1, options?.limit ?? 10);
+    return SEEDED_YOUTUBE_SOURCES.filter(
+      (src) =>
+        src.cefrHint === cefr &&
+        !watched.has(src.youtubeVideoId) &&
+        !excluded.has(src.youtubeVideoId),
+    )
+      .slice(0, maxItems)
+      .map((src) => ({
+        id: `cat-${src.youtubeVideoId}`,
+        playlistId: options?.playlistUuid ?? 'mock-playlist',
+        playlistTitle: null,
+        youtubeVideoId: src.youtubeVideoId,
+        title: src.title,
+        speakerLabel: src.speakerLabel,
+        accentRegion: src.accentRegion,
+        cefrLevel: src.cefrHint,
+        sourceDurationSec: src.sourceDurationSec,
+        publishedAt: src.publishedAt,
+        topicTags: [...src.topicTags],
+      }));
+  }
+
+  public async markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void> {
+    mockDb.markVideoWatched(userId, clip.youtubeVideoId);
   }
 
   public async getListeningClipByHash(contentHash: string): Promise<ListeningClip | null> {

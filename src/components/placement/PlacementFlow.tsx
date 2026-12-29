@@ -11,8 +11,18 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { PAUSE_EVENT_THRESHOLD_MS } from '../../domain/audio';
 import { SKILL_LABELS } from '../../domain/cefr';
-import type { ListeningClip, PlacementResult, SkillType } from '../../domain/types';
+import type {
+  CatalogListeningVideo,
+  ListeningClip,
+  PlacementResult,
+  SkillType,
+} from '../../domain/types';
 import { stableId } from '../../lib/hash';
+import {
+  buildPlacementStepPath,
+  parsePlacementStep,
+  type PlacementStepIndex,
+} from '../../lib/routing';
 import { uploadRecordingBlob } from '../../lib/storage';
 import { cn } from '../../lib/utils';
 import { useApp } from '../../state/AppContext';
@@ -80,9 +90,12 @@ const STAGE_COLORS: Record<SkillType, string> = {
 };
 
 export function PlacementFlow() {
-  const { runtime, profile, refreshSkills, setRoute, isOfflineMode } = useApp();
+  const { runtime, profile, refreshSkills, route, setRoute, isOfflineMode } = useApp();
   const [stage, setStage] = useState<PlacementStage>(0);
+  const stageHistoryDepthRef = useRef(0);
   const [clip, setClip] = useState<ListeningClip | null>(null);
+  const [videoPreview, setVideoPreview] = useState<CatalogListeningVideo | null>(null);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [diagnosticQuestions, setDiagnosticQuestions] = useState<readonly DiagnosticQuestion[]>(
     LISTENING_DIAGNOSTIC_QUESTIONS,
   );
@@ -90,9 +103,13 @@ export function PlacementFlow() {
   const [loadingClip, setLoadingClip] = useState(true);
   const [clipError, setClipError] = useState<string | null>(null);
   const [clipRetryTick, setClipRetryTick] = useState(0);
+  const excludedVideoIdsRef = useRef<string[]>([]);
+  const autoSkipCountRef = useRef(0);
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [listeningSummary, setListeningSummary] = useState('');
+  const [listeningSummaryMode, setListeningSummaryMode] = useState<'written' | 'voice'>('written');
+  const [listeningSummaryError, setListeningSummaryError] = useState<string | null>(null);
 
   const [speakingTypeMode, setSpeakingTypeMode] = useState(false);
   const [speakingText, setSpeakingText] = useState('');
@@ -112,65 +129,253 @@ export function PlacementFlow() {
     modelUsed: string;
     usedFallback: boolean;
   } | null>(null);
+  const resultRef = useRef(result);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
+
+  useEffect(() => {
+    if (
+      route === 'placement' &&
+      typeof window !== 'undefined' &&
+      window.location.pathname === '/placement' &&
+      window.location.search
+    ) {
+      window.history.replaceState({ route: 'placement', placementStage: 0 }, '', '/placement');
+    }
+    // Reset only on initial mount so step pushes during the flow are preserved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (route !== 'placement' || typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      if (window.location.pathname !== '/placement') return;
+      const stateStage =
+        event.state &&
+        typeof event.state === 'object' &&
+        'placementStage' in event.state &&
+        typeof (event.state as { placementStage?: unknown }).placementStage === 'number'
+          ? (event.state as { placementStage: number }).placementStage
+          : null;
+      let nextStage: PlacementStepIndex =
+        stateStage !== null && stateStage >= 0 && stateStage <= 4
+          ? (stateStage as PlacementStepIndex)
+          : parsePlacementStep(window.location.search);
+      if (nextStage === 4 && !resultRef.current) {
+        nextStage = 0;
+      }
+      stageHistoryDepthRef.current = nextStage <= 3 ? nextStage : 0;
+      if (
+        nextStage === 2 &&
+        thinkingStartRef.current[0] === 0 &&
+        thinkingStartRef.current[1] === 0
+      ) {
+        const now = performance.now();
+        thinkingStartRef.current = [now, now];
+      }
+      setStage(nextStage);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [route]);
+
+  const advanceStage = (next: 1 | 2 | 3) => {
+    if (next === 2) {
+      const now = performance.now();
+      thinkingStartRef.current = [now, now];
+    }
+    setStage(next);
+    if (route === 'placement' && typeof window !== 'undefined') {
+      stageHistoryDepthRef.current += 1;
+      window.history.pushState(
+        { route: 'placement', placementStage: next },
+        '',
+        buildPlacementStepPath(next),
+      );
+    }
+  };
+
+  const goBackStage = (prev: 0 | 1 | 2) => {
+    if (
+      route === 'placement' &&
+      stageHistoryDepthRef.current > 0 &&
+      typeof window !== 'undefined'
+    ) {
+      window.history.back();
+      return;
+    }
+    setStage(prev);
+    if (route === 'placement' && typeof window !== 'undefined') {
+      window.history.replaceState(
+        { route: 'placement', placementStage: prev },
+        '',
+        buildPlacementStepPath(prev),
+      );
+    }
+  };
+
+  const profileId = profile?.id ?? null;
+  const interestsKey = (profile?.interests ?? []).join(',');
+  const primaryInterest = profile?.interests[0];
 
   useEffect(() => {
     let active = true;
+    const activeInterests = interestsKey ? interestsKey.split(',') : [];
     async function loadDiagnosticClip() {
       setLoadingClip(true);
+      setLoadingQuestions(false);
       setClipError(null);
+      setVideoPreview(null);
       try {
         let chosen: ListeningClip | null = null;
-        if (!runtime.useMocks && profile) {
+        if (!runtime.useMocks && profileId) {
           const unseen = await runtime.repository.getUnseenListeningClips(
-            profile.id,
+            profileId,
             'B2',
-            profile.interests,
-            1,
+            activeInterests,
+            5,
           );
-          if (unseen[0]) {
-            chosen = unseen[0];
+          const excludedSet = new Set(excludedVideoIdsRef.current);
+          const availableUnseen = unseen.find(
+            (item) => item.verifiedCefr === 'B2' && !excludedSet.has(item.youtubeVideoId),
+          );
+          if (availableUnseen) {
+            chosen = availableUnseen;
+            if (active) {
+              setClip(chosen);
+              setLoadingClip(false);
+              setLoadingQuestions(true);
+            }
             const qRes = await runtime.youtube.generateQuestions(chosen, 'B2');
             if (active && qRes.data.questions.length > 0) {
               setDiagnosticQuestions(qRes.data.questions);
               setSummaryPromptText(qRes.data.summaryPrompt);
             }
+            if (active) setLoadingQuestions(false);
           } else {
-            const ingested = await runtime.youtube.ingestLiveClip({
-              interest: profile.interests[0],
-              targetCefr: 'B2',
-            });
+            const catalogPreviews = await runtime.repository.getUnseenCatalogVideos(
+              profileId,
+              'B2',
+              {
+                excludeVideoIds: excludedVideoIdsRef.current.slice(-20),
+                limit: 3,
+              },
+            );
+            const preview = catalogPreviews[0] ?? null;
+            if (preview && active) {
+              setVideoPreview(preview);
+              setLoadingClip(false);
+              setLoadingQuestions(true);
+            }
+
+            let ingested;
+            if (preview) {
+              try {
+                ingested = await runtime.youtube.ingestLiveClip({
+                  videoId: preview.youtubeVideoId,
+                  targetCefr: 'B2',
+                  excludeVideoIds: excludedVideoIdsRef.current.slice(-20),
+                });
+              } catch {
+                if (!excludedVideoIdsRef.current.includes(preview.youtubeVideoId)) {
+                  excludedVideoIdsRef.current = [
+                    ...excludedVideoIdsRef.current,
+                    preview.youtubeVideoId,
+                  ];
+                }
+                ingested = await runtime.youtube.ingestLiveClip({
+                  interest: primaryInterest,
+                  targetCefr: 'B2',
+                  excludeVideoIds: excludedVideoIdsRef.current.slice(-20),
+                });
+              }
+            } else {
+              ingested = await runtime.youtube.ingestLiveClip({
+                interest: primaryInterest,
+                targetCefr: 'B2',
+                excludeVideoIds: excludedVideoIdsRef.current.slice(-20),
+              });
+            }
             chosen = ingested.clip;
             if (active && ingested.questionSet.questions.length > 0) {
               setDiagnosticQuestions(ingested.questionSet.questions);
               setSummaryPromptText(ingested.questionSet.summaryPrompt);
+            }
+            if (active) {
+              setVideoPreview(null);
+              setLoadingQuestions(false);
             }
           }
         }
         if (!chosen && runtime.useMocks) {
           const candidates = await runtime.youtube.fetchCandidateVideos(
             'B2',
-            profile?.interests ?? ['technology', 'career'],
+            activeInterests.length > 0 ? activeInterests : ['technology', 'career'],
           );
           if (candidates[0]) {
             chosen = await runtime.youtube.buildClipFromCandidate(candidates[0], 0);
           }
         }
-        if (active) setClip(chosen);
+        if (active) {
+          setClip(chosen);
+          setVideoPreview(null);
+        }
       } catch (err) {
         if (active) {
+          setVideoPreview(null);
           setClipError(
             err instanceof Error ? err.message : 'Unable to load a live YouTube clip right now.',
           );
         }
       } finally {
-        if (active) setLoadingClip(false);
+        if (active) {
+          setLoadingClip(false);
+          setLoadingQuestions(false);
+        }
       }
     }
     void loadDiagnosticClip();
     return () => {
       active = false;
     };
-  }, [clipRetryTick, profile, runtime]);
+  }, [clipRetryTick, profileId, primaryInterest, interestsKey, runtime]);
+
+  const handleListeningSummaryCapture = async (capture: RecordingCapture) => {
+    if (!profile) return;
+    setListeningSummaryError(null);
+    setTranscribing(true);
+    try {
+      const attemptId = stableId('pl_lst');
+      const uploaded = capture.blob
+        ? await uploadRecordingBlob(profile.id, attemptId, capture.blob)
+        : {
+            storagePath: `mock-recordings/${profile.id}/${attemptId}.mp4`,
+            mimeType: capture.mimeType,
+            sizeBytes: 0,
+            offlineMock: true,
+          };
+
+      const stt = await runtime.stt.transcribe({
+        audioBlob: capture.blob,
+        audioStoragePath: uploaded.offlineMock ? undefined : uploaded.storagePath,
+        rawTranscriptHint: runtime.useMocks
+          ? listeningSummary.trim() ||
+            'The speaker emphasizes focusing on long-term clarity instead of rushing surface-level wins.'
+          : undefined,
+        durationMs: capture.durationMs,
+      });
+
+      setListeningSummary(stt.transcriptText);
+    } catch (err) {
+      setListeningSummaryError(
+        err instanceof Error ? err.message : 'Unable to transcribe your voice summary.',
+      );
+    } finally {
+      setTranscribing(false);
+    }
+  };
 
   const handleSpeakingCapture = async (capture: RecordingCapture) => {
     if (!profile) return;
@@ -253,9 +458,7 @@ export function PlacementFlow() {
   };
 
   const handleGoToThinking = () => {
-    const now = performance.now();
-    thinkingStartRef.current = [now, now];
-    setStage(2);
+    advanceStage(2);
   };
 
   const handleThinkingChange = (idx: number, value: string) => {
@@ -301,13 +504,22 @@ export function PlacementFlow() {
         writingDraft,
       });
 
-      setResult({
+      const nextResult = {
         data: graded.result,
         modelUsed: graded.modelUsed,
         usedFallback: graded.usedFallback,
-      });
+      };
+      resultRef.current = nextResult;
+      setResult(nextResult);
       await refreshSkills();
       setStage(4);
+      if (route === 'placement' && typeof window !== 'undefined') {
+        window.history.replaceState(
+          { route: 'placement', placementStage: 4 },
+          '',
+          buildPlacementStepPath(4),
+        );
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to grade placement right now. Retry shortly.',
@@ -434,7 +646,7 @@ export function PlacementFlow() {
                     1. Listening (subtitles hidden)
                   </h2>
                   <p className="text-sm text-[var(--ink-secondary)]">
-                    Watch the real human clip slice below with captions locked off, then answer the
+                    Watch the real human video below with captions locked off, then answer the
                     implicit questions.
                   </p>
                 </div>
@@ -442,17 +654,36 @@ export function PlacementFlow() {
 
               {loadingClip ? (
                 <div className="rounded-[20px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] p-8 text-sm font-medium">
-                  Fetching a real 45–90s YouTube clip and verifying captions remain hidden...
+                  Loading curated listening video...
                 </div>
-              ) : clip ? (
+              ) : clip || videoPreview ? (
                 <YouTubeClipPlayer
-                  videoId={clip.youtubeVideoId}
-                  title={clip.title}
-                  startSec={clip.startSec}
-                  endSec={clip.endSec}
-                  speakerLabel={clip.speakerLabel}
-                  accentRegion={clip.accentRegion}
+                  videoId={(clip ?? videoPreview!).youtubeVideoId}
+                  title={(clip ?? videoPreview!).title}
+                  startSec={clip ? clip.startSec : 0}
+                  endSec={clip ? clip.endSec : 60}
+                  sourceDurationSec={(clip ?? videoPreview!).sourceDurationSec ?? null}
+                  defaultFullVideo={true}
+                  speakerLabel={(clip ?? videoPreview!).speakerLabel}
+                  accentRegion={(clip ?? videoPreview!).accentRegion}
                   offlineMode={isOfflineMode}
+                  onVideoUnavailable={(badVideoId) => {
+                    if (!excludedVideoIdsRef.current.includes(badVideoId)) {
+                      excludedVideoIdsRef.current = [...excludedVideoIdsRef.current, badVideoId];
+                    }
+                    if (autoSkipCountRef.current < 3) {
+                      autoSkipCountRef.current += 1;
+                      setClip(null);
+                      setVideoPreview(null);
+                      setClipRetryTick((prev) => prev + 1);
+                    } else {
+                      setClip(null);
+                      setVideoPreview(null);
+                      setClipError(
+                        'This YouTube video blocked embedded playback. Click Retry loading clip for another video.',
+                      );
+                    }
+                  }}
                 />
               ) : (
                 <div className="rounded-[22px] bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] border border-[var(--obsidian-border)] p-6 sm:p-7 space-y-4">
@@ -479,7 +710,10 @@ export function PlacementFlow() {
                   <Button
                     variant="vermilion"
                     size="sm"
-                    onClick={() => setClipRetryTick((prev) => prev + 1)}
+                    onClick={() => {
+                      autoSkipCountRef.current = 0;
+                      setClipRetryTick((prev) => prev + 1);
+                    }}
                   >
                     <RefreshCw size={14} strokeWidth={2.25} aria-hidden="true" />
                     <span>Retry loading clip</span>
@@ -500,58 +734,144 @@ export function PlacementFlow() {
                 </p>
               </div>
 
-              {diagnosticQuestions.map((q) => (
-                <fieldset key={q.id} className="space-y-2.5">
-                  <legend className="text-sm font-semibold leading-snug">{q.prompt}</legend>
-                  <div className="space-y-2">
-                    {q.options.map((option, optIdx) => {
-                      const selected = answers[q.id] === optIdx;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
-                          className={cn(
-                            'w-full flex items-center gap-3 text-left min-h-[48px] px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm font-medium cursor-pointer transition-colors',
-                            selected
-                              ? 'bg-[var(--bg-featured)] border-[var(--ink-primary)] text-[var(--ink-primary)] font-semibold'
-                              : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
-                          )}
-                        >
-                          <span
+              {loadingQuestions ? (
+                <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                  Generating questions for this video...
+                </p>
+              ) : (
+                diagnosticQuestions.map((q) => (
+                  <fieldset key={q.id} className="space-y-2.5">
+                    <legend className="text-sm font-semibold leading-snug">{q.prompt}</legend>
+                    <div className="space-y-2">
+                      {q.options.map((option, optIdx) => {
+                        const selected = answers[q.id] === optIdx;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))}
                             className={cn(
-                              'flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono-metric text-[11px] font-bold',
+                              'w-full flex items-center gap-3 text-left min-h-[48px] px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm font-medium cursor-pointer transition-colors',
                               selected
-                                ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f6f7fa] dark:text-[#151a25]'
-                                : 'bg-[var(--bg-surface)] text-[var(--ink-tertiary)] border border-[var(--border-hairline)]',
+                                ? 'bg-[var(--bg-featured)] border-[var(--ink-primary)] text-[var(--ink-primary)] font-semibold'
+                                : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--ink-primary)] hover:border-[var(--border-strong)]',
                             )}
-                            aria-hidden="true"
                           >
-                            {String.fromCharCode(65 + optIdx)}
-                          </span>
-                          <span className="leading-snug">{option}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              ))}
+                            <span
+                              className={cn(
+                                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono-metric text-[11px] font-bold',
+                                selected
+                                  ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f6f7fa] dark:text-[#151a25]'
+                                  : 'bg-[var(--bg-surface)] text-[var(--ink-tertiary)] border border-[var(--border-hairline)]',
+                              )}
+                              aria-hidden="true"
+                            >
+                              {String.fromCharCode(65 + optIdx)}
+                            </span>
+                            <span className="leading-snug">{option}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ))
+              )}
 
-              <div className="space-y-1.5">
-                <Label htmlFor="placement-listening-summary" className="font-semibold text-xs">
-                  Short summary (1–2 sentences)
-                </Label>
-                <Textarea
-                  id="placement-listening-summary"
-                  rows={3}
-                  value={listeningSummary}
-                  onChange={(e) => setListeningSummary(e.target.value)}
-                  placeholder={summaryPromptText}
-                />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="placement-listening-summary" className="font-semibold text-xs">
+                    Short summary (1–2 sentences)
+                  </Label>
+                  <div
+                    role="group"
+                    aria-label="Short summary input mode"
+                    className="inline-flex p-1 rounded-full bg-[var(--bg-inset)]"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={listeningSummaryMode === 'written'}
+                      onClick={() => setListeningSummaryMode('written')}
+                      className={cn(
+                        'min-h-[30px] px-3 rounded-full text-xs font-semibold cursor-pointer transition-colors',
+                        listeningSummaryMode === 'written'
+                          ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                          : 'text-[var(--ink-secondary)]',
+                      )}
+                    >
+                      Write
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={listeningSummaryMode === 'voice'}
+                      onClick={() => setListeningSummaryMode('voice')}
+                      className={cn(
+                        'inline-flex items-center gap-1 min-h-[30px] px-3 rounded-full text-xs font-semibold cursor-pointer transition-colors',
+                        listeningSummaryMode === 'voice'
+                          ? 'bg-[var(--obsidian-canvas)] text-[var(--obsidian-ink)] dark:bg-[#f7f7f5] dark:text-[#090a0f]'
+                          : 'text-[var(--ink-secondary)]',
+                      )}
+                    >
+                      <Mic size={12} strokeWidth={2} aria-hidden="true" />
+                      <span>Voice</span>
+                    </button>
+                  </div>
+                </div>
+
+                {listeningSummaryMode === 'written' ? (
+                  <Textarea
+                    id="placement-listening-summary"
+                    rows={3}
+                    value={listeningSummary}
+                    onChange={(e) => setListeningSummary(e.target.value)}
+                    placeholder={summaryPromptText}
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    <AudioRecorder
+                      promptKey="placement-listening-summary"
+                      maxSeconds={45}
+                      compact
+                      disabled={transcribing}
+                      onComplete={(capture) => void handleListeningSummaryCapture(capture)}
+                    />
+                    {transcribing ? (
+                      <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                        Transcribing your voice summary...
+                      </p>
+                    ) : null}
+                    {listeningSummaryError ? (
+                      <p
+                        role="alert"
+                        className="text-xs font-medium px-3 py-2 rounded-[var(--radius-control)] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--on-danger-soft)]"
+                      >
+                        {listeningSummaryError}
+                      </p>
+                    ) : null}
+                    {listeningSummary.trim().length > 0 ? (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-medium text-[var(--ink-tertiary)]">
+                          Transcribed voice summary (editable)
+                        </p>
+                        <Textarea
+                          id="placement-listening-summary"
+                          rows={3}
+                          value={listeningSummary}
+                          onChange={(e) => setListeningSummary(e.target.value)}
+                          aria-label="Transcribed voice summary"
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
-              <Button size="lg" className="w-full" onClick={() => setStage(1)}>
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={transcribing}
+                onClick={() => advanceStage(1)}
+              >
                 Continue to Speaking
               </Button>
             </CardContent>
@@ -672,7 +992,7 @@ export function PlacementFlow() {
               </Button>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(0)}>
+                <Button variant="secondary" onClick={() => goBackStage(0)}>
                   Back
                 </Button>
                 <Button size="lg" disabled={transcribing} onClick={handleGoToThinking}>
@@ -779,10 +1099,10 @@ export function PlacementFlow() {
               </Button>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(1)}>
+                <Button variant="secondary" onClick={() => goBackStage(1)}>
                   Back
                 </Button>
-                <Button size="lg" disabled={transcribing} onClick={() => setStage(3)}>
+                <Button size="lg" disabled={transcribing} onClick={() => advanceStage(3)}>
                   Continue to Writing
                 </Button>
               </div>
@@ -859,7 +1179,7 @@ export function PlacementFlow() {
               </ul>
 
               <div className="flex justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-                <Button variant="secondary" onClick={() => setStage(2)}>
+                <Button variant="secondary" onClick={() => goBackStage(2)}>
                   Back
                 </Button>
                 <Button

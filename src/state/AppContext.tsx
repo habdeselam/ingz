@@ -4,14 +4,23 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { DEFAULT_SPEAKING_INTEREST_IDS } from '../data/speakingCategories';
 import type { SkillLevel, SkillType, ThemeMode, UserProfile } from '../domain/types';
+import {
+  buildAppPath,
+  getDocumentTitle,
+  isSupabaseAuthHash,
+  parseAppLocation,
+  type AppRoute,
+  type PracticeTab,
+} from '../lib/routing';
 import { getRuntimeServices, type RuntimeServices } from '../services/runtimeFactory';
 
-export type AppRoute = 'dashboard' | 'practice' | 'weaknesses' | 'profile' | 'placement';
-export type PracticeTab = 'listening' | 'speaking' | 'thinking' | 'writing';
+export type { AppRoute, PracticeTab };
 
 export interface AuthActionResult {
   error: string | null;
@@ -27,6 +36,7 @@ interface AppContextValue {
   theme: ThemeMode;
   route: AppRoute;
   practiceTab: PracticeTab;
+  navigate: (route: AppRoute, options?: { practiceTab?: PracticeTab; replace?: boolean }) => void;
   setRoute: (route: AppRoute) => void;
   setPracticeTab: (tab: PracticeTab) => void;
   toggleTheme: () => void;
@@ -79,12 +89,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const runtime = useMemo(() => getRuntimeServices(), []);
   const offline = runtime.useMocks;
 
+  const initialLocation = useMemo(
+    () => parseAppLocation(typeof window !== 'undefined' ? window.location.pathname : '/'),
+    [],
+  );
+
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [skills, setSkills] = useState<SkillLevel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [route, setRoute] = useState<AppRoute>('dashboard');
-  const [practiceTab, setPracticeTab] = useState<PracticeTab>('speaking');
+  const [route, setRouteState] = useState<AppRoute>(initialLocation.route);
+  const [practiceTab, setPracticeTabState] = useState<PracticeTab>(initialLocation.practiceTab);
+  const routeRef = useRef<AppRoute>(initialLocation.route);
+  const practiceTabRef = useRef<PracticeTab>(initialLocation.practiceTab);
+
+  const commitLocation = useCallback(
+    (nextRoute: AppRoute, nextTab: PracticeTab, mode: 'push' | 'replace' | 'none' = 'push') => {
+      const prevRoute = routeRef.current;
+      const prevTab = practiceTabRef.current;
+      routeRef.current = nextRoute;
+      practiceTabRef.current = nextTab;
+      setRouteState(nextRoute);
+      setPracticeTabState(nextTab);
+
+      if (typeof window === 'undefined' || mode === 'none') {
+        return;
+      }
+
+      const targetPath = buildAppPath(nextRoute, nextTab);
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const statePayload = { route: nextRoute, practiceTab: nextTab };
+
+      if (mode === 'replace') {
+        if (currentFull !== targetPath) {
+          window.history.replaceState(statePayload, '', targetPath);
+        }
+        return;
+      }
+
+      if (
+        prevRoute !== nextRoute ||
+        (nextRoute === 'practice' && prevTab !== nextTab) ||
+        currentFull !== targetPath
+      ) {
+        window.history.pushState(statePayload, '', targetPath);
+      }
+    },
+    [],
+  );
+
+  const navigate = useCallback(
+    (nextRoute: AppRoute, options?: { practiceTab?: PracticeTab; replace?: boolean }) => {
+      commitLocation(
+        nextRoute,
+        options?.practiceTab ?? practiceTabRef.current,
+        options?.replace ? 'replace' : 'push',
+      );
+    },
+    [commitLocation],
+  );
+
+  const setRoute = useCallback(
+    (nextRoute: AppRoute) => {
+      commitLocation(nextRoute, practiceTabRef.current, 'push');
+    },
+    [commitLocation],
+  );
+
+  const setPracticeTab = useCallback(
+    (nextTab: PracticeTab) => {
+      if (routeRef.current === 'practice') {
+        commitLocation('practice', nextTab, 'push');
+      } else {
+        practiceTabRef.current = nextTab;
+        setPracticeTabState(nextTab);
+      }
+    },
+    [commitLocation],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const parsed = parseAppLocation(window.location.pathname, practiceTabRef.current);
+      commitLocation(parsed.route, parsed.practiceTab, 'none');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [commitLocation]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = getDocumentTitle(Boolean(profile), route, practiceTab);
+    }
+  }, [profile, route, practiceTab]);
+
+  useEffect(() => {
+    if (
+      profile &&
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      !/jsdom/i.test(navigator.userAgent)
+    ) {
+      window.scrollTo(0, 0);
+    }
+  }, [profile, route]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -137,6 +246,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (storedProfile && active) {
               setProfile(storedProfile);
               setSkills(storedSkills);
+              if (
+                typeof window !== 'undefined' &&
+                window.location.hash &&
+                !isSupabaseAuthHash(window.location.hash)
+              ) {
+                window.history.replaceState(
+                  { route: routeRef.current, practiceTab: practiceTabRef.current },
+                  '',
+                  buildAppPath(routeRef.current, practiceTabRef.current),
+                );
+              }
             }
           }
           if (active) setIsLoading(false);
@@ -150,6 +270,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (userId && active) {
             runtime.repository.setActiveUserId(userId);
             await hydrateUser(userId);
+            if (
+              active &&
+              typeof window !== 'undefined' &&
+              window.location.hash &&
+              !isSupabaseAuthHash(window.location.hash)
+            ) {
+              window.history.replaceState(
+                { route: routeRef.current, practiceTab: practiceTabRef.current },
+                '',
+                buildAppPath(routeRef.current, practiceTabRef.current),
+              );
+            }
           }
         }
       } finally {
@@ -181,8 +313,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (displayName: string, interests: string[]) => {
       if (!runtime.useMocks) return;
       const cleanName = displayName.trim() || 'Learner';
-      const cleanInterests =
-        interests.length > 0 ? interests : ['technology', 'design', 'career', 'psychology'];
+      const cleanInterests = interests.length > 0 ? interests : [...DEFAULT_SPEAKING_INTEREST_IDS];
       const { profile: demoProfile, skills: demoSkills } = runtime.repository.ensureDemoUser(
         cleanName,
         cleanInterests,
@@ -197,9 +328,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       setProfile({ ...demoProfile, displayName: cleanName, interests: cleanInterests });
       setSkills(demoSkills);
-      setRoute('dashboard');
+      commitLocation('dashboard', practiceTabRef.current, 'replace');
     },
-    [runtime],
+    [commitLocation, runtime],
   );
 
   const signInWithEmail = useCallback(
@@ -219,11 +350,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (data.user) {
         runtime.repository.setActiveUserId(data.user.id);
         await hydrateUser(data.user.id);
-        setRoute('dashboard');
+        commitLocation('dashboard', practiceTabRef.current, 'replace');
       }
       return { error: null };
     },
-    [hydrateUser, runtime],
+    [commitLocation, hydrateUser, runtime],
   );
 
   const signUpWithEmail = useCallback(
@@ -247,7 +378,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (data.session && data.user) {
         runtime.repository.setActiveUserId(data.user.id);
         await hydrateUser(data.user.id);
-        setRoute('dashboard');
+        commitLocation('dashboard', practiceTabRef.current, 'replace');
         return { error: null };
       }
       return {
@@ -255,7 +386,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         message: 'Check your email to confirm your account before signing in.',
       };
     },
-    [hydrateUser, runtime],
+    [commitLocation, hydrateUser, runtime],
   );
 
   const sendMagicLink = useCallback(
@@ -274,7 +405,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return {
         error: null,
-        message: 'Magic link sent. Check your inbox to open Cadence.',
+        message: 'Magic link sent. Check your inbox to open ingz.',
       };
     },
     [runtime],
@@ -287,8 +418,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     runtime.repository.setActiveUserId(null);
     setProfile(null);
     setSkills([]);
-    setRoute('dashboard');
-  }, [runtime]);
+    commitLocation('dashboard', practiceTabRef.current, 'replace');
+  }, [commitLocation, runtime]);
 
   const refreshSkills = useCallback(async () => {
     const activeId = profile?.id ?? runtime.repository.getActiveUserId();
@@ -320,6 +451,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       route,
       practiceTab,
+      navigate,
       setRoute,
       setPracticeTab,
       toggleTheme,
@@ -341,6 +473,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       route,
       practiceTab,
+      navigate,
+      setRoute,
+      setPracticeTab,
       toggleTheme,
       signInDemo,
       signInWithEmail,

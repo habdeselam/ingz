@@ -1,6 +1,6 @@
 -- Cadence — AI English Output Coach Platform
--- Canonical PostgreSQL + pgvector Schema & Strict RLS Policies
--- Synchronized with supabase/migrations/20261227000001_initial_schema.sql
+-- Canonical PostgreSQL + pgvector Schema, Storage Policies, Triggers, RPCs & Strict RLS
+-- Synchronized with supabase/migrations/20261227000001..20261227000007
 
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists vector with schema extensions;
@@ -58,7 +58,7 @@ end;
 $$;
 
 -- ============================================================================
--- TABLES
+-- TABLES (11 tables in public schema)
 -- ============================================================================
 
 -- 1. User Profiles
@@ -74,11 +74,12 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+drop trigger if exists profiles_updated_at on public.profiles;
 create trigger profiles_updated_at
   before update on public.profiles
   for each row execute function public.handle_updated_at();
 
--- 2. Independent Skill Levels (4 rows per user)
+-- 2. Independent Skill Levels (4 rows per user; updated in migration 000007)
 create table if not exists public.skill_levels (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -87,7 +88,9 @@ create table if not exists public.skill_levels (
   numeric_score numeric(5,2) not null default 50.00 check (numeric_score >= 0 and numeric_score <= 100),
   confidence numeric(4,3) not null default 0.500 check (confidence >= 0 and confidence <= 1),
   sessions_since_retest integer not null default 0 check (sessions_since_retest >= 0),
-  retest_threshold integer not null default 12 check (retest_threshold between 10 and 15),
+  retest_threshold integer not null default 20 check (retest_threshold between 10 and 30),
+  consecutive_low_retests integer not null default 0 check (consecutive_low_retests >= 0),
+  trailing_avg_score numeric(5,2) check (trailing_avg_score is null or (trailing_avg_score >= 0 and trailing_avg_score <= 100)),
   last_graded_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -96,11 +99,12 @@ create table if not exists public.skill_levels (
 
 create index if not exists skill_levels_user_id_idx on public.skill_levels (user_id);
 
+drop trigger if exists skill_levels_updated_at on public.skill_levels;
 create trigger skill_levels_updated_at
   before update on public.skill_levels
   for each row execute function public.handle_updated_at();
 
--- 3. Curated Human YouTube Channels (shared catalog; writes via service_role)
+-- 3. Curated Human YouTube Channels (shared catalog; seeded in migration 000005; writes via service_role)
 create table if not exists public.youtube_channels (
   id uuid primary key default gen_random_uuid(),
   channel_id text not null unique check (channel_id ~ '^UC[A-Za-z0-9_-]{22}$'),
@@ -115,7 +119,7 @@ create table if not exists public.youtube_channels (
 
 create index if not exists youtube_channels_topic_tags_gin on public.youtube_channels using gin (topic_tags);
 
--- 4. Sliced & Dual-Verified Listening Clips (shared cache; writes via service_role)
+-- 4. Sliced & Dual-Verified Listening Clips (shared cache; extended in migration 000007; writes via service_role)
 create table if not exists public.listening_clips (
   id uuid primary key default gen_random_uuid(),
   channel_id uuid references public.youtube_channels (id) on delete set null,
@@ -130,6 +134,10 @@ create table if not exists public.listening_clips (
   transcript_segments jsonb not null default '[]'::jsonb,
   transcript_source text not null default 'youtube_transcript_api' check (transcript_source in ('youtube_transcript_api', 'third_party_api', 'seeded_mock')),
   wpm integer not null check (wpm between 40 and 300),
+  spm integer check (spm is null or spm between 60 and 450),
+  lexical_coverage numeric(4,3) check (lexical_coverage is null or (lexical_coverage >= 0 and lexical_coverage <= 1)),
+  speaker_count integer not null default 1 check (speaker_count >= 1),
+  reduction_windows jsonb not null default '[]'::jsonb,
   slang_density_score numeric(4,3) not null default 0.000 check (slang_density_score >= 0 and slang_density_score <= 1),
   idiom_count integer not null default 0 check (idiom_count >= 0),
   verified_cefr public.cefr_level_enum not null,
@@ -207,7 +215,7 @@ create index if not exists session_attempts_clip_id_idx on public.session_attemp
 create index if not exists session_attempts_user_skill_created_idx on public.session_attempts (user_id, skill, created_at desc);
 create index if not exists session_attempts_rubric_gin on public.session_attempts using gin (rubric_json jsonb_path_ops);
 
--- 8. Mistake Memory Patterns
+-- 8. Mistake Memory Patterns (time-gated HLR probes added in migration 000007)
 create table if not exists public.mistake_patterns (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -224,6 +232,11 @@ create table if not exists public.mistake_patterns (
   mastery_status public.mastery_status_enum not null default 'active',
   last_seen_at timestamptz not null default now(),
   resolved_at timestamptz,
+  next_probe_at timestamptz,
+  last_clean_at timestamptz,
+  half_life_days numeric(6,2) not null default 1.00 check (half_life_days > 0),
+  probe_stage integer not null default 0 check (probe_stage between 0 and 5),
+  obligatory_attempts integer not null default 0 check (obligatory_attempts >= 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, pattern_code)
@@ -232,6 +245,7 @@ create table if not exists public.mistake_patterns (
 create index if not exists mistake_patterns_user_id_idx on public.mistake_patterns (user_id);
 create index if not exists mistake_patterns_user_status_idx on public.mistake_patterns (user_id, mastery_status, occurrences desc);
 
+drop trigger if exists mistake_patterns_updated_at on public.mistake_patterns;
 create trigger mistake_patterns_updated_at
   before update on public.mistake_patterns
   for each row execute function public.handle_updated_at();
@@ -265,8 +279,34 @@ create table if not exists public.tts_audio_cache (
   created_at timestamptz not null default now()
 );
 
+-- 11. Active Chunks Queue (zero-flashcard delayed re-elicitation, +3 to +8 days; migration 000007)
+create table if not exists public.active_chunks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  chunk_text text not null,
+  source_skill public.skill_type_enum not null default 'writing',
+  source_tone public.writing_tone_enum,
+  context_note text not null default '',
+  status text not null default 'queued' check (status in ('queued', 're_elicited', 'mastered')),
+  eligible_after timestamptz not null default (now() + interval '3 days'),
+  expires_at timestamptz not null default (now() + interval '8 days'),
+  times_reused integer not null default 0 check (times_reused >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, chunk_text)
+);
+
+create index if not exists active_chunks_user_id_idx on public.active_chunks (user_id);
+create index if not exists active_chunks_user_due_idx
+  on public.active_chunks (user_id, status, eligible_after);
+
+drop trigger if exists active_chunks_updated_at on public.active_chunks;
+create trigger active_chunks_updated_at
+  before update on public.active_chunks
+  for each row execute function public.handle_updated_at();
+
 -- ============================================================================
--- EXPLICIT DATA API GRANTS
+-- EXPLICIT DATA API GRANTS (authenticated + least-privilege service_role cache writes)
 -- ============================================================================
 
 grant usage on schema public to authenticated;
@@ -280,6 +320,14 @@ grant select, insert, update on public.session_attempts to authenticated;
 grant select, insert, update, delete on public.mistake_patterns to authenticated;
 grant select, insert on public.user_seen_items to authenticated;
 grant select on public.tts_audio_cache to authenticated;
+grant select, insert, update, delete on public.active_chunks to authenticated;
+
+-- Migration 000006: explicit cache/catalog write grants for Edge Function service_role
+grant usage on schema public to service_role;
+grant select, insert, update on public.youtube_channels to service_role;
+grant select, insert, update on public.listening_clips to service_role;
+grant select, insert, update on public.listening_questions to service_role;
+grant select, insert, update on public.tts_audio_cache to service_role;
 
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
@@ -307,6 +355,9 @@ alter table public.mistake_patterns force row level security;
 
 alter table public.user_seen_items enable row level security;
 alter table public.user_seen_items force row level security;
+
+alter table public.active_chunks enable row level security;
+alter table public.active_chunks force row level security;
 
 -- profiles
 create policy profiles_select_own on public.profiles
@@ -407,3 +458,390 @@ create policy user_seen_items_select_own on public.user_seen_items
 create policy user_seen_items_insert_own on public.user_seen_items
   for insert to authenticated
   with check ((select auth.uid()) = user_id);
+
+-- active_chunks (migration 000007)
+create policy active_chunks_select_own on public.active_chunks
+  for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+create policy active_chunks_insert_own on public.active_chunks
+  for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create policy active_chunks_update_own on public.active_chunks
+  for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy active_chunks_delete_own on public.active_chunks
+  for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- ============================================================================
+-- STORAGE BUCKETS & RLS POLICIES (migration 000002)
+-- ============================================================================
+
+insert into storage.buckets (id, name, public)
+values ('recordings', 'recordings', false)
+on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('tts-cache', 'tts-cache', false)
+on conflict (id) do nothing;
+
+create policy recordings_select_own on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'recordings'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy recordings_insert_own on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'recordings'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy recordings_update_own on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'recordings'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'recordings'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy recordings_delete_own on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'recordings'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+create policy tts_cache_select_auth on storage.objects
+  for select to authenticated
+  using (bucket_id = 'tts-cache');
+
+-- ============================================================================
+-- AUTH ONBOARDING TRIGGER (migration 000004)
+-- SECURITY DEFINER strictly for auth.users insert; empty search_path; EXECUTE revoked.
+-- ============================================================================
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_display_name text;
+begin
+  v_display_name := coalesce(
+    nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
+    nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
+    'Learner'
+  );
+
+  insert into public.profiles (id, display_name)
+  values (new.id, v_display_name)
+  on conflict (id) do nothing;
+
+  insert into public.skill_levels (user_id, skill, cefr_level, numeric_score, confidence, sessions_since_retest)
+  values
+    (new.id, 'listening'::public.skill_type_enum, 'A1'::public.cefr_level_enum, 20.00, 0.300, 0),
+    (new.id, 'speaking'::public.skill_type_enum,  'A1'::public.cefr_level_enum, 20.00, 0.300, 0),
+    (new.id, 'thinking'::public.skill_type_enum,  'A1'::public.cefr_level_enum, 20.00, 0.300, 0),
+    (new.id, 'writing'::public.skill_type_enum,   'A1'::public.cefr_level_enum, 20.00, 0.300, 0)
+  on conflict (user_id, skill) do nothing;
+
+  return new;
+end;
+$$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ============================================================================
+-- SECURITY INVOKER ACID & PGVECTOR RPCS (migrations 000002, 000003, 000007)
+-- ============================================================================
+
+create or replace function public.commit_placement_results(
+  p_session_id uuid,
+  p_levels jsonb
+)
+returns setof public.skill_levels
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_skill public.skill_type_enum;
+  v_entry jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  for v_skill in
+    select unnest(array['listening', 'speaking', 'thinking', 'writing']::public.skill_type_enum[])
+  loop
+    v_entry := p_levels -> v_skill::text;
+    if v_entry is null then
+      raise exception 'Missing placement grade for skill %', v_skill;
+    end if;
+
+    insert into public.skill_levels (
+      user_id,
+      skill,
+      cefr_level,
+      numeric_score,
+      confidence,
+      sessions_since_retest,
+      last_graded_at
+    )
+    values (
+      v_uid,
+      v_skill,
+      (v_entry ->> 'cefrLevel')::public.cefr_level_enum,
+      (v_entry ->> 'numericScore')::numeric(5,2),
+      (v_entry ->> 'confidence')::numeric(4,3),
+      0,
+      now()
+    )
+    on conflict (user_id, skill) do update set
+      cefr_level = excluded.cefr_level,
+      numeric_score = excluded.numeric_score,
+      confidence = excluded.confidence,
+      sessions_since_retest = 0,
+      last_graded_at = now(),
+      updated_at = now();
+  end loop;
+
+  update public.profiles
+  set placement_completed = true, updated_at = now()
+  where id = v_uid;
+
+  update public.practice_sessions
+  set status = 'completed', completed_at = now()
+  where id = p_session_id and user_id = v_uid;
+
+  return query
+    select * from public.skill_levels
+    where user_id = v_uid
+    order by skill;
+end;
+$$;
+
+grant execute on function public.commit_placement_results(uuid, jsonb) to authenticated;
+
+-- Migration 000007 backward-compatible enhancement tracking trailing_avg_score
+create or replace function public.complete_daily_attempt_and_increment_counter(
+  p_skill public.skill_type_enum,
+  p_score numeric,
+  p_cefr public.cefr_level_enum default null
+)
+returns public.skill_levels
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_row public.skill_levels;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if p_score < 0 or p_score > 100 then
+    raise exception 'Score must be between 0 and 100';
+  end if;
+
+  update public.skill_levels
+  set
+    numeric_score = round((numeric_score * 0.65 + p_score * 0.35)::numeric, 2),
+    trailing_avg_score = round((coalesce(trailing_avg_score, numeric_score) * 0.65 + p_score * 0.35)::numeric, 2),
+    cefr_level = coalesce(p_cefr, cefr_level),
+    sessions_since_retest = sessions_since_retest + 1,
+    last_graded_at = now(),
+    updated_at = now()
+  where user_id = v_uid and skill = p_skill
+  returning * into v_row;
+
+  if not found then
+    raise exception 'Skill level record not found for %', p_skill;
+  end if;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.complete_daily_attempt_and_increment_counter(
+  public.skill_type_enum,
+  numeric,
+  public.cefr_level_enum
+) to authenticated;
+
+create or replace function public.check_prompt_redundancy(
+  p_skill public.skill_type_enum,
+  p_item_key text,
+  p_embedding vector(384),
+  p_similarity_threshold double precision default 0.85
+)
+returns table (
+  is_redundant boolean,
+  max_similarity double precision,
+  matched_item_key text
+)
+language plpgsql
+security invoker
+set search_path = public, extensions
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_exact boolean := false;
+  v_best_sim double precision := 0;
+  v_best_key text := null;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select exists (
+    select 1
+    from public.user_seen_items u
+    where u.user_id = v_uid
+      and u.item_key = p_item_key
+  ) into v_exact;
+
+  if v_exact then
+    return query select true, 1.0::double precision, p_item_key;
+    return;
+  end if;
+
+  select
+    (1 - (u.embedding <=> p_embedding))::double precision,
+    u.item_key
+  into v_best_sim, v_best_key
+  from public.user_seen_items u
+  where u.user_id = v_uid
+    and u.skill = p_skill
+  order by u.embedding <=> p_embedding asc
+  limit 1;
+
+  v_best_sim := coalesce(v_best_sim, 0);
+
+  return query
+    select
+      (v_best_sim >= p_similarity_threshold),
+      v_best_sim,
+      v_best_key;
+end;
+$$;
+
+grant execute on function public.check_prompt_redundancy(
+  public.skill_type_enum,
+  text,
+  vector,
+  double precision
+) to authenticated;
+
+create or replace function public.get_unseen_listening_clips(
+  p_cefr public.cefr_level_enum,
+  p_topic_tags text[] default array[]::text[],
+  p_limit integer default 5
+)
+returns setof public.listening_clips
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  return query
+    select c.*
+    from public.listening_clips c
+    where not exists (
+      select 1
+      from public.user_seen_items u
+      where u.user_id = v_uid
+        and u.item_kind = 'clip'
+        and u.clip_id = c.id
+    )
+    order by
+      case when c.verified_cefr = p_cefr then 0 else 1 end asc,
+      coalesce(array_length(array(
+        select unnest(c.topic_tags) intersect select unnest(p_topic_tags)
+      ), 1), 0) desc,
+      c.created_at desc
+    limit greatest(1, least(p_limit, 25));
+end;
+$$;
+
+grant execute on function public.get_unseen_listening_clips(
+  public.cefr_level_enum,
+  text[],
+  integer
+) to authenticated;
+
+create or replace function public.apply_level_up_retest_result(
+  p_skill public.skill_type_enum,
+  p_new_cefr public.cefr_level_enum,
+  p_numeric_score numeric,
+  p_confidence numeric default 0.85
+)
+returns public.skill_levels
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_row public.skill_levels;
+begin
+  if v_uid is null then
+    raise exception 'Authentication required';
+  end if;
+
+  if p_numeric_score < 0 or p_numeric_score > 100 then
+    raise exception 'Score must be between 0 and 100';
+  end if;
+
+  update public.skill_levels
+  set
+    cefr_level = p_new_cefr,
+    numeric_score = round(p_numeric_score::numeric, 2),
+    confidence = round(greatest(0, least(1, p_confidence))::numeric, 3),
+    sessions_since_retest = 0,
+    last_graded_at = now(),
+    updated_at = now()
+  where user_id = v_uid and skill = p_skill
+  returning * into v_row;
+
+  if not found then
+    raise exception 'Skill level row missing for %', p_skill;
+  end if;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.apply_level_up_retest_result(
+  public.skill_type_enum,
+  public.cefr_level_enum,
+  numeric,
+  numeric
+) to authenticated;

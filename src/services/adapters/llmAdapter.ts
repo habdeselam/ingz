@@ -1,11 +1,17 @@
 import { getClientEnv } from '../../config/env';
 import type { ModelTier } from '../../config/models';
-import { getSupabaseClient } from '../../lib/supabase';
 import { scoreToCefr } from '../../domain/cefr';
+import { analyzeTextWeaknesses, capCefr } from '../../domain/examinerGuardrails';
 import type { CefrLevel, DetectedMistake, L1Transfer, SessionType } from '../../domain/types';
+import { getSupabaseClient } from '../../lib/supabase';
 
 export type LLMTask =
-  'placement' | 'attempt' | 'writing' | 'listening_verify' | 'listening_questions';
+  | 'placement'
+  | 'attempt'
+  | 'writing'
+  | 'listening_verify'
+  | 'listening_questions'
+  | 'speaking_prompt';
 
 export interface LLMJsonRequest {
   tier: ModelTier;
@@ -209,26 +215,23 @@ export function detectL1TransfersInText(text: string): {
   return { mistakes, explanations, rewritten };
 }
 
-function estimateTextScore(text: string, penaltyCount = 0): number {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  const wordCount = words.length;
-  const uniqueRatio =
-    wordCount > 0 ? new Set(words.map((w) => w.toLowerCase())).size / wordCount : 0;
-  const hasDiscourseMarkers =
-    /\b(however|although|instead|because|basically|actually|trade-off|meanwhile|therefore|unless)\b/i.test(
-      text,
-    );
-  let score = 46;
-  score += Math.min(28, wordCount * 0.75);
-  score += uniqueRatio * 14;
-  if (hasDiscourseMarkers) score += 6;
-  score -= penaltyCount * 5;
-  return Math.max(25, Math.min(95, Math.round(score)));
+function estimateStrictTextScore(text: string, penaltyCount = 0): number {
+  const analysis = analyzeTextWeaknesses(text);
+  let score = 38;
+  score += Math.min(26, analysis.wordCount * 0.72);
+  score += analysis.uniqueRatio * 12;
+  if (analysis.hasComplexStructure) score += 10;
+  score -= penaltyCount * 6;
+  score -= analysis.basicMatchCount * 4;
+  if (analysis.isBasicRepetitive) {
+    score = Math.min(score, 58);
+  }
+  return Math.max(25, Math.min(88, Math.round(score)));
 }
 
 /**
- * Deterministic offline mock adapter supporting scripted invalid responses
- * to verify Zod retry and fallback behavior in automated tests.
+ * Deterministic offline mock adapter calibrated as a strict IELTS / Cambridge CEFR examiner,
+ * supporting scripted responses to verify Zod retry, guardrails, and fallback behavior.
  */
 export class MockLLMAdapter implements LLMAdapter {
   public callHistory: LLMJsonRequest[] = [];
@@ -250,35 +253,50 @@ export class MockLLMAdapter implements LLMAdapter {
       const payload = JSON.parse(request.userPrompt) as {
         listeningScore: number;
         speakingTranscript: string;
+        speakingTelemetry?: { fillerCount?: number; pauseCount?: number };
         thinkingAnswers: Array<{ text: string; latencyMs: number }>;
         writingDraft: string;
       };
 
-      const listeningScore = Math.max(20, Math.min(95, Math.round(payload.listeningScore)));
+      const listeningScore = Math.max(20, Math.min(90, Math.round(payload.listeningScore)));
       const speakingHits = detectL1TransfersInText(payload.speakingTranscript);
-      const speakingScore = estimateTextScore(
+      const speakingAnalysis = analyzeTextWeaknesses(payload.speakingTranscript);
+      let speakingScore = estimateStrictTextScore(
         payload.speakingTranscript,
         speakingHits.mistakes.length,
       );
+      if (speakingAnalysis.wordCount < 15) {
+        speakingScore = Math.min(speakingScore, 44);
+      }
+      if (
+        (payload.speakingTelemetry?.fillerCount ?? 0) >= 4 ||
+        (payload.speakingTelemetry?.pauseCount ?? 0) >= 3
+      ) {
+        speakingScore = Math.min(speakingScore, 54);
+      }
+
       const avgLatency =
         payload.thinkingAnswers.length > 0
           ? payload.thinkingAnswers.reduce((sum, item) => sum + item.latencyMs, 0) /
             payload.thinkingAnswers.length
           : 2500;
       const combinedThinking = payload.thinkingAnswers.map((a) => a.text).join(' ');
-      const latencyPenalty = avgLatency > 3500 ? 12 : avgLatency > 2000 ? 5 : 0;
+      const latencyPenalty = avgLatency > 3500 ? 14 : avgLatency > 2000 ? 6 : 0;
       const thinkingScore = Math.max(
         22,
-        Math.min(94, estimateTextScore(combinedThinking, 0) - latencyPenalty),
+        Math.min(88, estimateStrictTextScore(combinedThinking, 0) - latencyPenalty),
       );
       const writingHits = detectL1TransfersInText(payload.writingDraft);
-      const writingScore = estimateTextScore(payload.writingDraft, writingHits.mistakes.length);
+      const writingScore = estimateStrictTextScore(
+        payload.writingDraft,
+        writingHits.mistakes.length,
+      );
 
       return {
         modelUsed,
         rawJson: JSON.stringify({
           overallSummary:
-            'Independent profile built from real output across comprehension, spontaneous speech, latency pressure, and written register.',
+            'Independent CEFR baseline graded strictly across comprehension, lexical precision, pacing, and written register.',
           skills: {
             listening: {
               cefrLevel: scoreToCefr(listeningScore),
@@ -291,7 +309,9 @@ export class MockLLMAdapter implements LLMAdapter {
               numericScore: speakingScore,
               confidence: 0.81,
               rationale:
-                'Accent-neutral evaluation focused on intelligibility, pacing, and phrasing.',
+                speakingAnalysis.wordCount < 15
+                  ? 'Response under 15 words capped at A2. Accent is never penalized.'
+                  : 'Strict accent-neutral evaluation across lexical range, pacing, and phrasing.',
             },
             thinking: {
               cefrLevel: scoreToCefr(thinkingScore),
@@ -306,7 +326,7 @@ export class MockLLMAdapter implements LLMAdapter {
               rationale:
                 writingHits.mistakes.length > 0
                   ? `Detected ${writingHits.mistakes.length} L1 transfer pattern(s) to target in daily drills.`
-                  : 'Clear structure with natural phrasing and low L1 transfer.',
+                  : 'Scored on lexical range, clause variety, and natural register.',
             },
           },
           detectedMistakes: [
@@ -326,23 +346,43 @@ export class MockLLMAdapter implements LLMAdapter {
         responseLatencyMs: number | null;
       };
       const transfer = detectL1TransfersInText(payload.transcript);
-      const baseScore = estimateTextScore(
+      const analysis = analyzeTextWeaknesses(payload.transcript);
+
+      let baseScore = estimateStrictTextScore(
         payload.transcript,
-        transfer.mistakes.length + Math.min(2, Math.floor(payload.fillerCount / 3)),
+        transfer.mistakes.length + Math.min(3, Math.floor(payload.fillerCount / 2)),
       );
-      const intelligibility = Math.min(96, baseScore + 8);
-      const fluency = Math.max(
-        30,
-        baseScore - Math.min(18, payload.fillerCount * 2 + payload.pauseCount * 3),
+      if (
+        (payload.skill === 'speaking' || payload.skill === 'thinking') &&
+        analysis.wordCount < 15
+      ) {
+        baseScore = Math.min(baseScore, 44);
+      }
+
+      const intelligibility = Math.min(90, baseScore + 14);
+      let fluency = Math.max(
+        28,
+        baseScore - Math.min(24, payload.fillerCount * 3 + payload.pauseCount * 4),
       );
-      const phrasing = Math.max(30, baseScore - transfer.mistakes.length * 4);
-      const range = Math.min(94, baseScore + 2);
+      if (payload.fillerCount >= 4 || payload.pauseCount >= 3) {
+        fluency = Math.min(fluency, 54);
+      }
+      const phrasing = Math.max(
+        28,
+        baseScore - transfer.mistakes.length * 5 - (analysis.isBasicRepetitive ? 6 : 0),
+      );
+      const range = Math.max(
+        26,
+        analysis.hasComplexStructure && !analysis.isBasicRepetitive
+          ? baseScore + 4
+          : Math.min(54, baseScore - 4),
+      );
       const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
-      const rewriteBase = transfer.rewritten.trim() || payload.transcript.trim();
-      const cleaned = rewriteBase
-        .replace(/\b(um|uh|er|like,?\s*you know)\b,?\s*/gi, '')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const assignedCefr = analysis.isBasicRepetitive
+        ? capCefr(scoreToCefr(overall), 'B1')
+        : (payload.skill === 'speaking' || payload.skill === 'thinking') && analysis.wordCount < 15
+          ? capCefr(scoreToCefr(overall), 'A2')
+          : scoreToCefr(overall);
 
       const latencyMs = payload.responseLatencyMs;
       const latencyAssessment =
@@ -367,17 +407,29 @@ export class MockLLMAdapter implements LLMAdapter {
                     'Shorten your opening sentence and commit to the first English verb.',
                 };
 
-      const nativeRewrite =
-        cleaned.length > 0
-          ? `Honestly, ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.?$/, '.')} That keeps the trade-off clear.`
-          : "I'd keep the scope focused this week and ship the cleanest version first.";
+      const naturalRewrite = analysis.upgradedRewrite;
+      const issues =
+        analysis.issues.length > 0
+          ? analysis.issues
+          : assignedCefr !== 'C1' && assignedCefr !== 'C2'
+            ? [
+                {
+                  quote: payload.transcript.trim().split(/\s+/).slice(0, 6).join(' ') || 'opening',
+                  tag: 'style' as const,
+                  rewrite: naturalRewrite,
+                  explanation:
+                    'Clear enough to understand, but tighter phrasing is needed to sound natural above B1.',
+                  l1Transfer: 'none' as const,
+                },
+              ]
+            : [];
 
       return {
         modelUsed,
         rawJson: JSON.stringify({
           rubric: {
             overallScore: overall,
-            assignedCefr: scoreToCefr(overall),
+            assignedCefr,
             dimensions: {
               intelligibility,
               fluencyAndPacing: fluency,
@@ -385,20 +437,24 @@ export class MockLLMAdapter implements LLMAdapter {
               lexicalGrammarRange: range,
             },
             accentNeutralNote:
-              'Scored solely on intelligibility, pacing, phrasing, and range. Accent is never penalized.',
-            strengths: ['Main point lands clearly without ambiguity'],
+              'Scored solely on word choice, phrasing, coherence, pacing, and structural range. Accent is never penalized.',
+            strengths: ['Core message is understandable without ambiguity.'],
             priorityFixes:
               transfer.mistakes.length > 0
                 ? [transfer.mistakes[0].label]
-                : payload.fillerCount > 2
-                  ? ['Replace hesitation fillers with a brief silent breath before key verbs']
-                  : ['Add one concrete example to elevate precision toward C1'],
+                : issues.length > 0
+                  ? [issues[0].explanation]
+                  : payload.fillerCount > 2
+                    ? ['Replace hesitation fillers with a brief silent breath before key verbs']
+                    : ['Maintain crisp clause linking and natural collocation variety'],
           },
-          nativeRewrite,
-          highlightedSpans: transfer.explanations.map((item) => ({
-            phrase: item.original,
-            reason: item.why,
-            l1Transfer: item.l1Transfer,
+          nativeRewrite: naturalRewrite,
+          naturalRewrite,
+          issues,
+          highlightedSpans: issues.map((item) => ({
+            phrase: item.quote,
+            reason: item.explanation,
+            l1Transfer: item.l1Transfer ?? 'none',
           })),
           latencyAssessment,
           detectedMistakes: transfer.mistakes.map((m) => ({
@@ -415,13 +471,17 @@ export class MockLLMAdapter implements LLMAdapter {
         targetCefr: CefrLevel;
       };
       const transfer = detectL1TransfersInText(payload.draft);
+      const analysis = analyzeTextWeaknesses(payload.draft);
       const clean = transfer.rewritten.trim() || 'This update depends on the team timeline.';
-      const score = estimateTextScore(payload.draft, transfer.mistakes.length);
-      const intelligibility = Math.min(96, score + 8);
-      const fluency = Math.max(32, score);
-      const phrasing = Math.max(30, score - transfer.mistakes.length * 4);
-      const range = Math.min(95, score + 3);
+      const score = estimateStrictTextScore(payload.draft, transfer.mistakes.length);
+      const intelligibility = Math.min(92, score + 10);
+      const fluency = Math.max(30, score);
+      const phrasing = Math.max(28, score - transfer.mistakes.length * 5);
+      const range = analysis.isBasicRepetitive ? Math.min(54, score) : Math.min(90, score + 3);
       const overall = Math.round((intelligibility + fluency + phrasing + range) / 4);
+      const assignedCefr = analysis.isBasicRepetitive
+        ? capCefr(scoreToCefr(overall), 'B1')
+        : scoreToCefr(overall);
       const sentences = clean.split(/(?<=[.!?])\s+/).filter(Boolean);
       const conciseRewrite = sentences
         .slice(0, Math.max(1, Math.min(2, sentences.length)))
@@ -432,7 +492,7 @@ export class MockLLMAdapter implements LLMAdapter {
         rawJson: JSON.stringify({
           rubric: {
             overallScore: overall,
-            assignedCefr: scoreToCefr(overall),
+            assignedCefr,
             dimensions: {
               intelligibility,
               fluencyAndPacing: fluency,
@@ -440,17 +500,20 @@ export class MockLLMAdapter implements LLMAdapter {
               lexicalGrammarRange: range,
             },
             accentNeutralNote:
-              'Evaluated on written clarity, natural collocations, and register fit.',
-            strengths: ['Direct intent communicated early'],
+              'Evaluated strictly on written clarity, lexical precision, natural collocations, and register fit.',
+            strengths: ['Direct intent is legible on first read.'],
             priorityFixes:
               transfer.mistakes.length > 0
                 ? transfer.mistakes.map((m) => m.label).slice(0, 2)
-                : ['Tighten clause transitions for a sharper executive rhythm'],
+                : ['Replace generic phrasing with tighter register-matched collocations'],
           },
           tones: {
             conversational: {
               rewrite: `Honestly, ${clean.charAt(0).toLowerCase()}${clean.slice(1)}`,
               summary: 'Natural everyday tone with softer lead-in.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'depends on the final timeline'
+                : 'sort it out smoothly',
             },
             concise: {
               rewrite: conciseRewrite.replace(
@@ -458,6 +521,9 @@ export class MockLLMAdapter implements LLMAdapter {
                 '',
               ),
               summary: 'Cuts filler words for rapid scanning.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'contingent on final QA'
+                : 'trim the scope',
             },
             professional: {
               rewrite: `From my perspective, ${clean.charAt(0).toLowerCase()}${clean
@@ -466,19 +532,30 @@ export class MockLLMAdapter implements LLMAdapter {
                 .replace(/\bdon't\b/gi, 'do not')
                 .replace(/\.?$/, '.')}`,
               summary: 'Composed workplace register without sounding robotic.',
+              suggestedChunk: clean.includes('depends on')
+                ? 'hinges on our final QA pass'
+                : 'protect long-term reliability',
             },
           },
           explanations:
             transfer.explanations.length > 0
               ? transfer.explanations
-              : [
-                  {
-                    original: clean.split(/\s+/).slice(0, 4).join(' '),
-                    revised: `From my perspective, ${clean.split(/\s+/).slice(0, 4).join(' ').toLowerCase()}`,
-                    why: 'Optional discourse framing elevates register for professional readers.',
-                    l1Transfer: 'none',
-                  },
-                ],
+              : analysis.issues.length > 0
+                ? analysis.issues.map((item) => ({
+                    original: item.quote,
+                    revised: item.rewrite,
+                    why: item.explanation,
+                    l1Transfer: item.l1Transfer ?? 'none',
+                  }))
+                : [
+                    {
+                      original: clean.split(/\s+/).slice(0, 4).join(' '),
+                      revised: `From my perspective, ${clean.split(/\s+/).slice(0, 4).join(' ').toLowerCase()}`,
+                      why: 'Optional discourse framing elevates register for professional readers.',
+                      l1Transfer: 'none',
+                    },
+                  ],
+          issues: analysis.issues,
           detectedMistakes: transfer.mistakes,
         }),
       };
@@ -551,6 +628,68 @@ export class MockLLMAdapter implements LLMAdapter {
           ],
           summaryPrompt:
             'In 2–3 sentences, summarize the speaker’s main point and the implied warning behind it.',
+        }),
+      };
+    }
+
+    if (request.task === 'speaking_prompt') {
+      const payload = JSON.parse(request.userPrompt) as {
+        categoryLabel: string;
+        focusTopic?: string;
+        cefrLevel: CefrLevel;
+        recentPrompts?: string[];
+      };
+      const cleanFocus = (payload.focusTopic ?? '').trim();
+      const cefr = payload.cefrLevel;
+      const isFoundation = cefr === 'A1' || cefr === 'A2';
+      const isMastery = cefr === 'C1' || cefr === 'C2';
+
+      if (cleanFocus.length > 0) {
+        const prompt = isFoundation
+          ? `Tell me about ${cleanFocus} in simple steps—what stood out to you and how did you feel about it?`
+          : isMastery
+            ? `Take a sharp stance on ${cleanFocus}: what detail did most people miss, and how does it shift the bigger picture in ${payload.categoryLabel}?`
+            : `Break down ${cleanFocus} like you're explaining it to a friend over coffee—what was the key turning point and your honest take?`;
+
+        return {
+          modelUsed,
+          rawJson: JSON.stringify({
+            prompt,
+            angleLabel: 'Custom spotlight',
+            talkingPoints: isFoundation
+              ? ['What stood out first', 'Moment you liked or hated', 'Your honest feeling']
+              : isMastery
+                ? [
+                    'Detail others overlooked',
+                    'Hidden incentive or trade-off',
+                    'Long-term shift ahead',
+                  ]
+                : ['Quick context upfront', 'Key turning point', 'Your honest take'],
+          }),
+        };
+      }
+
+      const recent = new Set((payload.recentPrompts ?? []).map((p) => p.toLowerCase()));
+      const angleTemplates = [
+        `Pitch one bold hot take in ${payload.categoryLabel} that most of your friends disagree with—and back it up with a real example.`,
+        `Pick a recent headline or moment in ${payload.categoryLabel} that surprised you. What did people get wrong on day one?`,
+        `You get 60 seconds to advise an 18-year-old jumping into ${payload.categoryLabel}. What trap do you warn them to skip first?`,
+        `Compare how ${payload.categoryLabel} looked five years ago versus right now—did it actually get better or just louder?`,
+      ];
+      const freshPrompt =
+        angleTemplates.find((candidate) => !recent.has(candidate.toLowerCase())) ??
+        angleTemplates[this.callHistory.length % angleTemplates.length];
+
+      return {
+        modelUsed,
+        rawJson: JSON.stringify({
+          prompt: freshPrompt,
+          angleLabel: 'Fresh angle',
+          talkingPoints: [
+            'Your blunt take upfront',
+            'One real-world example',
+            'What critics get wrong',
+          ],
         }),
       };
     }

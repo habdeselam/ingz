@@ -129,3 +129,84 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
 - **Review:** Gemini UI Review Rounds 1–3/6 (`8.2 / 10` → **`9.1 / 10 — UI_APPROVED`** across Desktop 1440×900 light/dark + iPhone 12 390×844).
 - **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 63/63 PASS (13 files), build + PWA PASS (`dist/assets/index-BH34B8jT.js` + `dist/sw.js`), `dist/` security audit PASS.
 - **Status:** Completed (`UI_APPROVED`)
+
+## Live Cache Grants & Placement Live Clip Auto-Ingest
+- **Branch:** `main`
+- **Commits:**
+  - `c191685 fix(placement): auto-ingest live YouTube clip and matched questions when listening_clips is empty`
+  - `efdae56 fix(supabase): grant service_role on cache tables and harden youtube-pipeline search & diagnostics`
+- **Cloud Project:** `yngvxlssvdlhuwptbngz` — migration `20261227000006_service_role_cache_grants.sql` pushed (`service_role` grants scoped to 4 shared cache/catalog tables).
+- **Status:** Completed
+
+## UI Redesign v3–v5.1 — Top-50 Editorial Flagship & Soft Architectural Slate
+- **Branch:** `main`
+- **Commits:**
+  - `4ba8925 docs(design): add 10-platform UX benchmark, captures, and Stitch DESIGN.md`
+  - `5681ac8 feat(ui): implement Stitch-driven Cadence redesign across all screens`
+  - `4d0bc02 feat(ui): rebuild Cadence v4 with Speak x Preply consumer flagship design`
+  - `96088dd fix(ui): keep studio switcher and retry action visible on listening load errors`
+  - `8d5304e docs(design): add Top-50 learning platforms benchmark, captures, and Stitch v5 DESIGN.md`
+  - `b00a210 feat(ui): rebuild Cadence v5 editorial flagship landing page and studios`
+  - `d2b4234 feat(ui): soften slate palette and redesign placement, profile, and weaknesses studios`
+- **Design System:** Cadence v5.1 (`DESIGN.md`, Stitch v5 project `11773276717866352811`) — Gallery Chalk, Soft Mist-Slate, Architectural Slate, Signal Vermilion, `Fraunces` + `Plus Jakarta Sans` + `JetBrains Mono`.
+- **Status:** Completed
+
+## Strict IELTS/Cambridge CEFR Examiner
+- **Branch:** `fix/strict-cefr-examiner`
+- **Commit:** `364059b feat(grading): enforce strict CEFR examiner persona, rubric anchors, and server score caps`
+- **Live Deploy:** `grade-attempt` v16 deployed on `yngvxlssvdlhuwptbngz`.
+- **Status:** Completed
+
+## Browser History API Routing
+- **Branch:** `fix/strict-cefr-examiner`
+- **Commit:** `0958f59 fix(routing): sync app routes, practice tabs, and placement steps with browser history`
+- **Checks:** format:check PASS, typecheck PASS, lint PASS, tests 75/75 PASS (15 files), build + PWA PASS, `securityAudit` 6/6 PASS.
+- **Status:** Completed
+
+## SLA Fluency Upgrades v1 (Unmerged — Ready for Review & Live Deploy)
+- **Branch:** `feat/sla-upgrades-v1` (branched from `fix/strict-cefr-examiner` `0958f59`; **not merged to `main`**)
+- **Commits:**
+  - `77fc04e docs(sla): add SLA research extract and Gemini-approved upgrade plan`
+  - `3cf2a68 feat(db): add migration 000007 for active_chunks, time-gated retention, and clip metrics`
+  - `826f6ed feat(speaking): add 250ms VAD fluency engine, micro-4/3/2 compression, corrective retry, and 2-stage shadowing`
+  - `4b3a733 feat(writing): add focused 3-fix diff, blind micro-rewrite gate, and delayed chunk re-elicitation`
+  - `98fa861 feat(listening): add sandwich flow, 3-8s micro-decoding, hardened caption lock, and SPM/coverage pipeline`
+  - `d45dbc8 feat(grading): add rationale-first schema, 6-band anchors, plus-levels, time-gated memory, and 24-sample canary`
+  - `78fcf87 feat(thinking): add trilingual Maghrebi interference bursts, taboo bypass, latency CV, and adaptive p75 timers`
+  - `deabad8 fix(speaking): remount AudioRecorder cleanly across Micro-4/3/2 rounds`
+  - `40ec186 style: format SLA upgrade files with Prettier`
+- **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **87/87 PASS (18 files)**, `npm run build` + PWA PASS, `securityAudit.test.ts` **6/6 PASS**.
+- **YouTube Live Fetch Hardening & Cloud Sync (2026-12-28):**
+  - Root causes found in live logs on `yngvxlssvdlhuwptbngz`: `youtube-pipeline:llm_failed 404` (unnormalized `LLM_BASE_URL` / model mismatch -> HTTP 502) and concurrent `<StrictMode>` / unpaced candidate loops tripping Supadata `429` -> misreported HTTP `422`.
+  - Hardened `_shared/models.ts` (`buildChatCompletionsUrl`, `resolveFallbackModelName`, `safeLlmErrorSummary`), `_shared/transcript.ts` (async `202` polling helper, `[Music]`-stripping & intro-skipping `slice45to90`, HTML entity decoding), `_shared/schemas.ts` (`exclude_video_ids`), `youtube-pipeline` (DB cache-first reuse, shuffled channel/query discovery, 1.1s Supadata pacing + `429` retry/accurate status + `202` polling + `206` handling + LLM 404 fallback/diagnostics), and `grade-attempt` (normalized URL + 404 fallback/diagnostics).
+  - Hardened client `youtubeAdapter.ts` (in-flight ingest deduplication + `exclude_video_ids`), `ListeningStudio.tsx` & `PlacementFlow.tsx` (stable effect deps), `youtubePipelineService.ts` (`origin` param), and `YouTubeClipPlayer.tsx` (`referrerPolicy="strict-origin-when-cross-origin"` + live slice timer).
+  - **Cloud Sync:** Applied migration `20261228151829` (`sla_upgrades` / `000007`), redeployed `grade-attempt` v17, `stt-transcribe` v15, and `youtube-pipeline` v17 (`ACTIVE`, `verify_jwt: true`); `get_advisors(security)` shows 0 DB/RLS advisories (only external `auth_leaked_password_protection` warning).
+  - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **91/91 PASS (18 files)**, `npm run build` + PWA PASS, post-build `securityAudit.test.ts` **6/6 PASS**.
+- **Dedicated English-Learning YouTube Channels (2026-12-28):**
+  - Replaced random/general-interest discovery with **12 Atom-feed-verified dedicated English-learning channels** (A1–C2, North American, British, Canadian, Australian, International) via migration `supabase/migrations/20261228000008_english_learning_channels.sql` (deactivated 6 legacy rows with `is_active = false`, zero deletions).
+  - Replaced `shuffle()` + open fallback search with deterministic `rankDedicatedChannels()` (CEFR proximity → `last_fetched_at` round-robin → interest match → title) strictly scoped to dedicated `channelId` queries (`listening` relevance then `viewCount` lessons) and round-robin `last_fetched_at` updates in `youtube-pipeline` v18.
+  - Added `src/data/dedicatedEnglishChannels.ts`, `YouTubeChannel` type, `getActiveYouTubeChannels()` repository method (mock + fail-closed Supabase), `channelIds` adapter support, and interactive dedicated channel selector pills in `ListeningStudio`.
+  - **Cloud Sync:** Applied migration `000008` (`english_learning_channels`: 12 active dedicated, 6 inactive legacy), deployed `youtube-pipeline` **v18** (`ACTIVE`, `verify_jwt: true`); `get_advisors(security)` shows 0 DB/RLS advisories.
+  - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **95/95 PASS (18 files)**, `npm run build` + PWA PASS, post-build `securityAudit.test.ts` **6/6 PASS**.
+- **Pending (awaiting go-ahead):** Smoke-test live YouTube clip fetch in browser (update `LLM_FAST_MODEL`/`LLM_BASE_URL` in Supabase Secrets if the new diagnostic error names a retired model) and merge `feat/sla-upgrades-v1` to `main` when approved.
+- **Status:** Cloud-Synced & Verified — Ready for Live Smoke Test
+
+## Listening Overhaul v2 (2023+ Only, >= 5 Min, Curated 11 Channels & Weekly `playlistItems.list` Sync)
+- **Branch:** `feat/listening-catalog-v2` (branched from `feat/sla-upgrades-v1` `5986a92`)
+- **Database & Catalog (`20261229000013_listening_v2_resources.sql`):**
+  - Replaced legacy listening channels/playlists/clips with **11 curated channels**, **31 playlists** (`PL...` and `UU...`), and **333 RSS + oEmbed-verified videos** strictly `>= 2023-01-01` and `300–2100s` (5–35 min), 0 under 5 min, 0 pre-2023 (`A1: 35, A2: 42, B1: 59, B2: 63, C1: 67, C2: 67`).
+  - Added `published_at`, `verified_embeddable_at`, DB CHECK constraints (`300..2100s`, `>= 2023-01-01`), `public.user_watched_videos` with strict RLS, and upgraded `get_unseen_listening_clips` RPC.
+  - Note: Replaced VOA *Let's Learn English Level 1* (2016) with VOA *Learning English Podcast* (2025) and omitted BBC *English in a Minute* (~60s) in favor of BBC *Real Easy English* (`>= 5 min`, 2026) to satisfy both strict recency and minimum-duration filters.
+- **Edge Function (`youtube-pipeline` v24, `ACTIVE`, `verify_jwt: true`):**
+  - Removed `youtube/v3/search` (100 quota units/call); added weekly `playlistItems.list` + `videos.list` sync (1 unit/call) with `action: 'sync_playlists'` and auto-refresh of up to 2 stale playlists (`>= 7d`).
+  - Switched LLM question generation to full-video transcript coverage (`buildFullVideoQuestionTranscript`), versioned cache key (`lq:v2:`), refused to serve cached `deterministic-fallback` permanently, and excluded per-user `user_watched_videos`.
+- **Frontend & Tests:**
+  - `YouTubeClipPlayer` defaults `>= 5m` videos to full-video mode (captions locked off) with `-15s`/`+15s` controls and slice toggle; `PlacementFlow` retains `defaultFullVideo={false}` for crisp 45–90s diagnostics.
+  - `ListeningStudio` clears stale clip/questions on load, displays playlist/year/duration badges and explicit AI question provenance, and persists watched videos on submit.
+- **Security Advisors:** 0 DB/RLS advisories (only external `auth_leaked_password_protection` warning).
+- **Phase 2 Polish (Latency, Voice Summary STT & `ingz` Rebrand):**
+  - Eliminated slow initial Listening video waits: added `getUnseenCatalogVideos()` (mock + Supabase) for instant progressive player rendering while transcript/questions generate; split `YouTubeClipPlayer` reset keys so upgrading preview → verified clip in full-video mode never reloads/resets playback; added next-clip background prefetch in `ListeningStudio`.
+  - Optimized `youtube-pipeline` **v25** (`ACTIVE`, `verify_jwt: true`): parallelized initial DB reads, moved weekly playlist sync and timestamp updates to non-blocking `EdgeRuntime.waitUntil(...)`, made explicit `video_id` check `listening_clips` cache + catalog metadata before any external YouTube API call, reused unseen cached clips before calling Supadata, and trimmed LLM transcript budget to `4200` chars.
+  - Added real STT **Voice** option for Short summary (1–2 sentences) in both `PlacementFlow` Stage 0 and `ListeningStudio` (replaced placeholder text with `uploadRecordingBlob` + `runtime.stt.transcribe`, loading/error states, and editable transcribed preview).
+  - Renamed platform branding from `Cadence` to `ingz` across HTML title, PWA manifest, `favicon.svg`/`pwa-icon.svg` (obsidian + Signal Vermilion waveform emblem), `AppShell`, `LandingShowcase`, `App.tsx`, `routing.ts`, `AppContext`, and `browserHistory.test.tsx`.
+  - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **108/108 PASS (18 files)**, `npm run build` + PWA PASS, post-build `securityAudit.test.ts` **6/6 PASS**.

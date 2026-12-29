@@ -1,4 +1,5 @@
 import type {
+  ActiveChunk,
   CefrLevel,
   ListeningClip,
   ListeningQuestion,
@@ -22,9 +23,11 @@ export interface MockDbSnapshot {
   practiceSessions: PracticeSession[];
   sessionAttempts: SessionAttempt[];
   mistakePatterns: MistakePattern[];
+  activeChunks: ActiveChunk[];
   userSeenItems: UserSeenItem[];
   listeningClips: ListeningClip[];
   listeningQuestions: ListeningQuestion[];
+  watchedVideoIds: Record<string, string[]>;
   ttsAudioCache: Record<string, TTSCacheEntry>;
   activeUserId: string | null;
 }
@@ -36,9 +39,11 @@ function emptySnapshot(): MockDbSnapshot {
     practiceSessions: [],
     sessionAttempts: [],
     mistakePatterns: [],
+    activeChunks: [],
     userSeenItems: [],
     listeningClips: [],
     listeningQuestions: [],
+    watchedVideoIds: {},
     ttsAudioCache: {},
     activeUserId: null,
   };
@@ -132,6 +137,8 @@ class LocalMockDatabase {
             confidence: 0.5,
             sessionsSinceRetest: 0,
             retestThreshold: 12,
+            consecutiveLowRetests: 0,
+            trailingAvgScore: defaults[skill].score,
             lastGradedAt: null,
             createdAt: now,
             updatedAt: now,
@@ -264,9 +271,12 @@ class LocalMockDatabase {
       throw new Error(`Missing skill_level row for ${userId}/${skill}`);
     }
     const current = this.state.skillLevels[idx];
+    const nextScore = Math.round((current.numericScore * 0.65 + numericScore * 0.35) * 100) / 100;
+    const prevTrailing = current.trailingAvgScore ?? current.numericScore;
     const updated: SkillLevel = {
       ...current,
-      numericScore: Math.round((current.numericScore * 0.65 + numericScore * 0.35) * 100) / 100,
+      numericScore: nextScore,
+      trailingAvgScore: Math.round((prevTrailing * 0.65 + numericScore * 0.35) * 100) / 100,
       cefrLevel: assignedCefr ?? current.cefrLevel,
       sessionsSinceRetest: current.sessionsSinceRetest + 1,
       lastGradedAt: now,
@@ -323,6 +333,65 @@ class LocalMockDatabase {
 
   public getMistakePatterns(userId: string): MistakePattern[] {
     return this.state.mistakePatterns.filter((m) => m.userId === userId);
+  }
+
+  public updateSkillRetestTracking(
+    userId: string,
+    skill: SkillType,
+    patch: { consecutiveLowRetests?: number; trailingAvgScore?: number | null },
+  ): SkillLevel {
+    const now = new Date().toISOString();
+    const idx = this.state.skillLevels.findIndex(
+      (row) => row.userId === userId && row.skill === skill,
+    );
+    if (idx < 0) {
+      throw new Error(`Missing skill_level row for ${userId}/${skill}`);
+    }
+    const updated: SkillLevel = {
+      ...this.state.skillLevels[idx],
+      ...(patch.consecutiveLowRetests !== undefined
+        ? { consecutiveLowRetests: patch.consecutiveLowRetests }
+        : {}),
+      ...(patch.trailingAvgScore !== undefined ? { trailingAvgScore: patch.trailingAvgScore } : {}),
+      updatedAt: now,
+    };
+    this.state.skillLevels[idx] = updated;
+    this.persist();
+    return updated;
+  }
+
+  public getActiveChunks(userId: string): ActiveChunk[] {
+    return this.state.activeChunks.filter((c) => c.userId === userId);
+  }
+
+  public upsertActiveChunk(chunk: ActiveChunk): ActiveChunk {
+    const idx = this.state.activeChunks.findIndex(
+      (c) =>
+        c.userId === chunk.userId && c.chunkText.toLowerCase() === chunk.chunkText.toLowerCase(),
+    );
+    if (idx >= 0) {
+      this.state.activeChunks[idx] = chunk;
+    } else {
+      this.state.activeChunks.push(chunk);
+    }
+    this.persist();
+    return chunk;
+  }
+
+  public markChunkReused(userId: string, chunkId: string): ActiveChunk | null {
+    const idx = this.state.activeChunks.findIndex((c) => c.userId === userId && c.id === chunkId);
+    if (idx < 0) return null;
+    const current = this.state.activeChunks[idx];
+    const nextTimes = current.timesReused + 1;
+    const updated: ActiveChunk = {
+      ...current,
+      timesReused: nextTimes,
+      status: nextTimes >= 2 ? 'mastered' : 're_elicited',
+      updatedAt: new Date().toISOString(),
+    };
+    this.state.activeChunks[idx] = updated;
+    this.persist();
+    return updated;
   }
 
   public upsertMistakePattern(pattern: MistakePattern): void {
@@ -382,6 +451,18 @@ class LocalMockDatabase {
     }
     this.persist();
     return entry;
+  }
+
+  public getWatchedVideoIds(userId: string): Set<string> {
+    return new Set(this.state.watchedVideoIds[userId] ?? []);
+  }
+
+  public markVideoWatched(userId: string, youtubeVideoId: string): void {
+    const existing = this.state.watchedVideoIds[userId] ?? [];
+    if (!existing.includes(youtubeVideoId)) {
+      this.state.watchedVideoIds[userId] = [...existing, youtubeVideoId];
+      this.persist();
+    }
   }
 
   public getTtsCache(cacheHash: string): TTSCacheEntry | null {

@@ -1,8 +1,20 @@
 import { selectModelTier } from '../config/models';
+import {
+  buildFallbackCustomPrompt,
+  getSpeakingCategoryById,
+  type SpeakingCategoryId,
+} from '../data/speakingCategories';
 import { assessResponseLatency, scoreToCefr } from '../domain/cefr';
+import {
+  analyzeTextWeaknesses,
+  capCefr,
+  enforceStrictAttemptRubric,
+  scrubSycophanticPraise,
+} from '../domain/examinerGuardrails';
 import {
   AttemptGradingResultSchema,
   PlacementResultSchema,
+  SpeakingPromptOutputSchema,
   WritingGradingResultSchema,
 } from '../domain/schemas';
 import type {
@@ -49,6 +61,24 @@ export interface AttemptGradingInput {
   accentLabel?: string; // Intentionally ignored for scoring — accent-neutral guarantee.
 }
 
+export interface SpeakingPromptGenerationInput {
+  categoryId: SpeakingCategoryId;
+  cefrLevel: CefrLevel;
+  focusTopic?: string;
+  recentPrompts?: string[];
+}
+
+export interface SpeakingPromptGenerationResult {
+  prompt: string;
+  angleLabel: string;
+  talkingPoints: string[];
+  modelUsed: string;
+  source: 'ai' | 'fallback';
+}
+
+const STRICT_EXAMINER_BASE =
+  'You are a strict, neutral IELTS / Cambridge CEFR examiner — NOT a cheerleader. NEVER use flattering filler ("excellent", "great job", "impressive", "well done", "good effort") unless the response genuinely meets C1/C2 criteria. Zero grammar errors does NOT equal a high score: basic/repetitive words ("very good", "thing", "make", "important"), choppy S-V-O clauses, or French/Arabic/Darja literal translations cap CEFR at A2 or B1. Never penalize speaker accent.';
+
 function buildFallbackPlacement(submission: PlacementSubmission): PlacementResult {
   const ratio =
     submission.listeningTotalQuestions > 0
@@ -56,49 +86,59 @@ function buildFallbackPlacement(submission: PlacementSubmission): PlacementResul
       : 0.5;
   const listeningScore = Math.max(
     25,
-    Math.min(92, Math.round(ratio * 70 + Math.min(22, submission.listeningSummaryText.length / 8))),
+    Math.min(88, Math.round(ratio * 66 + Math.min(20, submission.listeningSummaryText.length / 8))),
   );
-  const speakingScore = Math.max(
-    25,
-    Math.min(
-      90,
-      Math.round(40 + submission.speakingTranscript.split(/\s+/).filter(Boolean).length * 0.9),
-    ),
-  );
+  const spkAnalysis = analyzeTextWeaknesses(submission.speakingTranscript);
+  let speakingScore = Math.max(25, Math.min(82, Math.round(32 + spkAnalysis.wordCount * 0.9)));
+  if (spkAnalysis.wordCount < 15) {
+    speakingScore = Math.min(speakingScore, 44);
+  } else if (spkAnalysis.isBasicRepetitive) {
+    speakingScore = Math.min(speakingScore, 58);
+  }
+  if (
+    (submission.speakingTelemetry?.fillerCount ?? 0) >= 4 ||
+    (submission.speakingTelemetry?.pauseCount ?? 0) >= 3
+  ) {
+    speakingScore = Math.min(speakingScore, 54);
+  }
+
   const avgLatency =
     submission.thinkingAnswers.length > 0
       ? submission.thinkingAnswers.reduce((s, a) => s + a.latencyMs, 0) /
         submission.thinkingAnswers.length
       : 2800;
-  const thinkingScore = Math.max(25, Math.min(88, Math.round(78 - avgLatency / 120)));
-  const transfer = detectL1TransfersInText(submission.writingDraft);
-  const writingScore = Math.max(
-    25,
-    Math.min(
-      92,
-      Math.round(
-        45 +
-          submission.writingDraft.split(/\s+/).filter(Boolean).length * 0.8 -
-          transfer.mistakes.length * 5,
-      ),
-    ),
+  const thkAnalysis = analyzeTextWeaknesses(
+    submission.thinkingAnswers.map((a) => a.text).join(' '),
   );
+  let thinkingScore = Math.max(25, Math.min(84, Math.round(74 - avgLatency / 120)));
+  if (thkAnalysis.isBasicRepetitive) thinkingScore = Math.min(thinkingScore, 58);
+
+  const transfer = detectL1TransfersInText(submission.writingDraft);
+  const wrtAnalysis = analyzeTextWeaknesses(submission.writingDraft);
+  let writingScore = Math.max(
+    25,
+    Math.min(88, Math.round(40 + wrtAnalysis.wordCount * 0.75 - transfer.mistakes.length * 6)),
+  );
+  if (wrtAnalysis.isBasicRepetitive) writingScore = Math.min(writingScore, 58);
 
   return {
     overallSummary:
-      'Diagnostic completed via deterministic rubric fallback after malformed model output.',
+      'Diagnostic completed via strict deterministic rubric fallback after malformed model output.',
     skills: {
       listening: {
         cefrLevel: scoreToCefr(listeningScore),
         numericScore: listeningScore,
         confidence: 0.68,
-        rationale: 'Fallback score computed from comprehension accuracy and summary length.',
+        rationale: 'Fallback score computed from comprehension accuracy and summary depth.',
       },
       speaking: {
         cefrLevel: scoreToCefr(speakingScore),
         numericScore: speakingScore,
         confidence: 0.62,
-        rationale: 'Fallback accent-neutral score computed from spoken output volume.',
+        rationale:
+          spkAnalysis.wordCount < 15
+            ? 'Response under 15 words; capped at A2 under strict examiner rubric.'
+            : 'Strict accent-neutral fallback scored on lexical variety, volume, and hesitation.',
       },
       thinking: {
         cefrLevel: scoreToCefr(thinkingScore),
@@ -110,7 +150,7 @@ function buildFallbackPlacement(submission: PlacementSubmission): PlacementResul
         cefrLevel: scoreToCefr(writingScore),
         numericScore: writingScore,
         confidence: 0.7,
-        rationale: 'Fallback score based on clarity and detected L1 transfer count.',
+        rationale: 'Fallback score based on range, clarity, and detected L1 transfer count.',
       },
     },
     detectedMistakes: transfer.mistakes,
@@ -137,6 +177,71 @@ export class AIGradingService {
     voiceId?: string,
   ): Promise<TTSSynthesisResult> {
     return this.tts.synthesize(nativeRewriteText, voiceId);
+  }
+
+  public async generateSpeakingPrompt(
+    input: SpeakingPromptGenerationInput,
+  ): Promise<SpeakingPromptGenerationResult> {
+    const category = getSpeakingCategoryById(input.categoryId);
+    const focusTopic = (input.focusTopic ?? '').trim();
+    const recentPrompts = (input.recentPrompts ?? []).slice(-6);
+
+    const systemPrompt = [
+      'You are a sharp, energetic English speaking host designing prompts for learners aged 18 to 30.',
+      `Match vocabulary and complexity strictly to CEFR ${input.cefrLevel}.`,
+      'Never write boring textbook questions like "What do you want to do?", "Describe your hobby", or "Why is X important?".',
+      'Frame each prompt like a real conversation: a match breakdown, hot take, pitch, debate, story, or realistic scenario.',
+      focusTopic.length > 0
+        ? `Center the question directly on the learner's chosen focus: "${focusTopic}".`
+        : `Keep the prompt fresh and tightly inside ${category.label}.`,
+      'Avoid repeating any prompt in recentPrompts. Return ONLY strict JSON with prompt, angleLabel, and 3 short talkingPoints.',
+    ].join(' ');
+
+    const userPrompt = JSON.stringify({
+      categoryId: category.id,
+      categoryLabel: category.label,
+      tagline: category.tagline,
+      cefrLevel: input.cefrLevel,
+      focusTopic,
+      recentPrompts,
+    });
+
+    for (let attempt = 0; attempt <= 1; attempt += 1) {
+      try {
+        const res = await this.llm.completeJson({
+          tier: 'FAST_MODEL',
+          task: 'speaking_prompt',
+          sessionType: 'daily',
+          systemPrompt:
+            attempt === 0
+              ? systemPrompt
+              : `${systemPrompt} Previous output failed schema validation. Emit strict valid JSON only.`,
+          userPrompt,
+          repairAttempt: attempt,
+        });
+        const parsed = SpeakingPromptOutputSchema.safeParse(JSON.parse(res.rawJson));
+        if (parsed.success) {
+          return {
+            prompt: parsed.data.prompt,
+            angleLabel: parsed.data.angleLabel,
+            talkingPoints: parsed.data.talkingPoints,
+            modelUsed: res.modelUsed,
+            source: 'ai',
+          };
+        }
+      } catch {
+        // Retry once on malformed JSON or transient upstream errors.
+      }
+    }
+
+    const fallback = buildFallbackCustomPrompt(category, input.cefrLevel, focusTopic);
+    return {
+      prompt: fallback.prompt,
+      angleLabel: fallback.angleLabel,
+      talkingPoints: [...fallback.talkingPoints],
+      modelUsed: 'fallback-local',
+      source: 'fallback',
+    };
   }
 
   public async gradePlacement(
@@ -170,8 +275,7 @@ export class AIGradingService {
       writingDraft: submission.writingDraft,
     });
 
-    const systemPrompt =
-      'You are an analytic CEFR grader (A1-C2). Grade listening, speaking, thinking, and writing independently. Never penalize accents. Return STRICT JSON only.';
+    const systemPrompt = `${STRICT_EXAMINER_BASE} Grade listening, speaking, thinking, and writing independently (A1-C2) across Lexical Resource, Fluency/Pacing, Naturalness/Style, and Grammatical Range. Speaking under 15 words cannot exceed A2. Return STRICT JSON only.`;
 
     let parsed: PlacementResult | null = null;
     let modelUsed = 'fallback-deterministic';
@@ -205,9 +309,38 @@ export class AIGradingService {
     }
 
     const usedFallback = parsed === null;
-    const finalResult = parsed ?? buildFallbackPlacement(submission);
+    const baseResult = parsed ?? buildFallbackPlacement(submission);
 
-    // Record placement session & commit all 4 skill_levels atomically via repository (fail-closed in live mode).
+    // Apply strict anti-sycophancy & cap guardrails on speaking/thinking/writing
+    const spkAnalysis = analyzeTextWeaknesses(submission.speakingTranscript);
+    const spkScore =
+      spkAnalysis.wordCount < 15
+        ? Math.min(baseResult.skills.speaking.numericScore, 47)
+        : spkAnalysis.isBasicRepetitive
+          ? Math.min(baseResult.skills.speaking.numericScore, 60)
+          : baseResult.skills.speaking.numericScore;
+    const spkCefr = capCefr(
+      spkAnalysis.wordCount < 15
+        ? capCefr(baseResult.skills.speaking.cefrLevel, 'A2')
+        : spkAnalysis.isBasicRepetitive
+          ? capCefr(baseResult.skills.speaking.cefrLevel, 'B1')
+          : baseResult.skills.speaking.cefrLevel,
+      scoreToCefr(spkScore),
+    );
+    const finalResult: PlacementResult = {
+      ...baseResult,
+      overallSummary: scrubSycophanticPraise(baseResult.overallSummary, spkCefr),
+      skills: {
+        ...baseResult.skills,
+        speaking: {
+          ...baseResult.skills.speaking,
+          numericScore: spkScore,
+          cefrLevel: spkCefr,
+          rationale: scrubSycophanticPraise(baseResult.skills.speaking.rationale, spkCefr),
+        },
+      },
+    };
+
     const sessionId = newUuid();
     const createdSession = await this.repository.addSession({
       id: sessionId,
@@ -277,8 +410,7 @@ export class AIGradingService {
       targetCefr: input.targetCefr,
     });
 
-    const systemPrompt =
-      'You are an accent-neutral English output coach. NEVER penalize speaker accent. Score intelligibility, fluencyAndPacing, naturalPhrasing, lexicalGrammarRange (0-100). Return strict JSON.';
+    const systemPrompt = `${STRICT_EXAMINER_BASE} Grade strictly across Lexical Resource, Fluency/Pacing (factor fillerCount, pauseCount, responseLatencyMs), Naturalness/Style, and Grammatical Range. For A1-B2 responses, issues and naturalRewrite/nativeRewrite must NEVER be empty even with 0 grammar errors. Return strict JSON.`;
 
     let parsed: AttemptGradingResult | null = null;
     let modelUsed = 'fallback-deterministic';
@@ -294,7 +426,14 @@ export class AIGradingService {
           repairAttempt: attempt,
         });
         modelUsed = res.modelUsed;
-        const validation = AttemptGradingResultSchema.safeParse(JSON.parse(res.rawJson));
+        const rawObj = JSON.parse(res.rawJson) as Record<string, unknown>;
+        if (rawObj && typeof rawObj === 'object' && !Array.isArray(rawObj)) {
+          const nativeVal = typeof rawObj.nativeRewrite === 'string' ? rawObj.nativeRewrite : '';
+          const naturalVal = typeof rawObj.naturalRewrite === 'string' ? rawObj.naturalRewrite : '';
+          if (!nativeVal && naturalVal) rawObj.nativeRewrite = naturalVal;
+          if (nativeVal && !naturalVal) rawObj.naturalRewrite = nativeVal;
+        }
+        const validation = AttemptGradingResultSchema.safeParse(rawObj);
         if (validation.success) {
           parsed = validation.data;
           break;
@@ -304,38 +443,93 @@ export class AIGradingService {
       }
     }
 
+    const analysis = analyzeTextWeaknesses(input.transcript);
+    const skipShortLengthCap =
+      input.sessionType === 'level_up_test' &&
+      analysis.wordCount < 5 &&
+      !analysis.isBasicRepetitive;
+
     if (parsed) {
-      return { result: parsed, modelUsed, usedFallback: false };
+      const guarded = enforceStrictAttemptRubric({
+        skill: input.skill,
+        transcript: input.transcript,
+        fillerCount: input.fillerCount,
+        pauseCount: input.pauseEvents.length,
+        responseLatencyMs: input.responseLatencyMs,
+        rubric: parsed.rubric,
+        nativeRewrite: parsed.nativeRewrite,
+        naturalRewrite: parsed.naturalRewrite,
+        issues: parsed.issues,
+        skipShortLengthCap,
+      });
+      return {
+        modelUsed,
+        usedFallback: false,
+        result: {
+          ...parsed,
+          rubric: guarded.rubric,
+          nativeRewrite: guarded.nativeRewrite,
+          naturalRewrite: guarded.naturalRewrite,
+          issues: guarded.issues,
+          highlightedSpans:
+            parsed.highlightedSpans.length > 0
+              ? parsed.highlightedSpans
+              : guarded.issues.map((i) => ({
+                  phrase: i.quote,
+                  reason: i.explanation,
+                  l1Transfer: i.l1Transfer ?? 'none',
+                })),
+        },
+      };
     }
 
     const fallbackScore = Math.max(
-      30,
-      Math.min(90, 50 + input.transcript.split(/\s+/).filter(Boolean).length),
+      28,
+      Math.min(76, 36 + analysis.wordCount * 1.1 - input.fillerCount * 2),
     );
+    const guardedFallback = enforceStrictAttemptRubric({
+      skill: input.skill,
+      transcript: input.transcript,
+      fillerCount: input.fillerCount,
+      pauseCount: input.pauseEvents.length,
+      responseLatencyMs: input.responseLatencyMs,
+      rubric: {
+        overallScore: Math.round(fallbackScore),
+        assignedCefr: scoreToCefr(fallbackScore),
+        dimensions: {
+          intelligibility: Math.min(88, Math.round(fallbackScore + 10)),
+          fluencyAndPacing: Math.max(25, Math.round(fallbackScore - input.fillerCount * 3)),
+          naturalPhrasing: Math.round(fallbackScore - 4),
+          lexicalGrammarRange: Math.round(fallbackScore - 6),
+        },
+        accentNeutralNote: 'Accent is never penalized. Strict deterministic fallback rubric used.',
+        strengths: ['Completed spoken output addressing the prompt'],
+        priorityFixes: ['Replace generic phrasing with sharper collocations and natural rhythm'],
+      },
+      nativeRewrite: analysis.upgradedRewrite,
+      naturalRewrite: analysis.upgradedRewrite,
+      issues: analysis.issues,
+      skipShortLengthCap,
+    });
+
     return {
       modelUsed,
       usedFallback: true,
       result: {
-        rubric: {
-          overallScore: fallbackScore,
-          assignedCefr: scoreToCefr(fallbackScore),
-          dimensions: {
-            intelligibility: Math.min(95, fallbackScore + 8),
-            fluencyAndPacing: Math.max(30, fallbackScore - input.fillerCount * 2),
-            naturalPhrasing: fallbackScore,
-            lexicalGrammarRange: fallbackScore,
-          },
-          accentNeutralNote: 'Accent is never penalized. Fallback deterministic rubric used.',
-          strengths: ['Completed spoken output under prompt constraints'],
-          priorityFixes: ['Review pause timing and repeat the natural rewrite aloud'],
-        },
-        nativeRewrite: input.transcript.trim() || "I'd keep the explanation simple and direct.",
-        highlightedSpans: [],
+        rubric: guardedFallback.rubric,
+        nativeRewrite: guardedFallback.nativeRewrite,
+        naturalRewrite: guardedFallback.naturalRewrite,
+        issues: guardedFallback.issues,
+        highlightedSpans: guardedFallback.issues.map((i) => ({
+          phrase: i.quote,
+          reason: i.explanation,
+          l1Transfer: i.l1Transfer ?? 'none',
+        })),
         latencyAssessment:
           input.responseLatencyMs !== null
             ? assessResponseLatency(input.responseLatencyMs)
             : undefined,
-        detectedMistakes: [],
+        detectedMistakes: analysis.styleMistakes.map((m) => ({ ...m, skill: input.skill })),
       },
     };
   }
@@ -349,8 +543,7 @@ export class AIGradingService {
   ): Promise<{ result: WritingGradingResult; modelUsed: string; usedFallback: boolean }> {
     const tier = selectModelTier(sessionType);
     const userPrompt = JSON.stringify({ draft, prompt, targetCefr });
-    const systemPrompt =
-      'You are an English writing coach. Return strict JSON with rubric, 3 tone rewrites (conversational, concise, professional), change explanations, and detected French/Arabic/Darja L1 transfers.';
+    const systemPrompt = `${STRICT_EXAMINER_BASE} Grade written clarity, natural collocations, register, and grammatical range. For A1-B2 drafts, return non-empty issues and explanations even with 0 grammar errors. Return strict JSON with rubric, 3 tone rewrites (conversational, concise, professional), explanations, issues, and detectedMistakes.`;
 
     let parsed: WritingGradingResult | null = null;
     let modelUsed = 'fallback-deterministic';
@@ -377,12 +570,73 @@ export class AIGradingService {
     }
 
     if (parsed) {
-      return { result: parsed, modelUsed, usedFallback: false };
+      const analysis = analyzeTextWeaknesses(draft);
+      const cefr = analysis.isBasicRepetitive
+        ? capCefr(parsed.rubric.assignedCefr, 'B1')
+        : parsed.rubric.assignedCefr;
+      const overall = analysis.isBasicRepetitive
+        ? Math.min(parsed.rubric.overallScore, 60)
+        : parsed.rubric.overallScore;
+      const finalCefr = capCefr(cefr, scoreToCefr(overall));
+      const issues =
+        parsed.issues && parsed.issues.length > 0
+          ? parsed.issues
+          : finalCefr !== 'C1' && finalCefr !== 'C2'
+            ? analysis.issues
+            : [];
+      const trimTo20Words = (text: string) => {
+        const words = text.trim().split(/\s+/);
+        return words.length <= 20 ? text.trim() : `${words.slice(0, 20).join(' ')}…`;
+      };
+      const focusedRepairs = (parsed.explanations ?? []).slice(0, 3).map((exp) => ({
+        ...exp,
+        why: trimTo20Words(exp.why),
+        feedbackMode: exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
+      }));
+      return {
+        modelUsed,
+        usedFallback: false,
+        result: {
+          ...parsed,
+          tones: {
+            conversational: {
+              ...parsed.tones.conversational,
+              suggestedChunk:
+                parsed.tones.conversational.suggestedChunk ?? 'work through the blocker',
+            },
+            concise: {
+              ...parsed.tones.concise,
+              suggestedChunk: parsed.tones.concise.suggestedChunk ?? 'cut the friction',
+            },
+            professional: {
+              ...parsed.tones.professional,
+              suggestedChunk:
+                parsed.tones.professional.suggestedChunk ?? 'align on the release window',
+            },
+          },
+          focusedRepairs,
+          rubric: {
+            ...parsed.rubric,
+            overallScore: overall,
+            assignedCefr: finalCefr,
+            accentNeutralNote: scrubSycophanticPraise(parsed.rubric.accentNeutralNote, finalCefr),
+            strengths: parsed.rubric.strengths.map((s) => scrubSycophanticPraise(s, finalCefr)),
+            priorityFixes: parsed.rubric.priorityFixes.map((s) =>
+              scrubSycophanticPraise(s, finalCefr),
+            ),
+          },
+          issues,
+        },
+      };
     }
 
     const transfer = detectL1TransfersInText(draft);
+    const analysis = analyzeTextWeaknesses(draft);
     const clean = transfer.rewritten.trim() || draft.trim();
-    const score = Math.max(30, Math.min(90, 58 - transfer.mistakes.length * 4));
+    const score = Math.max(
+      28,
+      Math.min(analysis.isBasicRepetitive ? 58 : 82, 54 - transfer.mistakes.length * 5),
+    );
     return {
       modelUsed,
       usedFallback: true,
@@ -391,24 +645,41 @@ export class AIGradingService {
           overallScore: score,
           assignedCefr: scoreToCefr(score),
           dimensions: {
-            intelligibility: Math.min(95, score + 10),
+            intelligibility: Math.min(90, score + 10),
             fluencyAndPacing: score,
-            naturalPhrasing: Math.max(30, score - transfer.mistakes.length * 3),
-            lexicalGrammarRange: score,
+            naturalPhrasing: Math.max(28, score - transfer.mistakes.length * 4),
+            lexicalGrammarRange: Math.max(28, score - (analysis.isBasicRepetitive ? 6 : 0)),
           },
-          accentNeutralNote: 'Scored on written clarity and natural phrasing.',
+          accentNeutralNote: 'Scored on written clarity, lexical precision, and natural phrasing.',
           strengths: ['Submitted draft addressed the prompt'],
           priorityFixes:
             transfer.mistakes.length > 0
               ? [transfer.mistakes[0].label]
-              : ['Review tone toggles for tighter phrasing'],
+              : ['Replace generic phrasing with sharper tone-matched collocations'],
         },
         tones: {
-          conversational: { rewrite: clean, summary: 'Natural everyday phrasing.' },
-          concise: { rewrite: clean, summary: 'Trimmed for fast reading.' },
-          professional: { rewrite: clean, summary: 'Polished workplace register.' },
+          conversational: {
+            rewrite: clean,
+            summary: 'Natural everyday phrasing.',
+            suggestedChunk: 'work through the blocker',
+          },
+          concise: {
+            rewrite: clean,
+            summary: 'Trimmed for fast reading.',
+            suggestedChunk: 'cut the friction',
+          },
+          professional: {
+            rewrite: clean,
+            summary: 'Polished workplace register.',
+            suggestedChunk: 'align on the release window',
+          },
         },
         explanations: transfer.explanations,
+        focusedRepairs: transfer.explanations.slice(0, 3).map((exp) => ({
+          ...exp,
+          feedbackMode: exp.l1Transfer !== 'none' ? ('direct' as const) : ('indirect' as const),
+        })),
+        issues: analysis.issues,
         detectedMistakes: transfer.mistakes,
       },
     };

@@ -1,6 +1,6 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { SKILL_LABELS } from '../../domain/cefr';
+import { formatCefrPlusLevel, isRetestReady, SKILL_LABELS } from '../../domain/cefr';
 import type { SkillType } from '../../domain/types';
 import { useApp, type PracticeTab } from '../../state/AppContext';
 import { DailySessionRunner } from '../session/DailySessionRunner';
@@ -134,9 +134,9 @@ function StudioCardArt({ skill }: { skill: SkillType }) {
 }
 
 export function SkillDashboard() {
-  const { profile, skills, setRoute, setPracticeTab } = useApp();
+  const { profile, skills, navigate, setRoute } = useApp();
   const [retestSkill, setRetestSkill] = useState<SkillType | null>(null);
-  const dueSkills = skills.filter((row) => row.sessionsSinceRetest >= row.retestThreshold);
+  const dueSkills = skills.filter((row) => isRetestReady(row));
 
   const avgScore =
     skills.length > 0
@@ -161,8 +161,7 @@ export function SkillDashboard() {
   const secondarySkills = skills.filter((s) => s.skill !== focusSkill);
 
   const handleOpenSkill = (skill: SkillType) => {
-    setPracticeTab(skill as PracticeTab);
-    setRoute('practice');
+    navigate('practice', { practiceTab: skill as PracticeTab });
   };
 
   return (
@@ -274,7 +273,8 @@ export function SkillDashboard() {
                         className="font-mono-metric font-semibold"
                         style={{ color: meta.ladderColor === '#FF4D2D' ? '#FF9480' : '#F8F9FB' }}
                       >
-                        {item.cefrLevel} · {Math.round(item.numericScore)}%
+                        {formatCefrPlusLevel(item.cefrLevel, item.numericScore)} ·{' '}
+                        {Math.round(item.numericScore)}%
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-[#45526E] overflow-hidden">
@@ -342,7 +342,7 @@ export function SkillDashboard() {
                   trackColor="var(--border-strong)"
                 >
                   <span className="font-mono-metric text-xs font-semibold text-[var(--ink-primary)]">
-                    {focusRow.cefrLevel}
+                    {formatCefrPlusLevel(focusRow.cefrLevel, focusRow.numericScore)}
                   </span>
                 </SkillProgressRing>
               </div>
@@ -373,7 +373,8 @@ export function SkillDashboard() {
                       {SKILL_LABELS[item.skill]}
                     </span>
                     <span className="font-semibold text-[var(--ink-primary)]">
-                      {item.cefrLevel} · {Math.round(item.numericScore)}
+                      {formatCefrPlusLevel(item.cefrLevel, item.numericScore)} ·{' '}
+                      {Math.round(item.numericScore)}
                     </span>
                   </div>
 

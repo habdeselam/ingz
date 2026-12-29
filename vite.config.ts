@@ -15,11 +15,11 @@ export default defineConfig({
             registerType: 'autoUpdate',
             includeAssets: ['favicon.svg', 'pwa-icon.svg'],
             manifest: {
-              name: 'Cadence — AI English Output Coach',
-              short_name: 'Cadence',
+              name: 'ingz — AI English Output Coach',
+              short_name: 'ingz',
               description:
                 'Output-first English coaching across Listening, Speaking, Thinking, and Writing.',
-              theme_color: '#0F5C45',
+              theme_color: '#090A0F',
               background_color: '#F7F7F5',
               display: 'standalone',
               orientation: 'portrait',

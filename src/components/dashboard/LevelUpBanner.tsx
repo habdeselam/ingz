@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { SKILL_LABELS } from '../../domain/cefr';
+import { formatCefrPlusLevel, SKILL_LABELS } from '../../domain/cefr';
 import type { SkillLevel, SkillType } from '../../domain/types';
 import { Button } from '../ui/button';
 
@@ -22,8 +22,13 @@ export function LevelUpBanner({ dueSkills, onStartRetest }: LevelUpBannerProps) 
         </p>
         <p className="text-xs leading-relaxed text-[var(--ink-primary)]">
           Threshold reached for{' '}
-          {dueSkills.map((s) => `${SKILL_LABELS[s.skill]} (${s.cefrLevel})`).join(', ')}. Complete a
-          short EVAL_MODEL check to verify promotion.
+          {dueSkills
+            .map(
+              (s) =>
+                `${SKILL_LABELS[s.skill]} (${formatCefrPlusLevel(s.cefrLevel, s.numericScore)})`,
+            )
+            .join(', ')}
+          . Complete a short EVAL_MODEL check to verify promotion.
         </p>
       </div>
       <div className="flex flex-wrap gap-2 shrink-0">

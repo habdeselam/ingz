@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { SKILL_LABELS } from '../../domain/cefr';
 import type { L1Transfer, MasteryStatus, MistakePattern } from '../../domain/types';
 import { cn } from '../../lib/utils';
-import { RESOLVED_STREAK_THRESHOLD } from '../../services/adaptiveEngineService';
+import { computeHlrRecall, RESOLVED_STREAK_THRESHOLD } from '../../services/adaptiveEngineService';
 import { useApp } from '../../state/AppContext';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -20,7 +20,7 @@ const STATUS_STYLE: Record<
 };
 
 export function WeaknessDrillQueue() {
-  const { runtime, profile, setPracticeTab, setRoute } = useApp();
+  const { runtime, profile, navigate } = useApp();
   const [statusFilter, setStatusFilter] = useState<'all' | MasteryStatus>('all');
   const [l1Filter, setL1Filter] = useState<'all' | L1Transfer>('all');
   const [allPatterns, setAllPatterns] = useState<MistakePattern[]>([]);
@@ -211,8 +211,7 @@ export function WeaknessDrillQueue() {
             <Button
               variant="vermilion"
               onClick={() => {
-                setPracticeTab('writing');
-                setRoute('practice');
+                navigate('practice', { practiceTab: 'writing' });
               }}
             >
               Open Writing studio
@@ -234,7 +233,19 @@ export function WeaknessDrillQueue() {
                         </h2>
                         <p className="text-xs font-mono-metric font-medium text-[var(--ink-tertiary)] mt-1">
                           {SKILL_LABELS[item.skill]} · Seen {item.occurrences}x
-                          {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''}
+                          {item.l1Transfer !== 'none' ? ` · ${item.l1Transfer} transfer` : ''} ·
+                          Stage {Math.min(3, item.probeStage ?? 0)}/3 · Recall{' '}
+                          {Math.round(
+                            computeHlrRecall(
+                              Math.max(
+                                0,
+                                (Date.now() - Date.parse(item.lastCleanAt ?? item.lastSeenAt)) /
+                                  86_400_000,
+                              ),
+                              item.halfLifeDays ?? 1,
+                            ) * 100,
+                          )}
+                          %
                         </p>
                       </div>
                       <Badge variant={status.variant}>{status.label}</Badge>

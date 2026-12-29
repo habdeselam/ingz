@@ -11,6 +11,7 @@ export const GradeModeSchema = z.enum([
   'writing',
   'listening_questions',
   'listening_verify',
+  'speaking_prompt',
 ]);
 
 export const SessionTypeEdgeSchema = z.enum([
@@ -52,6 +53,22 @@ export function resolveServerTier(
 const CefrSchema = z.enum(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 const ScoreSchema = z.number().finite().min(0).max(100);
 const L1Schema = z.enum(['none', 'french', 'arabic', 'darja']);
+export const GradingIssueTagSchema = z.enum([
+  'style',
+  'lexical_range',
+  'naturalness',
+  'l1_transfer',
+  'filler_hesitation',
+  'grammar',
+]);
+
+export const GradingIssueSchema = z.object({
+  quote: z.string().min(1),
+  tag: GradingIssueTagSchema,
+  rewrite: z.string().min(1),
+  explanation: z.string().min(3),
+  l1Transfer: L1Schema.optional().default('none'),
+});
 
 const RubricSchema = z.object({
   overallScore: ScoreSchema,
@@ -110,8 +127,14 @@ export const PlacementOutputSchema = z.object({
 });
 
 export const AttemptOutputSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
   rubric: RubricSchema,
   nativeRewrite: z.string().min(1),
+  naturalRewrite: z.string().min(1).optional(),
+  issues: z.array(GradingIssueSchema).optional(),
   highlightedSpans: z.array(
     z.object({
       phrase: z.string().min(1),
@@ -130,6 +153,10 @@ export const AttemptOutputSchema = z.object({
 });
 
 export const WritingOutputSchema = z.object({
+  evidenceQuotes: z.array(z.string()).optional(),
+  criterionRationales: z.record(z.string(), z.string()).optional(),
+  c1Markers: z.array(z.string()).optional(),
+  unscorableReason: z.string().nullable().optional(),
   rubric: RubricSchema,
   tones: z.object({
     conversational: z.object({ rewrite: z.string().min(1), summary: z.string().min(2) }),
@@ -144,6 +171,7 @@ export const WritingOutputSchema = z.object({
       l1Transfer: L1Schema,
     }),
   ),
+  issues: z.array(GradingIssueSchema).optional(),
   detectedMistakes: z.array(DetectedMistakeEdgeSchema),
 });
 
@@ -185,6 +213,12 @@ export const SlangCheckOutputSchema = z.object({
   rationale: z.string().min(4),
 });
 
+export const SpeakingPromptOutputSchema = z.object({
+  prompt: z.string().min(12).max(400),
+  angleLabel: z.string().min(2).max(48),
+  talkingPoints: z.array(z.string().min(3).max(120)).min(2).max(4),
+});
+
 export function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
@@ -196,14 +230,14 @@ export function buildSchemaPromptAppendix(task: GradeAttemptRequest['task']): st
     return [
       'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
       '{"overallSummary":"string","skills":{"listening":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"speaking":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"thinking":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"},"writing":{"cefrLevel":"A1|A2|B1|B2|C1|C2","numericScore":0,"confidence":0.8,"rationale":"string"}},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
-      'numericScore is 0-100, confidence is 0-1.',
+      'numericScore is 0-100, confidence is 0-1. Keep rationales blunt and evidence-based; never flatter A1-B2 responses.',
     ].join(' ');
   }
   if (task === 'writing' || task === 'writing_diff') {
     return [
       'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
-      '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"tones":{"conversational":{"rewrite":"string","summary":"string"},"concise":{"rewrite":"string","summary":"string"},"professional":{"rewrite":"string","summary":"string"}},"explanations":[{"original":"string","revised":"string","why":"string","l1Transfer":"none|french|arabic|darja"}],"detectedMistakes":[{"patternCode":"snake_case","skill":"writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
-      'All rubric scores are 0-100.',
+      '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"tones":{"conversational":{"rewrite":"string","summary":"string"},"concise":{"rewrite":"string","summary":"string"},"professional":{"rewrite":"string","summary":"string"}},"explanations":[{"original":"string","revised":"string","why":"string","l1Transfer":"none|french|arabic|darja"}],"issues":[{"quote":"string","tag":"style|lexical_range|naturalness|l1_transfer|filler_hesitation|grammar","rewrite":"string","explanation":"string","l1Transfer":"none|french|arabic|darja"}],"detectedMistakes":[{"patternCode":"snake_case","skill":"writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+      'All rubric scores are 0-100. For A1-B2 drafts, `issues` and `explanations` must NEVER be empty even if grammar has 0 errors.',
     ].join(' ');
   }
   if (task === 'listening_questions') {
@@ -220,10 +254,17 @@ export function buildSchemaPromptAppendix(task: GradeAttemptRequest['task']): st
       'slangDensityScore is 0-1; idiomCount is non-negative integer.',
     ].join(' ');
   }
+  if (task === 'speaking_prompt') {
+    return [
+      'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
+      '{"prompt":"string","angleLabel":"string","talkingPoints":["string","string","string"]}',
+      'prompt is 12-400 chars, natural and engaging for ages 18-30. angleLabel is 2-48 chars. talkingPoints has 3 crisp cues (3-7 words each).',
+    ].join(' ');
+  }
   return [
-    'Return ONLY strict valid JSON (no markdown fences) with this exact camelCase shape:',
-    '{"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"nativeRewrite":"string","highlightedSpans":[{"phrase":"string","reason":"string","l1Transfer":"none|french|arabic|darja"}],"latencyAssessment":{"band":"instinctive|translation_drag|l1_bottleneck","label":"string","coachingTip":"string"},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
-    'All rubric scores are 0-100; omit latencyAssessment when responseLatencyMs is null.',
+    'Return ONLY strict valid JSON (no markdown fences) with this exact Rationale-First camelCase shape:',
+    '{"evidenceQuotes":["verbatim quote"],"criterionRationales":{"lexical":"string","fluency":"string","naturalness":"string","grammar":"string"},"c1Markers":["verbatim C1 phrase"],"rubric":{"overallScore":0,"assignedCefr":"A1|A2|B1|B2|C1|C2","dimensions":{"intelligibility":0,"fluencyAndPacing":0,"naturalPhrasing":0,"lexicalGrammarRange":0},"accentNeutralNote":"string","strengths":["string"],"priorityFixes":["string"]},"nativeRewrite":"string","naturalRewrite":"string","issues":[{"quote":"string","tag":"style|lexical_range|naturalness|l1_transfer|filler_hesitation|grammar","rewrite":"string","explanation":"string","l1Transfer":"none|french|arabic|darja"}],"highlightedSpans":[{"phrase":"string","reason":"string","l1Transfer":"none|french|arabic|darja"}],"latencyAssessment":{"band":"instinctive|translation_drag|l1_bottleneck","label":"string","coachingTip":"string"},"detectedMistakes":[{"patternCode":"snake_case","skill":"listening|speaking|thinking|writing","category":"string","label":"string","l1Transfer":"none|french|arabic|darja","badExample":"string","goodExample":"string","explanation":"string"}]}',
+    'All rubric scores are 0-100; emit evidenceQuotes, criterionRationales, and c1Markers BEFORE rubric scores; omit latencyAssessment when responseLatencyMs is null. For A1-B2 responses, `issues` and `naturalRewrite`/`nativeRewrite` must NEVER be empty even when grammar is 100% correct.',
   ].join(' ');
 }
 
@@ -238,6 +279,23 @@ export function validateGradeOutput(
     return { ok: false };
   }
 
+  // Normalize nativeRewrite <-> naturalRewrite alias before Zod validation on attempt tasks
+  if (
+    (task === 'attempt' || task === 'daily_drill') &&
+    parsed !== null &&
+    typeof parsed === 'object' &&
+    !Array.isArray(parsed)
+  ) {
+    const obj = parsed as Record<string, unknown>;
+    const nativeVal = typeof obj.nativeRewrite === 'string' ? obj.nativeRewrite.trim() : '';
+    const naturalVal = typeof obj.naturalRewrite === 'string' ? obj.naturalRewrite.trim() : '';
+    if (!nativeVal && naturalVal) {
+      obj.nativeRewrite = naturalVal;
+    } else if (nativeVal && !naturalVal) {
+      obj.naturalRewrite = nativeVal;
+    }
+  }
+
   const schema =
     task === 'placement'
       ? PlacementOutputSchema
@@ -247,7 +305,9 @@ export function validateGradeOutput(
           ? ListeningQuestionsOutputSchema
           : task === 'slang_check' || task === 'listening_verify'
             ? SlangCheckOutputSchema
-            : AttemptOutputSchema;
+            : task === 'speaking_prompt'
+              ? SpeakingPromptOutputSchema
+              : AttemptOutputSchema;
 
   const check = schema.safeParse(parsed);
   if (!check.success) {
@@ -297,8 +357,14 @@ export const TtsRequestSchema = z
 
 export const YoutubePipelineRequestSchema = z
   .object({
+    action: z.enum(['fetch_clip', 'sync_playlists']).optional().default('fetch_clip'),
+    force_sync: z.boolean().optional().default(false),
     channel_ids: z
       .array(z.string().regex(/^UC[A-Za-z0-9_-]{22}$/))
+      .max(10)
+      .optional(),
+    playlist_ids: z
+      .array(z.string().regex(/^(PL|UU)[A-Za-z0-9_-]{10,48}$/))
       .max(10)
       .optional(),
     interest: z.string().trim().min(2).max(60).optional(),
@@ -306,6 +372,10 @@ export const YoutubePipelineRequestSchema = z
     video_id: z
       .string()
       .regex(/^[A-Za-z0-9_-]{11}$/)
+      .optional(),
+    exclude_video_ids: z
+      .array(z.string().regex(/^[A-Za-z0-9_-]{11}$/))
+      .max(25)
       .optional(),
     max_candidates: z.number().int().min(1).max(10).optional().default(3),
   })

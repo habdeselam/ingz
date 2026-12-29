@@ -46,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <BrandMark />
             <span className="font-display text-[20px] font-semibold tracking-[-0.03em] leading-none text-[var(--ink-primary)]">
-              Cadence
+              ingz
             </span>
             {isOfflineMode ? (
               <Badge variant="vermilion" className="text-[10px] px-2 py-0.5 font-mono-metric">
@@ -123,9 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className="flex items-center gap-2 cursor-pointer"
           >
             <BrandMark size="sm" />
-            <span className="font-display text-[18px] font-semibold tracking-[-0.03em]">
-              Cadence
-            </span>
+            <span className="font-display text-[18px] font-semibold tracking-[-0.03em]">ingz</span>
             {isOfflineMode ? (
               <Badge variant="vermilion" className="text-[10px] px-2 py-0.5 font-mono-metric">
                 Demo
