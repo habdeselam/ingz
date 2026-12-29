@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Chosen Palette: Warm Paper Editorial (Warm neutral canvas #F8F6F1, crisp card white #FFFFFF, deep charcoal ink #1F1D1A, primary slate teal #13505B, sage keep #2E6F4E, amber modify #B45309, terracotta risk #A63D2F) -->
+<!-- Application Structure Plan: Designed as a calm, publication-grade interactive SLA Research Console with a sticky segmented navigation bar dividing the report into 7 focused views: Overview, Listening, Speaking, Thinking, Writing, Retention, and Roadmap. Rather than mirroring a dense linear report, each module pairs an introductory context brief with interactive diagnostic tools (e.g., Connected-Speech Decoder, 250ms vs 700ms Pause-Cutoff Simulator, Trilingual Interference Explorer, "Lock It In" Writing Gate Sandbox, HLR Spacing Calculator, and Sprint Sequencer) alongside dynamically rendered Chart.js visualizations and filterable 4-column decision matrices (Keep, Modify, Add, Avoid). This structure allows product architects and SLA researchers to move seamlessly between executive synthesis, empirical evidence, hands-on drill mechanics, and engineering prioritization. -->
+<!-- Visualization & Content Choices: Report Info -> Goal -> Viz/Presentation Method -> Interaction -> Justification -> Library/Method. (1) Listening speech rates (170 vs 198 WPM, 142 WPM lectures) & lexical coverage (90-98%) -> Compare -> Bar chart -> Toggle datasets -> Highlights accelerating unscripted native pacing vs scripted baselines -> Chart.js Canvas. (2) Speaking pause durations (A2/B1/B2 vs 700ms/250ms), Vasu variance, ASR MER & timestamp accuracy, drill effect sizes -> Compare/Inform -> Multi-view bar charts + interactive HTML/CSS utterance timeline slider -> Switch metrics & scrub threshold 200-800ms -> Makes the 700ms blind spot visceral immediately -> Chart.js Canvas + HTML/JS. (3) Thinking in English Razza et al. error rates (over 64% vs at 11%), CV latency concept -> Compare/Change -> Bar + illustrative line chart + CSS spatial/timeline diagrams -> Toggle MCQ masking context & CV curves + filter L1/L2 interference cards -> Exposes why MCQ hides gaps and contrasts translating faster vs direct retrieval -> Chart.js Canvas + HTML/CSS. (4) Writing Involvement Load gains (+8.3% to +23.3%) & error correction vs reformulation -> Compare -> Horizontal bar & grouped bar -> Inspect exact coefficients + interactive blind rewrite sandbox -> Turns passive diff theory into lived UX -> Chart.js Canvas + HTML/JS. (5) Retention CEFR hours vs 12-session trigger, Cepeda spacing ridgeline, QWK benchmarks -> Compare/Change/Relationships -> Bar & line charts + HLR formula sliders + Rationale-first schema toggle -> Grounds assessment integrity in empirical bounds -> Chart.js Canvas + HTML/JS. (6) Top-5 Roadmap -> Organize/Compare -> Bubble scatter plot + checkbox sequencer -> Click bubbles & toggle phases -> Quantifies impact per engineering week -> Chart.js Canvas + HTML/JS. CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+<!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cadence — SLA Fluency Review & Product Architecture</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        paper: '#F8F6F1',
+        card: '#FFFFFF',
+        stoneborder: '#E5E0D8',
+        ink: '#1F1D1A',
+        muted: '#57534E',
+        tealbrand: '#13505B',
+        teallight: '#E6F0F2',
+        sage: '#2E6F4E',
+        sagelight: '#E9F4EE',
+        ochre: '#9A4D09',
+        ochrelight: '#FEF3E2',
+        terra: '#A63D2F',
+        terralight: '#FBECE9'
+      },
+      fontFamily: {
+        serif: ['Newsreader', 'Georgia', 'serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
+      }
+    }
+  }
+};
+</script>
+<style>
+  html, body {
+    background-color: #F8F6F1;
+    color: #1F1D1A;
+    font-family: 'Inter', system-ui, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .chart-container {
+    position: relative;
+    width: 100%;
+    max-width: 660px;
+    margin-left: auto;
+    margin-right: auto;
+    height: 270px;
+    max-height: 360px;
+    overflow: hidden;
+  }
+  .chart-container-compact {
+    position: relative;
+    width: 100%;
+    max-width: 580px;
+    margin-left: auto;
+    margin-right: auto;
+    height: 240px;
+    max-height: 310px;
+    overflow: hidden;
+  }
+  @media (min-width: 768px) {
+    .chart-container {
+      height: 320px;
+    }
+    .chart-container-compact {
+      height: 275px;
+    }
+  }
+  .nav-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .nav-scroll {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .tab-panel {
+    display: none;
+    animation: fadeUp 0.24s ease-out;
+  }
+  .tab-panel.active {
+    display: block;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  input[type="range"].sla-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: #DDD6CB;
+    outline: none;
+  }
+  input[type="range"].sla-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #13505B;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+  input[type="range"].sla-slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #13505B;
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+  .diff-del {
+    background-color: #FBECE9;
+    color: #8E2C20;
+    text-decoration: line-through;
+    padding: 0 4px;
+    border-radius: 4px;
+    border-bottom: 1px dashed #A63D2F;
+  }
+  .diff-ins {
+    background-color: #E9F4EE;
+    color: #1E563B;
+    font-weight: 600;
+    padding: 0 4px;
+    border-radius: 4px;
+    border-bottom: 1px solid #2E6F4E;
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<header class="sticky top-0 z-40 bg-paper/95 backdrop-blur border-b border-stoneborder">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-2.5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-tealbrand text-white flex items-center justify-center font-serif font-semibold text-lg shrink-0 select-none">C</div>
+          <div class="min-w-0">
+            <h1 class="font-serif text-lg sm:text-xl font-semibold text-ink leading-tight truncate">Cadence SLA Review</h1>
+            <p class="text-[11px] font-mono text-muted truncate">B1/B2 Audit · Arabic/Darja &amp; French · FR-01–FR-12</p>
+          </div>
+        </div>
+        <span class="hidden sm:inline-flex md:hidden text-[11px] font-mono px-2 py-0.5 rounded-full bg-teallight text-tealbrand border border-tealbrand/20 whitespace-nowrap">Evidence-Backed</span>
+      </div>
+      <nav aria-label="Primary sections" class="flex items-center gap-1 overflow-x-auto nav-scroll pb-0.5 md:pb-0">
+        <button data-tab="overview" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors bg-tealbrand text-white">Overview</button>
+        <button data-tab="listening" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">1. Listening</button>
+        <button data-tab="speaking" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">2. Speaking</button>
+        <button data-tab="thinking" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">3. Thinking</button>
+        <button data-tab="writing" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">4. Writing</button>
+        <button data-tab="retention" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">5. Retention</button>
+        <button data-tab="roadmap" class="nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40">Roadmap</button>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+  <section id="panel-overview" class="tab-panel active space-y-8">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-teallight text-tealbrand font-semibold">Product Architecture &amp; SLA Audit</span>
+        <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-sagelight text-sage font-semibold">Strict Principles Conserved</span>
+      </div>
+      <h2 class="font-serif text-2xl sm:text-4xl font-semibold text-ink tracking-tight leading-tight max-w-4xl">
+        Breaking the B1/B2 Fluency Plateau for Arabic/Darja &amp; French Speakers
+      </h2>
+      <p class="mt-4 text-sm sm:text-base text-muted leading-relaxed max-w-4xl">
+        This interactive workspace synthesizes the full evidence-backed Second Language Acquisition (SLA) audit of Cadence's specification (<span class="font-mono text-xs bg-paper px-1.5 py-0.5 rounded border border-stoneborder">FR-01</span> through <span class="font-mono text-xs bg-paper px-1.5 py-0.5 rounded border border-stoneborder">FR-12</span>). Use the navigation above or the module cards below to explore empirical findings, test interactive drill prototypes, inspect empirical benchmarks, and filter concrete <em>Keep / Modify / Add / Avoid</em> architectural decisions—while conserving every strict product constraint.
+      </p>
+
+      <div class="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-paper border border-stoneborder rounded-xl p-4">
+          <div class="text-xs font-mono text-muted uppercase">Structural Flaws</div>
+          <div class="mt-1 text-2xl sm:text-3xl font-serif font-semibold text-terra">6 Core</div>
+          <div class="mt-1 text-xs text-muted">Across decoding, pauses, L3 transfer, diffs &amp; LLM drift</div>
+        </div>
+        <div class="bg-paper border border-stoneborder rounded-xl p-4">
+          <div class="text-xs font-mono text-muted uppercase">Conserved Rules</div>
+          <div class="mt-1 text-2xl sm:text-3xl font-serif font-semibold text-sage">6 / 6</div>
+          <div class="mt-1 text-xs text-muted">Zero grammar decks, zero XP, uncaptioned, accent-neutral</div>
+        </div>
+        <div class="bg-paper border border-stoneborder rounded-xl p-4">
+          <div class="text-xs font-mono text-muted uppercase">Phase 1 Quick Wins</div>
+          <div class="mt-1 text-2xl sm:text-3xl font-serif font-semibold text-tealbrand">4–5 Wks</div>
+          <div class="mt-1 text-xs text-muted">Ranks 1–3 with zero extra vendors or token bloat</div>
+        </div>
+        <div class="bg-paper border border-stoneborder rounded-xl p-4">
+          <div class="text-xs font-mono text-muted uppercase">B1→B2 Gap vs Spec</div>
+          <div class="mt-1 text-2xl sm:text-3xl font-serif font-semibold text-ochre">~2%</div>
+          <div class="mt-1 text-xs text-muted">12 sessions (3–4h) vs 150–200 guided hours</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+        <div>
+          <h3 class="font-serif text-xl font-semibold text-ink">Foundational Thesis Check</h3>
+          <p class="text-xs sm:text-sm text-muted">Toggle between the six structural flaws uncovered in the current spec and the six non-negotiable principles preserved throughout every recommendation.</p>
+        </div>
+        <div class="inline-flex rounded-lg bg-paper p-1 border border-stoneborder self-start shrink-0">
+          <button id="ov-btn-flaws" class="px-3 py-1.5 rounded-md text-xs font-medium bg-card text-terra shadow-sm transition">6 Structural Flaws</button>
+          <button id="ov-btn-principles" class="px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink transition">6 Conserved Principles</button>
+        </div>
+      </div>
+      <div id="ov-thesis-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+
+    <div class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h3 class="font-serif text-xl sm:text-2xl font-semibold text-ink">Explore Audit by Module</h3>
+          <p class="text-xs sm:text-sm text-muted">Select any module card to jump directly into its empirical charts, interactive mechanics, and four-column architectural matrix.</p>
+        </div>
+      </div>
+      <div id="ov-modules-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </div>
+  </section>
+
+  <section id="panel-listening" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Module 1 · FR-06 to FR-08</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Listening: Connected-Speech Decoding &amp; the Input–Output–Input Bridge</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        This section audits Cadence's authentic YouTube listening pipeline (<span class="font-mono text-xs">45–90s</span> clips, captions hidden by default). While rejecting scripted TTS input avoids the recognition trap of mainstream apps, executing a linear <em>watch → MCQ → transcript → summary</em> flow tests outcomes rather than training bottom-up acoustic decoding. Here you can compare the upgraded <strong>Input → Oral Gist Retell → Second Input</strong> workflow, decode real "jungle speech" reductions, inspect empirical speech-rate and lexical-coverage benchmarks, and filter the full Listening engineering matrix.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-serif text-lg font-semibold text-ink">Pedagogical Flow Redesign</h3>
+            <p class="text-xs text-muted">Toggle to contrast the current linear spec with the empirically grounded sandwich + micro-decoding sequence.</p>
+          </div>
+          <div class="inline-flex rounded-lg bg-paper p-1 border border-stoneborder self-start shrink-0">
+            <button id="lis-flow-new" class="px-3 py-1 rounded-md text-xs font-medium bg-tealbrand text-white shadow-sm">Upgraded Flow</button>
+            <button id="lis-flow-old" class="px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink">Current Spec</button>
+          </div>
+        </div>
+        <div id="lis-flow-steps" class="space-y-2.5 flex-1"></div>
+        <div class="mt-4 p-3 rounded-xl bg-ochrelight border border-ochre/20 text-xs text-ochre leading-relaxed">
+          <strong>Caption Lock &amp; Ingestion Fix (FR-06 / FR-07):</strong> YouTube's official IFrame Player API explicitly confirms <span class="font-mono">cc_load_policy=0</span> defers to a viewer's personal YouTube caption preferences. Harden with <span class="font-mono">youtube-nocookie.com</span> + <span class="font-mono">controls=0</span> + <span class="font-mono">disablekb=1</span> + custom JS overlay, and pre-ingest transcripts asynchronously via a commercial <span class="font-mono">TranscriptProvider</span> to prevent cloud IP blocks.
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="flex flex-col gap-2 mb-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h3 class="font-serif text-lg font-semibold text-ink">Empirical Listening Benchmarks</h3>
+            <div class="inline-flex rounded-lg bg-paper p-0.5 border border-stoneborder text-[11px]">
+              <button id="lis-chart-rate" class="px-2.5 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm">Speech Rate</button>
+              <button id="lis-chart-cov" class="px-2.5 py-1 rounded-md font-medium text-muted hover:text-ink">Coverage</button>
+            </div>
+          </div>
+          <p id="lis-chart-caption" class="text-xs text-muted">Contemporary UK broadcast speech accelerated 17% from 1990 to 2021 (Tauroza &amp; Allison replication).</p>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-listening"></canvas>
+        </div>
+        <div class="mt-4 grid grid-cols-3 gap-2 text-center border-t border-stoneborder pt-3">
+          <div>
+            <div class="text-base font-mono font-semibold text-ink">68%</div>
+            <div class="text-[11px] text-muted leading-tight">Max caption fixation (Yeldham 2018*)</div>
+          </div>
+          <div>
+            <div class="text-base font-mono font-semibold text-sage">g = 0.87</div>
+            <div class="text-[11px] text-muted leading-tight">Post-task caption mapping (10 studies)</div>
+          </div>
+          <div>
+            <div class="text-base font-mono font-semibold text-tealbrand">r = 0.82</div>
+            <div class="text-[11px] text-muted leading-tight">Caption reliance effect (p &lt; .001)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Interactive "Window on Speech" Micro-Decoder</h3>
+          <p class="text-xs text-muted">Tap any phrase from Cauldwell's (2013) "jungle speech" examples to preview what Cadence's 3–8s post-submission decoding loop reveals after blind dictation.</p>
+        </div>
+        <button id="lis-toggle-all-phon" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-stoneborder bg-paper hover:bg-stoneborder/40 text-ink self-start">Reveal All Reductions</button>
+      </div>
+      <div id="lis-phon-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+      <p class="mt-3 text-[11px] text-muted italic">*Research caveats: Yeldham (2018) notes replication is needed to separate genuine reading from non-word caption fixations; Field (2013) notes pilot high/low subgroup sizes were small.</p>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Listening Architectural Matrix</h3>
+          <p class="text-xs text-muted">Filter recommendations by action category.</p>
+        </div>
+        <div id="filter-listening" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div id="matrix-listening"></div>
+    </div>
+  </section>
+
+  <section id="panel-speaking" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Module 2 · FR-09 &amp; FR-12</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Speaking: Pause Telemetry Calibration, Micro-4/3/2 &amp; Shadowing</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        Cadence rightly protects accent-neutral grading (<span class="font-mono text-xs">FR-09</span>) and verbatim filler retention. However, its current <span class="font-mono text-xs">&gt;= 700ms</span> pause threshold misses average mid-clause breakdowns of both B1 (<span class="font-mono text-xs">540ms</span>) and B2 (<span class="font-mono text-xs">500ms</span>) speakers. Interact with the live pause-cutoff simulator below, explore empirical corpus and ASR accuracy charts, inspect the 90s→60s→45s compression evidence, and filter the Speaking matrix.
+      </p>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-ochrelight text-ochre font-semibold">Interactive Diagnostic Simulation</span>
+          <h3 class="font-serif text-lg sm:text-xl font-semibold text-ink mt-1">Pause-Cutoff Blind Spot Explorer (200ms–800ms)</h3>
+          <p class="text-xs text-muted">Scrub the silence detector threshold over an illustrative 10-second B2 utterance modeled on Aptis mean pause lengths (B1: 540ms, B2: 500ms). Watch how <span class="font-mono">700ms</span> hides critical mid-clause hesitation.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="spk-preset-250" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-sagelight text-sage border border-sage/30 hover:bg-sage hover:text-white transition">250ms SLA Standard</button>
+          <button id="spk-preset-700" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-terralight text-terra border border-terra/30 hover:bg-terra hover:text-white transition">700ms Current Spec</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-5 bg-paper rounded-xl p-4 border border-stoneborder">
+        <div class="flex-1">
+          <div class="flex justify-between text-xs font-mono mb-1.5">
+            <span class="text-muted">Silence Threshold</span>
+            <span id="spk-thresh-label" class="font-semibold text-tealbrand">700 ms</span>
+          </div>
+          <input id="spk-thresh-slider" type="range" min="200" max="800" step="10" value="700" class="sla-slider w-full">
+          <div class="flex justify-between text-[10px] font-mono text-muted mt-1">
+            <span>200ms</span>
+            <span>250ms (consensus)</span>
+            <span>500ms (B2 avg)</span>
+            <span>700ms (spec)</span>
+            <span>800ms</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 sm:gap-3 sm:w-80 shrink-0 text-center">
+          <div class="bg-card rounded-lg p-2 border border-stoneborder">
+            <div id="spk-stat-detected" class="text-lg font-mono font-semibold text-tealbrand">1 / 7</div>
+            <div class="text-[10px] text-muted leading-tight">Detected</div>
+          </div>
+          <div class="bg-card rounded-lg p-2 border border-stoneborder">
+            <div id="spk-stat-mid" class="text-lg font-mono font-semibold text-terra">0 / 5</div>
+            <div class="text-[10px] text-muted leading-tight">Mid-Clause Caught</div>
+          </div>
+          <div class="bg-card rounded-lg p-2 border border-stoneborder">
+            <div id="spk-stat-end" class="text-lg font-mono font-semibold text-sage">1 / 2</div>
+            <div class="text-[10px] text-muted leading-tight">End-Clause Caught</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="spk-utterance-strip" class="flex flex-wrap items-center gap-1.5 sm:gap-2 p-4 rounded-xl bg-paper/70 border border-dashed border-stoneborder text-xs sm:text-sm leading-relaxed"></div>
+      <div class="mt-3 flex flex-wrap gap-4 text-[11px] text-muted">
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-terra inline-block"></span> Mid-clause pause detected (encoding breakdown, r = -0.745)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-tealbrand inline-block"></span> End-clause pause detected (content planning, Band 8–9 OK)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-stoneborder inline-block"></span> Missed below current threshold</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="font-serif text-lg font-semibold text-ink">Acoustic &amp; ASR Benchmarks</h3>
+            <p id="spk-chart1-caption" class="text-xs text-muted">Mean silent pause lengths (Aptis corpus, Tavakoli et al., 2020) vs Cadence thresholds.</p>
+          </div>
+          <div class="inline-flex rounded-lg bg-paper p-0.5 border border-stoneborder text-[11px] self-start shrink-0">
+            <button data-spkview="pauses" class="spk-view-btn px-2 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm">Pauses</button>
+            <button data-spkview="variance" class="spk-view-btn px-2 py-1 rounded-md font-medium text-muted hover:text-ink">CEFR Var</button>
+            <button data-spkview="asr" class="spk-view-btn px-2 py-1 rounded-md font-medium text-muted hover:text-ink">ASR</button>
+          </div>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-speaking-main"></canvas>
+        </div>
+        <div id="spk-chart1-note" class="mt-3 text-[11px] text-muted border-t border-stoneborder pt-2.5">
+          <strong>Speech rate plateau &amp; filler warning:</strong> Aptis B2 (172.06 syl/min) and C1 (172.18 syl/min) match on speed; C1 speakers actually produce <em>more</em> filled pauses (8.61/min) than B2 (5.29/min).
+        </div>
+      </div>
+
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">Solo Fluency Drill Effect Sizes (Cohen's d)</h3>
+          <p class="text-xs text-muted">Experimental gains from clean 4/3/2 compression (Tran &amp; Saito, 2021) and TTS shadowing (Alfaifi &amp; Rahman, Dec 2026*).</p>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-speaking-effects"></canvas>
+        </div>
+        <div class="mt-3 p-2.5 rounded-lg bg-terralight border border-terra/20 text-[11px] text-terra leading-snug">
+          <strong>Crucial Trade-off:</strong> Injecting mid-drill grammar correction inside 4/3/2 (<span class="font-mono">4/3/2+AE</span>) blocked significant mid-clause pause reduction (<span class="font-mono">p = .041</span> vs Bonferroni <span class="font-mono">α = .008</span>). Keep Rounds 1–3 uninterrupted!
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+        <h3 class="font-serif text-lg font-semibold text-ink">Mobile Micro-4/3/2 Schedule (Weekly Mode)</h3>
+        <p class="text-xs text-muted mb-4">Shrinking timers proceduralize retrieval with 4-week transfer to new topics (De Jong &amp; Perfetti, 2011; Thai &amp; Boers, 2016).</p>
+        <div class="space-y-2.5">
+          <div class="flex items-center gap-3">
+            <span class="w-16 font-mono text-xs font-semibold text-tealbrand">90s</span>
+            <div class="flex-1 bg-paper rounded-full h-5 overflow-hidden border border-stoneborder"><div class="bg-tealbrand h-full w-full flex items-center pl-2.5 text-[10px] text-white font-medium">Round 1 · Build content &amp; lexical map</div></div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-16 font-mono text-xs font-semibold text-tealbrand">60s</span>
+            <div class="flex-1 bg-paper rounded-full h-5 overflow-hidden border border-stoneborder"><div class="bg-tealbrand/85 h-full w-[67%] flex items-center pl-2.5 text-[10px] text-white font-medium">Round 2 · Compress pauses</div></div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="w-16 font-mono text-xs font-semibold text-sage">45s</span>
+            <div class="flex-1 bg-paper rounded-full h-5 overflow-hidden border border-stoneborder"><div class="bg-sage h-full w-[50%] flex items-center pl-2.5 text-[10px] text-white font-medium">Round 3 · Peak MLR</div></div>
+          </div>
+        </div>
+        <p class="mt-3 text-[11px] text-muted">Post-Round 3 only: show Round 1 vs Round 3 pause waveform + optional 45s upgraded retry.</p>
+      </div>
+
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+        <h3 class="font-serif text-lg font-semibold text-ink">2-Stage Shadowing Ladder + Human Clip Bridge</h3>
+        <p class="text-xs text-muted mb-4">Prevents blind-shadowing cognitive overload and mumbling (Hamada, 2019; Foote &amp; McDonough, 2017).</p>
+        <div class="space-y-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-paper border border-stoneborder flex items-start gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-tealbrand text-white flex items-center justify-center font-mono font-semibold shrink-0">1</span>
+            <div><strong>Synchronized Read-Shadow (0.85x → 1.0x):</strong> Transcript visible; rotate US/UK/AU cached TTS voices for personalized rewrites.</div>
+          </div>
+          <div class="p-3 rounded-xl bg-paper border border-stoneborder flex items-start gap-2.5">
+            <span class="w-6 h-6 rounded-full bg-sage text-white flex items-center justify-center font-mono font-semibold shrink-0">2</span>
+            <div><strong>Blind Prosodic Shadow (1.0x, text hidden):</strong> Mirror stress, linking &amp; thought-group rhythm; add 10–15s face-visible YouTube clips from Module 1 (Hong et al., 2026; Jeong et al., 2026).</div>
+          </div>
+        </div>
+        <p class="mt-3 text-[11px] text-muted italic">*Alfaifi &amp; Rahman (2026) did not test TTS against human speech or long-term retention. Word-timestamp % (Perit.ai) is a non-peer-reviewed benchmark.</p>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Speaking Architectural Matrix</h3>
+          <p class="text-xs text-muted">Filter recommendations by action category.</p>
+        </div>
+        <div id="filter-speaking" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div id="matrix-speaking"></div>
+    </div>
+  </section>
+
+  <section id="panel-thinking" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Module 3 · L3 Psychotypology</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Thinking in English: Dismantling Trilingual Arabic/Darja + French Interference</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        Generic countdown drills treat L1 interference as a raw reaction-speed problem. For Maghrebi learners, L3 research shows <strong>French frequently operates alongside Darija/MSA as an intermediate transfer engine</strong> via psychotypology (Bardel &amp; Falk, 2007; De Angelis, 2007). Explore the interactive trilingual trap taxonomy below, see why MCQ formats erase structural preposition gaps, and compare "translating faster" against true direct-access restructuring (<span class="font-mono text-xs">CV</span>).
+      </p>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Trilingual Interference Explorer</h3>
+          <p class="text-xs text-muted">Filter empirical Arabic/Darja &amp; French error traps and click any card to preview the recommended non-verbal impulse cue (zero L1→L2 translation).</p>
+        </div>
+        <div id="thk-filters" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div id="thk-cards" class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        <div id="thk-detail" class="lg:col-span-5 bg-paper border border-stoneborder rounded-xl p-5 flex flex-col justify-between min-h-[260px]"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">Why Impulse Drills Must Never Use MCQ</h3>
+          <p class="text-xs text-muted">Moroccan Arabic undergraduates in uncued free production (Razza, Soussi, &amp; Moujtahid, 2026): 53-pp gap between <em>over</em> and <em>at</em> vanished in MCQ format (<span class="font-mono">p = .668</span>).</p>
+        </div>
+        <div class="chart-container-compact my-auto">
+          <canvas id="chart-thinking-prep"></canvas>
+        </div>
+        <div class="mt-3 grid grid-cols-3 gap-2 text-center border-t border-stoneborder pt-3 text-[11px]">
+          <div>
+            <div class="font-mono font-semibold text-terra">χ² = 32.02</div>
+            <div class="text-muted">Task format effect (p=.001)</div>
+          </div>
+          <div>
+            <div class="font-mono font-semibold text-ink">V = .52</div>
+            <div class="text-muted">Fossilization across tasks</div>
+          </div>
+          <div>
+            <div class="font-mono font-semibold text-ochre">83.9%</div>
+            <div class="text-muted">French V-adv-O transfer</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-paper border border-stoneborder text-muted">Illustrative Conceptual Model</span>
+            <h3 class="font-serif text-lg font-semibold text-ink mt-1">Latency CV: Translating Faster vs. Direct Retrieval</h3>
+          </div>
+          <div class="inline-flex rounded-lg bg-paper p-0.5 border border-stoneborder text-[11px] self-start shrink-0">
+            <button id="thk-cv-both" class="px-2 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm">Both</button>
+            <button id="thk-cv-fast" class="px-2 py-1 rounded-md font-medium text-muted hover:text-ink">Translating</button>
+            <button id="thk-cv-direct" class="px-2 py-1 rounded-md font-medium text-muted hover:text-ink">Direct L2</button>
+          </div>
+        </div>
+        <p class="text-xs text-muted mb-2">Segalowitz &amp; Segalowitz (1993) &amp; Suzuki (2017): falling <span class="font-mono">CV = SD(RT)/Mean(RT)</span> separates stable automaticity from sporadic translation detours.</p>
+        <div class="chart-container-compact my-auto">
+          <canvas id="chart-thinking-cv"></canvas>
+        </div>
+        <div class="mt-3 text-[11px] text-muted border-t border-stoneborder pt-2.5">
+          <strong>Key metric upgrade:</strong> Measure onset via VAD voice onset (not submit tap) and pair with adaptive p75 timers (avoid punitive 2–3s panic timers; MacIntyre &amp; Gardner, 1994).
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="p-4 rounded-xl bg-paper border border-stoneborder">
+          <div class="font-mono text-tealbrand font-semibold mb-1">122 &amp; 60 Errors (N=40)</div>
+          <div class="text-muted leading-relaxed">Algerian EFL corpus recorded 122 indefinite article deletions (no Arabic <span class="font-mono">a/an</span>), 60 singular/plural errors, zero-copula sentences, and resumptive pronouns.</div>
+        </div>
+        <div class="p-4 rounded-xl bg-paper border border-stoneborder">
+          <div class="font-mono text-sage font-semibold mb-1">Interleaving &gt; Blocking</div>
+          <div class="text-muted leading-relaxed">Nakata &amp; Suzuki (2019): interleaving contrasting forms boosts 1-week delayed retention for B1/B2 learners with prior familiarity (keep blocking for A1/A2 only).</div>
+        </div>
+        <div class="p-4 rounded-xl bg-paper border border-stoneborder">
+          <div class="font-mono text-ochre font-semibold mb-1">Taboo Bypass (η² = .75)</div>
+          <div class="text-muted leading-relaxed">Rapid circumlocution banning obvious French cognates or Arabic calques trains lexical problem-solving and IELTS Band 7–8 paraphrase agility.</div>
+        </div>
+      </div>
+      <p class="mt-3 text-[11px] text-muted italic">*Exploratory caveat: Razza et al. (2026) frame French co-interference on <em>in/at</em> alongside Darija <em>f-</em> as a qualitative hypothesis needing independent verification.</p>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Thinking in English Architectural Matrix</h3>
+          <p class="text-xs text-muted">Filter recommendations by action category.</p>
+        </div>
+        <div id="filter-thinking" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div id="matrix-thinking"></div>
+    </div>
+  </section>
+
+  <section id="panel-writing" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Module 4 · Active Uptake</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Writing: From Passive Diff Reading to Blind Micro-Rewrites &amp; Chunk Retrieval</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        Empirical AWE studies reveal why Grammarly-style passive diff acceptance rarely changes future drafts. Test Cadence's recommended <strong>"Lock It In" Writing Gate</strong> right below—splitting focused repairs (max 3 fixes) from Tone Upgrades and delaying the strict CEFR score until after memory reconstruction—then review the Involvement Load Plus meta-analysis and full architectural matrix.
+      </p>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-sagelight text-sage font-semibold">Interactive UX Prototype</span>
+          <h3 class="font-serif text-lg sm:text-xl font-semibold text-ink mt-1">Try the "Lock It In" Blind Micro-Rewrite Gate</h3>
+          <p class="text-xs text-muted">Sample Maghrebi B1/B2 draft with L1/L2 transfer errors. Inspect the 3 focused fixes, optionally pin a tone collocation, then click <strong>Lock It In</strong> to unlock your score.</p>
+        </div>
+        <button id="wri-reset" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-stoneborder bg-paper hover:bg-stoneborder/40 text-ink self-start">Reset Demo</button>
+      </div>
+
+      <div id="wri-step-inspect" class="space-y-4">
+        <div class="inline-flex rounded-lg bg-paper p-1 border border-stoneborder">
+          <button id="wri-tab-repair" class="px-3 py-1.5 rounded-md text-xs font-medium bg-tealbrand text-white shadow-sm">Tab 1: Focused Repair Diff (3 / 3 cap)</button>
+          <button id="wri-tab-tone" class="px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink">Tab 2: Tone Upgrades</button>
+        </div>
+
+        <div id="wri-pane-repair" class="space-y-3">
+          <div class="p-4 rounded-xl bg-paper border border-stoneborder text-sm leading-7 text-ink">
+            "Last week I <span class="diff-del">assisted to</span> <span class="diff-ins">attended</span> a tech meetup in Oran. I <span class="diff-del">like so much this field</span> <span class="diff-ins">really like this field</span> and I am working on it <span class="diff-del">since three years</span> <span class="diff-ins">for three years</span>. Our team wants to reduce server costs soon."
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-lg bg-card border border-stoneborder border-l-4 border-l-terra">
+              <div class="font-mono text-[10px] text-terra font-semibold">FRENCH FAUX AMI · 1</div>
+              <div class="mt-1 text-ink"><strong>assisted to → attended</strong></div>
+              <div class="text-muted mt-0.5">French <em>assister à</em> means be present; English <em>assist</em> means help.</div>
+            </div>
+            <div class="p-3 rounded-lg bg-card border border-stoneborder border-l-4 border-l-terra">
+              <div class="font-mono text-[10px] text-terra font-semibold">FRENCH V-ADV-O · 2</div>
+              <div class="mt-1 text-ink"><strong>like so much this → really like this</strong></div>
+              <div class="text-muted mt-0.5">Keep adverbs before the main verb, never split verb + object.</div>
+            </div>
+            <div class="p-3 rounded-lg bg-card border border-stoneborder border-l-4 border-l-ochre">
+              <div class="font-mono text-[10px] text-ochre font-semibold">DEPUIS → FOR + DURATION · 3</div>
+              <div class="mt-1 text-ink"><strong>since three years → for three years</strong></div>
+              <div class="text-muted mt-0.5">Use <em>for</em> + duration with <em>have been working</em>, not <em>since</em>.</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="wri-pane-tone" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-muted">Register:</span>
+            <button data-tone="conversational" class="wri-tone-btn px-2.5 py-1 rounded-md bg-card border border-tealbrand text-tealbrand font-medium">Conversational</button>
+            <button data-tone="concise" class="wri-tone-btn px-2.5 py-1 rounded-md bg-paper border border-stoneborder text-muted hover:text-ink">Concise</button>
+            <button data-tone="professional" class="wri-tone-btn px-2.5 py-1 rounded-md bg-paper border border-stoneborder text-muted hover:text-ink">Professional</button>
+          </div>
+          <div id="wri-tone-output" class="p-4 rounded-xl bg-paper border border-stoneborder text-sm leading-relaxed text-ink"></div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-muted">Pin 1 upgraded collocation for 3–8 day delayed re-elicitation (zero flashcards):</span>
+            <button id="wri-pin-btn" class="px-2.5 py-1 rounded-full border border-sage/40 bg-sagelight text-sage font-medium hover:bg-sage hover:text-white transition">☆ Pin chunk</button>
+            <span id="wri-pin-status" class="text-[11px] font-mono text-sage hidden">Queued in active_chunks (+3 to +8 days)</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stoneborder">
+          <div class="text-xs text-muted">
+            <span class="font-mono font-semibold text-ochre">CEFR Score Locked</span> — complete the blind micro-rewrite to reveal feedback (Cambridge English delayed-score guideline).
+          </div>
+          <button id="wri-lock-btn" class="px-4 py-2 rounded-lg bg-tealbrand text-white text-xs sm:text-sm font-medium hover:bg-tealbrand/90 transition">Lock It In (Hide Diff &amp; Rewrite) →</button>
+        </div>
+      </div>
+
+      <div id="wri-step-rewrite" class="hidden space-y-4">
+        <div class="p-4 rounded-xl bg-ochrelight border border-ochre/20 text-xs text-ochre">
+          <strong>Diff Hidden — Substantive Noticing Mode:</strong> Rewrite the repaired sentences from memory. Try to include: <em>attended</em>, <em>really like this field</em>, <em>have been working ... for three years</em><span id="wri-target-chunk-hint"></span>.
+        </div>
+        <textarea id="wri-rewrite-input" rows="3" class="w-full rounded-xl border border-stoneborder bg-paper p-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-tealbrand/40" placeholder="Type your repaired draft from memory..."></textarea>
+        <div class="flex flex-wrap items-center gap-2 justify-between">
+          <button id="wri-back-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-muted border border-stoneborder hover:text-ink">← Peek at Diff</button>
+          <div class="flex items-center gap-2">
+            <button id="wri-autofill-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-tealbrand border border-tealbrand/30 hover:bg-teallight">Fill Clean Example</button>
+            <button id="wri-submit-btn" class="px-4 py-2 rounded-lg bg-sage text-white text-xs sm:text-sm font-medium hover:bg-sage/90 transition">Submit &amp; Unlock CEFR Score</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="wri-step-result" class="hidden space-y-3">
+        <div id="wri-score-card" class="p-4 rounded-xl bg-sagelight border border-sage/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">Involvement Load Hypothesis Plus Gains</h3>
+          <p class="text-xs text-muted">Mean vocabulary/chunk learning gains from meta-analysis (Yanagisawa &amp; Webb, 2021/2022, <em>SSLA</em>). Composition-level varied use beats passive evaluation nearly 3×.</p>
+        </div>
+        <div class="chart-container-compact my-auto">
+          <canvas id="chart-writing-ilh"></canvas>
+        </div>
+        <div class="mt-3 text-[11px] text-muted border-t border-stoneborder pt-2.5">
+          <strong>Zero-flashcard transfer:</strong> Queuing 1–2 pinned collocations into a fresh communicative prompt 3–8 days later captures composition-level varied use (+23.3%).
+        </div>
+      </div>
+
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">Direct Error Correction vs. Full Reformulation</h3>
+          <p class="text-xs text-muted">Immediate revision accuracy (Santos, López-Serrano, &amp; Manchón, 2010; extending Sachs &amp; Polio, 2007). Error-level uptake was significantly higher (Z = -2.380, p = .017).</p>
+        </div>
+        <div class="chart-container-compact my-auto">
+          <canvas id="chart-writing-wcf"></canvas>
+        </div>
+        <div class="mt-3 text-[11px] text-muted border-t border-stoneborder pt-2.5">
+          <strong>Why split Tab 1 &amp; Tab 2:</strong> Discrete inline fixes isolate the exact rule gap before exposing holistic phrasing upgrades. 84% of Write &amp; Improve users valued instant feedback but disliked vague whole-sentence flags.
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Writing Architectural Matrix</h3>
+          <p class="text-xs text-muted">Filter recommendations by action category.</p>
+        </div>
+        <div id="filter-writing" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div id="matrix-writing"></div>
+    </div>
+  </section>
+
+  <section id="panel-retention" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Module 5 · FR-01 to FR-05 &amp; FR-11</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Long-Term Retention &amp; Anti-Drift LLM Assessment</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        Running CEFR promotion/demotion exams every 12 sessions (~3–4 active hours), equating 4 error-free streaks with durable mastery, and relying on zero-shot JSON LLM grading all threaten Cadence's two-year credibility. Compare Cadence's exam cadence against Cambridge learning hours, explore the Cepeda et al. spacing ridgeline and HLR decay calculator, inspect QWK calibration benchmarks, and compare answer-first vs. rationale-first Zod schemas.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">12-Session Exam Trigger vs. CEFR Learning Hours</h3>
+          <p class="text-xs text-muted">Cambridge English incremental guided hours per level jump vs. 12 sessions × 15–20 min (3–4 hours). Elder &amp; O'Loughlin (2003): 10–12 weeks intensive ≈ 0.5 IELTS band.</p>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-ret-hours"></canvas>
+        </div>
+        <div class="mt-3 p-2.5 rounded-lg bg-ochrelight border border-ochre/20 text-[11px] text-ochre leading-snug">
+          <strong>Fix FR-03:</strong> Move to CEFR plus-levels (<span class="font-mono">B1.1 → B1.2 → B2.1 → B2.2</span>), gate exams on ≥20 sessions <em>and</em> trailing formative avg ≥75, and require <strong>2 consecutive &lt; 45</strong> exams before demotion.
+        </div>
+      </div>
+
+      <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <h3 class="font-serif text-lg font-semibold text-ink">Automated Grading Agreement (QWK) Benchmarks</h3>
+          <p class="text-xs text-muted">1-shot calibrated anchors lift GPT-4 from below character-length noise to QWK 0.81 (Yancey et al., 2023). Note severity variance gap below.</p>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-ret-qwk"></canvas>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-3 border-t border-stoneborder pt-3 text-xs">
+          <div class="bg-sagelight rounded-lg p-2.5 border border-sage/20">
+            <div class="font-mono font-semibold text-sage">~1% range</div>
+            <div class="text-[11px] text-muted">Trained human rater severity variance (Aug 2026 audit)</div>
+          </div>
+          <div class="bg-terralight rounded-lg p-2.5 border border-terra/20">
+            <div class="font-mono font-semibold text-terra">15–33% range</div>
+            <div class="text-[11px] text-muted">LLM judge variance; up to 133/1,000 shift per version update</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-2">
+          <h3 class="font-serif text-lg font-semibold text-ink">Optimal Spacing Ridgeline (Cepeda et al., 2008, N=1,354)</h3>
+          <p class="text-xs text-muted">Replace massed 4-session streaks (<span class="font-mono">FR-05</span>) with obligatory-context, time-gated probes: ≥24h → ≥3d → ≥10–14d → silent +30d/+90d audit.</p>
+        </div>
+        <div class="chart-container-compact my-auto">
+          <canvas id="chart-ret-spacing"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-paper border border-stoneborder text-muted">Duolingo HLR Model (Settles &amp; Meeder, 2016)</span>
+          <h3 class="font-serif text-lg font-semibold text-ink mt-1">Memory Decay Explorer</h3>
+          <p class="text-xs text-muted mt-1">Recall probability <span class="font-mono">p = 2<sup>−Δ/h</sup></span> demonstrates why 4 clean sessions inside 2 days do not guarantee 30-day retention.</p>
+          <div class="mt-4 space-y-4">
+            <div>
+              <div class="flex justify-between text-xs font-mono mb-1">
+                <span class="text-muted">Elapsed Days (Δ)</span>
+                <span id="hlr-delta-val" class="font-semibold text-tealbrand">10 days</span>
+              </div>
+              <input id="hlr-delta" type="range" min="1" max="90" value="10" class="sla-slider w-full">
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-mono mb-1">
+                <span class="text-muted">Estimated Half-Life (h)</span>
+                <span id="hlr-h-val" class="font-semibold text-tealbrand">14 days</span>
+              </div>
+              <input id="hlr-h" type="range" min="1" max="60" value="14" class="sla-slider w-full">
+            </div>
+          </div>
+        </div>
+        <div class="mt-5 p-4 rounded-xl bg-paper border border-stoneborder flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-mono text-muted uppercase">Estimated Recall</div>
+            <div id="hlr-prob" class="text-3xl font-serif font-semibold text-tealbrand">61.0%</div>
+          </div>
+          <div id="hlr-status" class="text-xs text-right text-muted max-w-[170px] leading-snug"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Preventing JSON-Mode Reasoning Collapse (FR-01)</h3>
+          <p class="text-xs text-muted">Tam et al. (2024, EMNLP): 100% of GPT-3.5 Turbo JSON outputs emitted <span class="font-mono">answer</span> before <span class="font-mono">reason</span>. Compare field ordering and deterministic guards.</p>
+        </div>
+        <div class="inline-flex rounded-lg bg-paper p-1 border border-stoneborder self-start shrink-0">
+          <button id="ret-schema-good" class="px-3 py-1 rounded-md text-xs font-medium bg-sage text-white shadow-sm">Hardened Schema</button>
+          <button id="ret-schema-bad" class="px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink">Answer-First Risk</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <pre id="ret-schema-box" class="lg:col-span-7 bg-ink text-[#EAE6DF] font-mono text-[11px] sm:text-xs rounded-xl p-4 overflow-x-auto leading-relaxed"></pre>
+        <div class="lg:col-span-5 bg-paper border border-stoneborder rounded-xl p-4 text-xs space-y-2.5">
+          <div class="font-semibold text-ink">Deterministic Code-Level Guardrails</div>
+          <div class="flex items-start gap-2"><span class="text-sage font-bold">✓</span><span><strong>Minimum Input Floor:</strong> Mark &lt;15s audio or &lt;40 words unscorable instead of hallucinating a CEFR band.</span></div>
+          <div class="flex items-start gap-2"><span class="text-sage font-bold">✓</span><span><strong>C1 Ceiling Cap:</strong> Cap at <span class="font-mono">B2.2</span> unless ≥2 verbatim C1 markers are quoted in evidence fields.</span></div>
+          <div class="flex items-start gap-2"><span class="text-sage font-bold">✓</span><span><strong>3-Pass Boundary Averaging:</strong> Average 3 <span class="font-mono">EVAL_MODEL</span> calls inside <span class="font-mono">75–85</span> or <span class="font-mono">40–50</span> score bands.</span></div>
+          <div class="flex items-start gap-2"><span class="text-sage font-bold">✓</span><span><strong>CI Canary &amp; Shadow Audit:</strong> Pin immutable snapshots + 24-sample Maghrebi canary + monthly 5% <span class="font-mono">FAST</span> vs <span class="font-mono">EVAL</span> bias audit.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Retention &amp; Assessment Architectural Matrix</h3>
+          <p class="text-xs text-muted">Filter recommendations by action category.</p>
+        </div>
+        <div id="filter-retention" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div id="matrix-retention"></div>
+    </div>
+  </section>
+
+  <section id="panel-roadmap" class="tab-panel space-y-6">
+    <div class="bg-card border border-stoneborder rounded-2xl p-6 shadow-sm">
+      <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teallight text-tealbrand font-semibold">Execution Sequencing</span>
+      <h2 class="font-serif text-2xl sm:text-3xl font-semibold text-ink mt-2">Prioritized Top-5 Engineering Roadmap</h2>
+      <p class="mt-2.5 text-sm text-muted leading-relaxed max-w-4xl">
+        Ranked strictly by <strong>expected B1→B2 fluency gain per unit of engineering effort</strong>—while preserving Cadence's two-year low-cost architecture (<span class="font-mono text-xs">FR-11</span>) and offline-first mockability (<span class="font-mono text-xs">FR-10</span>). Click any bubble on the chart or toggle workstreams in the sequencer below to inspect implementation scope and cumulative engineering weeks.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+        <div class="mb-3">
+          <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-paper border border-stoneborder text-muted">Qualitative Mapping of Report Tiers</span>
+          <h3 class="font-serif text-lg font-semibold text-ink mt-1">Fluency Impact vs. Indicative Engineering Effort</h3>
+          <p class="text-xs text-muted">X-axis uses report effort midpoints (weeks). Y-axis maps report tiers (<em>High</em>, <em>Very High</em>, <em>Extreme</em>). Click a bubble to inspect its brief.</p>
+        </div>
+        <div class="chart-container my-auto">
+          <canvas id="chart-roadmap"></canvas>
+        </div>
+      </div>
+
+      <div id="rm-spotlight" class="lg:col-span-5 bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between"></div>
+    </div>
+
+    <div class="bg-card border border-stoneborder rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-lg font-semibold text-ink">Interactive Sprint &amp; Phase Sequencer</h3>
+          <p class="text-xs text-muted">Toggle items to compute cumulative effort for a lean full-stack team.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="rm-phase1" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-teallight text-tealbrand border border-tealbrand/30 hover:bg-tealbrand hover:text-white transition">Phase 1: Ranks 1–3</button>
+          <button id="rm-all" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-paper text-ink border border-stoneborder hover:bg-stoneborder/40 transition">Full Roadmap (1–5)</button>
+        </div>
+      </div>
+
+      <div id="rm-list" class="space-y-3"></div>
+
+      <div class="mt-4 p-4 rounded-xl bg-paper border border-stoneborder flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-mono text-muted uppercase">Selected Scope Estimate</div>
+          <div id="rm-total-weeks" class="text-2xl font-serif font-semibold text-tealbrand">4.0–5.0 engineering weeks</div>
+        </div>
+        <div id="rm-total-note" class="text-xs text-muted max-w-md sm:text-right leading-relaxed">
+          Shipping Ranks 1–3 first delivers an immediate, measurable jump in active spoken and written fluency without adding external vendors or inflating token budgets.
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-stoneborder bg-card/60 mt-10">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-muted">
+    <div>Synthesized from <em>Cadence Product Architecture &amp; SLA Review</em> (<span class="font-mono">01_CAHIER_DES_CHARGES.md</span>, FR-01–FR-12).</div>
+    <div class="font-mono text-[11px]">Zero SVG · Zero Mermaid · Canvas Charts Only · Strict CEFR/IELTS Calibration</div>
+  </div>
+</footer>
+
+<script>
+const REPORT_DATA = {
+  flaws: [
+    { id: 'listening', tag: 'Module 1 · Listening', title: 'Tests Listening Instead of Decoding', desc: 'Linear watch → MCQ → transcript flow misses connected-speech training, and cc_load_policy=0 does not guarantee hidden YouTube captions.' },
+    { id: 'speaking', tag: 'Module 2 · Speaking', title: '700ms Pause Blind Spot', desc: 'Misses average mid-clause breakdowns of B1 (540ms) and B2 (500ms) speakers while risking miscalibrated linear penalties on filled pauses.' },
+    { id: 'thinking', tag: 'Module 3 · Thinking', title: 'Generic Speed vs. Trilingual Transfer', desc: 'Treats Arabic/Darja & French interference as raw speed rather than layered L3 psychotypology (French à, depuis, V-adv-O, faux amis).' },
+    { id: 'writing', tag: 'Module 4 · Writing', title: 'Passive Diff Reading Trap', desc: 'Stopping at inline diffs rarely alters future drafts—AWE case studies show high emotional satisfaction with weak cognitive uptake.' },
+    { id: 'retention', tag: 'Module 5 · Retention', title: 'Streak Illusion & 3–4h Exam Cadence', desc: '4 consecutive clean sessions confuse massed practice with retention; 12 sessions is only ~2% of Cambridge\'s 150–200h B1→B2 window.' },
+    { id: 'retention', tag: 'Module 5 · Assessment', title: 'Zero-Shot LLM Drift & JSON Collapse', desc: 'Unanchored EVAL_MODEL faces verbosity bias, 15–33% severity variance, version shifts, and answer-first JSON reasoning loss.' }
+  ],
+  principles: [
+    { tag: 'Rule 1 · Pedagogy', title: 'Zero Traditional Grammar Lessons', desc: 'All correction stays episodic, contextual, and ≤20 words—linked to active mistake patterns, never textbook chapters.' },
+    { tag: 'Rule 2 · Vocabulary', title: 'Zero Flashcard Decks', desc: 'Upgraded collocations enter an invisible active_chunks queue and re-emerge inside fresh communicative prompts 3–8 days later.' },
+    { tag: 'Rule 3 · Motivation', title: 'Zero XP / Streak Gamification', desc: 'Intrinsic motivation comes from 60-day longitudinal Mirror Tasks letting learners hear real MLR and pause gains.' },
+    { tag: 'Rule 4 · Listening', title: 'Real Human Speech, Subtitles Hidden', desc: '45–90s authentic YouTube clips remain strictly uncaptioned on Play 1 and Play 2, hardened against user YouTube settings.' },
+    { tag: 'Rule 5 · Speaking', title: 'Accent-Neutral Assessment', desc: 'Scores intelligibility, comprehensibility, fluency, phrasing & range—never penalizing Maghrebi or French accents.' },
+    { tag: 'Rule 6 · Grading', title: 'Strict CEFR / IELTS Calibration', desc: 'No sycophantic praise ("Great job!"), anchored exemplars, deterministic ceiling caps, and transparent rubrics.' }
+  ],
+  modules: [
+    { key: 'listening', num: '01', name: 'Listening', fr: 'FR-06 to FR-08', metric: '2× vocab recall', headline: 'Input → Oral Retell → Input + 3–8s Micro-Decoding', summary: 'Fixes cc_load_policy=0 leaks, upgrades difficulty to SPM + lexical coverage, and trains bottom-up jungle speech decoding.' },
+    { key: 'speaking', num: '02', name: 'Speaking', fr: 'FR-09 & FR-12', metric: '250ms VAD', headline: 'Mid-Clause Pause Telemetry + Micro-4/3/2 Compression', summary: 'Replaces 700ms ASR gaps with waveform VAD, adds 90s→60s→45s solo fluency drills, 45s retry, and 2-stage shadowing.' },
+    { key: 'thinking', num: '03', name: 'Thinking in English', fr: 'L3 Transfer', metric: '53-pp MCQ gap', headline: 'Trilingual Interference Bursts + Latency CV', summary: 'Replaces text-heavy prompts with non-verbal visual/audio triggers targeting Darija, MSA & French traps without MCQ masking.' },
+    { key: 'writing', num: '04', name: 'Writing', fr: 'Active Uptake', metric: '+23.3% gain', headline: 'Focused 3-Fix Diff + Blind Micro-Rewrite Gate', summary: 'Separates core repairs from Tone Upgrades, delays score reveal until memory rewrite, and queues chunks for 3–8 day reuse.' },
+    { key: 'retention', num: '05', name: 'Retention & Grading', fr: 'FR-01–05, FR-11', metric: 'QWK 0.81', headline: '1-Shot Anchors, Rationale-First JSON & Spacing', summary: 'Adds CEFR plus-levels, readiness gating, obligatory-context probes, deterministic caps, and 24-sample CI canary audits.' }
+  ],
+  listeningFlow: {
+    new: [
+      { step: '01', title: '10s Title/Topic Prediction Prompt', meta: 'Top-down schema activation (Vandergrift & Goh, 2012)', color: 'bg-tealbrand' },
+      { step: '02', title: 'Blind Play 1 (45–90s, Uncaptioned)', meta: 'Hardened youtube-nocookie.com + custom JS controls', color: 'bg-tealbrand' },
+      { step: '03', title: '30s Ungraded Spoken Gist Retell', meta: 'Triggers noticing of lexical/acoustic gaps before replay (Nguyen & Boers, 2019)', color: 'bg-sage' },
+      { step: '04', title: 'Blind Play 2 (Verification Pass)', meta: 'Lowers anxiety & boosts discourse overview (Field, 2013 sandwich format)', color: 'bg-tealbrand' },
+      { step: '05', title: 'Implicit-Meaning Questions (Stance / Tone)', meta: 'Paired with spoken retell rather than MCQ-only matching', color: 'bg-tealbrand' },
+      { step: '06', title: '3–8s "Window on Speech" Micro-Decoding', meta: 'Blind micro-dictation on fast reductions, then synced transcript reveal (g = 0.87)', color: 'bg-ochre' }
+    ],
+    old: [
+      { step: '01', title: 'Watch 45–90s Clip Once (cc_load_policy=0)', meta: 'Risk: defers to logged-in user YouTube caption preferences', color: 'bg-terra' },
+      { step: '02', title: 'Answer Implicit Comprehension Questions', meta: 'Risk: tests outcomes & guesses without repairing acoustic decoding', color: 'bg-muted' },
+      { step: '03', title: 'Reveal Full Transcript Immediately', meta: 'Missed opportunity: no second blind listen or micro-dictation loop', color: 'bg-muted' },
+      { step: '04', title: 'Post-Transcript Spoken / Written Summary', meta: 'Placed too late—forfeits output-driven noticing prior to Play 2', color: 'bg-terra' }
+    ]
+  },
+  phoneticItems: [
+    { written: 'World Cup', reduced: '/wɜːlkʌp/', type: 'Elision / Blending' },
+    { written: 'football', reduced: '/fʊpbɔːl/', type: 'Assimilation' },
+    { written: 'would you like', reduced: '/wʊdʒʊlaɪk/', type: 'Coalescence' },
+    { written: 'a lot of', reduced: 'uh-lo-ɾuv', type: 'Flapping + Weak Form' },
+    { written: 'got to go', reduced: 'go-ɾa-go', type: 'Flapping / Reduction' }
+  ],
+  speakingPauses: [
+    { text: 'In my opinion, remote work', pause: null },
+    { text: '', pause: { ms: 340, kind: 'mid' } },
+    { text: 'gives engineers a lot of', pause: null },
+    { text: '', pause: { ms: 560, kind: 'mid' } },
+    { text: 'freedom to focus.', pause: null },
+    { text: '', pause: { ms: 760, kind: 'end' } },
+    { text: 'However, the', pause: null },
+    { text: '', pause: { ms: 480, kind: 'mid' } },
+    { text: 'main challenge is', pause: null },
+    { text: '', pause: { ms: 290, kind: 'mid' } },
+    { text: 'keeping communication clear.', pause: null },
+    { text: '', pause: { ms: 620, kind: 'end' } },
+    { text: 'Sometimes you', pause: null },
+    { text: '', pause: { ms: 520, kind: 'mid' } },
+    { text: 'miss small context clues.', pause: null }
+  ],
+  trilingualTraps: [
+    {
+      id: 'darija-f', engine: 'Co-Interference', badge: 'Darija + French',
+      title: 'f- / à → in / at / on',
+      error: '"I arrived in home / I am in the station."',
+      target: 'at home · at the station · in Oran · on Monday',
+      why: 'Darija collapses location onto f- while French à spans both in and at. Qualitative co-interference noted in Razza et al. (2026).',
+      visualType: 'spatial',
+      visualData: { mode: 'at', caption: 'Non-verbal cue: Point marker ON a map pin → elicit exact preposition without translation.' }
+    },
+    {
+      id: 'darija-fuq', engine: 'Darija (L1)', badge: 'Darija L1',
+      title: 'fuq → on vs. over (64% error)',
+      error: '"A bridge is on the river / Clouds are on the city."',
+      target: 'on the table (contact) vs. over the river (above)',
+      why: 'Razza et al. (2026): over hit a 64% error rate vs 11% for at in uncued free production (53-pp gap masked by MCQ).',
+      visualType: 'spatial',
+      visualData: { mode: 'over', caption: 'Non-verbal cue: Suspended arc ABOVE box with no contact → elicit "over".' }
+    },
+    {
+      id: 'darija-hda', engine: 'Darija (L1)', badge: 'Darija L1',
+      title: 'hda → by / near / beside',
+      error: '"Sit near to me / Park in front the bank."',
+      target: 'by the window · beside me · near me (no "to")',
+      why: 'Single Darija spatial anchor hda maps to three English distinctions with distinct distance/register nuances.',
+      visualType: 'spatial',
+      visualData: { mode: 'beside', caption: 'Non-verbal cue: Adjacent horizontal proximity → elicit "beside / next to".' }
+    },
+    {
+      id: 'fr-vadv', engine: 'French (L2)', badge: 'French L2',
+      title: 'V-adv-O Adverb Placement',
+      error: '"I like so much this job." / "I take often the bus."',
+      target: 'I really like this job. / I often take the bus.',
+      why: '83.9% of manner-adverb placement errors in French learners project verb-raising order; largely vanishes by C1 (Larsson et al., 2020/2025).',
+      visualType: 'stem',
+      visualData: { stem: 'I _____ like _____ → (complete orally in 3s)', note: 'Unfinished English clause stem blocks French word-order calque.' }
+    },
+    {
+      id: 'fr-depuis', engine: 'French (L2)', badge: 'French L2',
+      title: 'depuis → since / for + tense',
+      error: '"I live here since five years."',
+      target: 'I have lived here for five years / since 2021.',
+      why: 'French uses one word (depuis) + present tense for both starting points and durations.',
+      visualType: 'timeline',
+      visualData: { caption: 'Non-verbal timeline bar: "[2021 ——— NOW]" (since) vs "[← 5 yrs →]" (for).' }
+    },
+    {
+      id: 'fr-faux', engine: 'French (L2)', badge: 'French L2',
+      title: 'Faux Amis & Missing "to"',
+      error: '"I assisted to the talk." / "I wish become fluent."',
+      target: 'I attended the talk. / I want to become fluent.',
+      why: 'Algerian EFL corpora document assister→assist, sympathique→sympathy, and French-driven infinitive "to" omission.',
+      visualType: 'taboo',
+      visualData: { banned: 'BANNED: assist / attend?', concept: 'Describe being present at a live university seminar without using "assist".' }
+    },
+    {
+      id: 'ar-bi', engine: 'Arabic / MSA', badge: 'MSA / Arabic',
+      title: 'Superfluous bi- & fi alwaqt',
+      error: '"Marry with him" · "Enjoy in it" · "In time (punctual)"',
+      target: 'marry him · enjoy it · on time (punctual)',
+      why: 'MSA preposition bi- inserts redundant "with/in"; fi alwaqt maps to "in time" (early enough) instead of "on time" (punctual).',
+      visualType: 'stem',
+      visualData: { stem: 'The train arrived exactly at 9:00. It was _____ .', note: 'Audio reaction prompt isolating on time vs in time under zero-L1 framing.' }
+    },
+    {
+      id: 'ar-struct', engine: 'Arabic / MSA', badge: 'MSA / Arabic',
+      title: 'Zero-Copula, Articles & Resumptives',
+      error: '"This my dream." / "The book that I read it."',
+      target: 'This is my dream. / The book (that) I read.',
+      why: 'No Arabic a/an (122 errors, N=40) or present copula; resumptive pronoun copies object; wa-chaining overuses "and".',
+      visualType: 'stem',
+      visualData: { stem: 'Picture flash: Single wrench on bench → "That is ___ ___."', note: 'Forces rapid copula + indefinite article retrieval.' }
+    }
+  ],
+  writingTones: {
+    conversational: {
+      text: 'Last week I went to a tech meetup in Oran. I\'m genuinely into this field—I\'ve been working in it for three years now—and our team is looking to cut server costs soon.',
+      chunk: 'cut server costs'
+    },
+    concise: {
+      text: 'I attended an Oran tech meetup last week. With three years in the field, I\'m focused on helping our team slash server costs.',
+      chunk: 'slash server costs'
+    },
+    professional: {
+      text: 'Following last week\'s technical meetup in Oran—and drawing on three years of hands-on experience in the field—our team aims to reduce infrastructure spend.',
+      chunk: 'reduce infrastructure spend'
+    }
+  },
+  matrices: {
+    listening: [
+      { cat: 'Keep', title: 'Real 45–90s human YouTube clips only (FR-06)', body: 'Preserves phonetic reduction, speaker variability, and visual facial/gestural cues absent in TTS (Cauldwell, 2013).' },
+      { cat: 'Keep', title: 'Subtitles hidden by default; transcript post-submission', body: 'Directly counters caption-reading dependency documented in Yeldham (2018) and multi-speaker experiments (r = 0.82).' },
+      { cat: 'Keep', title: 'Implicit-meaning comprehension questions', body: 'Targets inference, stance, and tone to prevent superficial keyword matching.' },
+      { cat: 'Modify', title: 'Harden hidden-subtitle enforcement (FR-06)', body: 'Do not rely solely on cc_load_policy=0, which defers to user YouTube caption preferences. Use youtube-nocookie.com + controls=0 + disablekb=1 + custom JS bar; QA with logged-in caption-on accounts.' },
+      { cat: 'Modify', title: 'Upgrade verified_cefr difficulty pipeline (FR-08)', body: 'Replace raw WPM with syllables/min (SPM), CEFR-band lexical coverage (aim for 90–95% known words), speaker count, and syntactic subordination alongside slang/idiom density.' },
+      { cat: 'Modify', title: 'Decouple transcript ingestion from live requests (FR-07)', body: 'Pre-ingest and cache transcripts/difficulty vectors offline via a commercial TranscriptProvider to avoid cloud RequestBlocked/IpBlocked errors from youtube-transcript-api.' },
+      { cat: 'Add', title: '3–8s "Window on Speech" Micro-Decoding Drill', body: 'Post-submission, loop 1–2 short reduction segments blind (micro-dictation/dictogloss), then play synced read-while-listening highlighting elision/flapping (Field, 2008; Montero Perez et al., 2013, g = 0.87).' },
+      { cat: 'Add', title: 'Input → Oral Gist Retell → Second Input ("Sandwich")', body: '10s prediction → Blind Play 1 → 30s ungraded spoken gist retell → Blind Play 2 → implicit questions. Almost doubles vocab recall (Nguyen & Boers, 2019) and lowers anxiety (Field, 2013).' },
+      { cat: 'Add', title: 'Multi-Accent Variety Rotation', body: 'Tag US, UK, Australian, Irish, Indian & global ELF speakers; rotate systematically at B2+ beyond General American podcasts.' },
+      { cat: 'Avoid', title: 'Visible captions on Play 1 or keyword-caption defaults', body: 'Intermediate viewers fixate heavily on full captions (up to 68%); keyword-caption evidence is mixed and often distracting. Keep Plays 1 & 2 strictly blind.' },
+      { cat: 'Avoid', title: 'Pre-teaching vocabulary lists before listening', body: 'Field (2008) warns pre-teaching enables top-down guessing without real acoustic decoding—and violates Cadence\'s zero-flashcard rule.' },
+      { cat: 'Avoid', title: 'MCQ-only comprehension checks', body: 'Adds artificial reading load and masks decoding breakdowns; pair 1–2 implicit MCQs with a spoken retell or micro-dictation.' }
+    ],
+    speaking: [
+      { cat: 'Keep', title: 'Accent-neutral grading rubric (FR-09)', body: 'Aligns with Munro & Derwing (1995, 2015), Levis (2005), CEFR 2020 Phonological Control, and IELTS Band 8–9.' },
+      { cat: 'Keep', title: 'SHA-256 cached neural TTS shadowing (0.85x / 1.0x)', body: 'Supported for immediate prosodic adaptation (d = 1.28, Alfaifi & Rahman, 2026) while keeping unit costs minimal (FR-11).' },
+      { cat: 'Keep', title: 'Verbatim filler preservation in STT', body: 'Prevents ASR from silently laundering disfluencies as reported in Speak reviews.' },
+      { cat: 'Modify', title: 'Lower pause cutoff 700ms → 250ms + Mid/End split', body: 'Compute silent pauses via waveform VAD + clause-boundary tagging. B1/B2 mean pauses are 500–680ms; mid-clause silent pauses predict perceived fluency at r = -0.745.' },
+      { cat: 'Modify', title: 'Expand metrics & split intelligibility vs comprehensibility', body: 'Include Speech Rate, Articulation Rate, MLR, Phonation Time Ratio, and Mid-Clause Pause Rate (respecting B2–C1 speed plateau).' },
+      { cat: 'Modify', title: 'Harden STT + iOS Safari PWA audio stack (FR-12)', body: 'Use verbatim filler flags (CrisperWhisper / AssemblyAI disfluencies / Deepgram filler_words) + VAD; call mediaRecorder.start(1000) and cleanly tear down AudioContext on iOS Safari audio/mp4.' },
+      { cat: 'Add', title: 'Solo 90s→60s→45s (Micro-4/3/2) Compression Drill', body: 'Weekly mode repeating the same talk 3× under shrinking timers with zero mid-drill correction (De Jong & Perfetti, 2011; Tran & Saito, 2021) + Round 1 vs 3 waveform.' },
+      { cat: 'Add', title: 'Mandatory 45s Unscripted Corrective Retry', body: 'Cap standard feedback to 2–3 high-leverage upgrades, hide full rewrite, show 3 keyword bullets + 2 target chunks, require immediate re-record (Lynch, 2007).' },
+      { cat: 'Add', title: 'Human-Clip Prosodic Shadowing Bridge', body: 'Shadow 10–15s face-visible segments from Module 1 YouTube clips, leveraging human convergence (Hong et al., 2026) & facial cues (Jeong et al., 2026).' },
+      { cat: 'Avoid', title: 'Linearly penalizing raw filler counts or end-clause pauses', body: 'Aptis/TEEP data show filled pauses do not decline linearly (C1 8.61/min vs B2 5.29/min); Band 8–9 permits content-related boundary pauses.' },
+      { cat: 'Avoid', title: 'Jumping straight into blind shadowing on new rewrites', body: 'Causes overload and mumbling (Hamada, 2019). Enforce 2-step ladder: Sync Read-Shadow → Blind Prosodic Shadow.' },
+      { cat: 'Avoid', title: 'Interrupting 4/3/2 rounds with mid-drill corrections', body: 'Rule monitoring disrupts online encoding and blocked mid-clause pause reduction (p = .041 vs α = .008, Tran & Saito, 2021).' }
+    ],
+    thinking: [
+      { cat: 'Keep', title: 'Timed anti-translation impulse drills', body: 'Directly exercises the weakest RHM pathway (Concept → L2 production) under realistic online constraints.' },
+      { cat: 'Keep', title: 'Millisecond response_latency_ms telemetry', body: 'Objective behavioral marker of lexical/syntactic retrieval efficiency.' },
+      { cat: 'Keep', title: 'Explicit Arabic/Darja/French transfer tracking', body: 'Tailored directly to the target Maghrebi learner ecology.' },
+      { cat: 'Modify', title: 'Replace text-heavy prompts with non-verbal visual/audio cues', body: 'Offloads reading & conceptualization so time pressure isolates the Formulator rather than triggering anxiety-induced L1 panic (MacIntyre & Gardner, 1994).' },
+      { cat: 'Modify', title: 'Add Coefficient of Variation (CV) & voice-onset timing', body: 'Measure stimulus-to-VAD onset; declining CV = SD/Mean separates direct retrieval from translating faster (Segalowitz & Segalowitz, 1993), calibrated to bilingual baselines.' },
+      { cat: 'Modify', title: 'Separate L1 Darja/MSA vs. L2 French psychotypology tags', body: 'Enables sharper contrastive prompts targeting French à / depuis / V-adv-O transfer separately from Arabic calques.' },
+      { cat: 'Add', title: 'Interleaved Trilingual Interference Bursts (6–8 items, ~90s)', body: 'Uncued spoken/typed triggers mixing spatial visuals, timelines, S-adv-V-O stems, copula cues & faux amis (Razza et al., 2026; Nakata & Suzuki, 2019).' },
+      { cat: 'Add', title: 'Rapid Circumlocution / "Taboo-Word" Bypass Drill', body: 'Ban obvious French cognates or literal Arabic calques, training lexical problem-solving (η² = .75) and IELTS Band 7–8 paraphrase agility.' },
+      { cat: 'Add', title: 'Post-Burst 1-Tap Contrastive Micro-Repair', body: 'After the 6-item burst ends (never mid-burst), surface 1–2 triggered calques with one crisp spoken echo—zero grammar lecture.' },
+      { cat: 'Avoid', title: 'Multiple-choice or word-bank impulse drills', body: 'Recognition options statistically erased preposition gaps (p = .668, Razza et al., 2026), creating false confidence.' },
+      { cat: 'Avoid', title: 'Fixed, punitive 2–3s countdowns at B1', body: 'Triggers panic retrieval blocking. Anchor adaptive timers to the user\'s p75 baseline latency, stepping down 10% at ≥80% accuracy.' },
+      { cat: 'Avoid', title: 'L1-to-L2 translation prompts', body: 'Directly reinforces L1→L2 lexical mediation that Cadence is designed to bypass.' }
+    ],
+    writing: [
+      { cat: 'Keep', title: 'Raw draft editor + inline <del>/<ins> word diff', body: 'Delivers word-level precision (fixing Write & Improve\'s whole-sentence flags) plus WCAG non-color clarity.' },
+      { cat: 'Keep', title: 'Three tone toggles (conversational, concise, professional)', body: 'Trains register control required for B2→C1 pragmatics and IELTS Lexical Resource.' },
+      { cat: 'Keep', title: 'Explicit French, Arabic & Darja transfer detection', body: 'High-salience contrastive noticing calibrated to Maghrebi writers.' },
+      { cat: 'Modify', title: 'Split Focused Repair Diff (max 3) from Tone Reformulations', body: 'Curbs unfocused WCF overload (Kang & Han, 2015), LLM over-correction (Wu et al., 2023), and reformulation dilution (Santos et al., 2010).' },
+      { cat: 'Modify', title: 'Differentiate Direct vs. Indirect feedback by error type', body: 'Direct <del>/<ins> for grammatical/L1-transfer errors; lighter indirect cues for mechanical slips or already-improving patterns (Van Beuningen et al., 2012).' },
+      { cat: 'Modify', title: 'Enforce ≤20-word Contrastive Tags into Mistake Memory', body: 'Zero textbook jargon (e.g., "French depuis → for + duration with have been") piped straight to FR-05.' },
+      { cat: 'Add', title: 'Mandatory Blind Micro-Rewrite Gate + Delayed Score Reveal', body: 'Hide diff after inspection; require memory rewrite of 2–3 repaired sentences + 1 pinned chunk before unlocking CEFR score (Shintani et al., 2014; Cambridge English).' },
+      { cat: 'Add', title: 'Delayed Contextual Chunk Re-Elicitation (Zero Flashcards)', body: 'Queue 1–2 pinned tone collocations into active_chunks; re-elicit 3–8 days later inside a brand-new prompt (+23.3% ILH+ gain, Yanagisawa & Webb, 2021/2022; Wu, 2021).' },
+      { cat: 'Add', title: 'Optional 60s Keyword Outline + Writing→Speaking Handoff', body: 'Reduces working-memory load (Ellis & Yuan, 2004); feed a repaired 100-word stance into a next-day 60s spoken defense.' },
+      { cat: 'Avoid', title: 'One-click "Accept All Changes" or passive diff-and-exit', body: 'Grammarly case studies (Koltovskaia, 2020) show effortless acceptance fosters superficial engagement with weak transfer.' },
+      { cat: 'Avoid', title: 'Dumping all 3 full tone rewrites next to a dozen edits', body: 'Induces AWE overload (Ranalli, 2018); default to the single prompt-matched tone, keeping others behind intentional tabs.' },
+      { cat: 'Avoid', title: 'Rewarding word count or mechanical discourse linkers', body: 'LLMs exhibit verbosity bias; stacking "moreover/furthermore" signals Band 6 rigidity rather than Band 7–8 coherence.' }
+    ],
+    retention: [
+      { cat: 'Keep', title: 'Independent per-skill CEFR levels & Placement (FR-01, FR-02)', body: 'Accurately models spiky learner profiles (e.g., B2 listening with B1 speaking).' },
+      { cat: 'Keep', title: 'Split FAST_MODEL / EVAL_MODEL & pgvector HNSW (FR-04, FR-11)', body: 'Two-year cost sustainability with <20ms cosine similarity lookup latency.' },
+      { cat: 'Keep', title: 'Strict Zod validation with deterministic fallback', body: 'Prevents crashed sessions on malformed LLM outputs.' },
+      { cat: 'Modify', title: 'CEFR Plus-Levels + Readiness-Gated Re-tests (FR-03)', body: 'Split A2–B2 into .1/.2 sub-levels; require ≥20 sessions + trailing avg ≥75; require 2 consecutive <45 exams before demotion.' },
+      { cat: 'Modify', title: 'Obligatory-Context Time-Gated Mistake Memory (FR-05)', body: 'Increment only when target structure is actually attempted accurately (no avoidance); gate at ≥24h → ≥3d → ≥10–14d + silent +30d/+90d audits.' },
+      { cat: 'Modify', title: 'Whitelist 60-Day Longitudinal "Mirror Tasks" (FR-04)', body: 'Exempt scheduled diagnostic re-recordings, 90/60/45s repeats, and Mistake Memory probes from cosine <0.85 blocking.' },
+      { cat: 'Add', title: '1-Shot-Per-Band Anchor Bank + 24-Sample CI Canary', body: 'Prompt-cache 6 A1–C2 anchor exemplars inside EVAL_MODEL (QWK → 0.81, Yancey et al., 2023), pin immutable snapshots, test on Maghrebi golden set.' },
+      { cat: 'Add', title: 'Rationale-First Schema + Ceiling Caps + 3-Pass Boundary Avg', body: 'Order evidence_quotes → rationales → scores (Tam et al., 2024); cap B2.2 without ≥2 C1 markers; average 3 runs on 75–85 / 40–50 boundaries.' },
+      { cat: 'Add', title: 'Monthly FAST vs. EVAL Drift Shadow-Audit', body: 'Offline-rescore a 5% random sample of daily FAST_MODEL sessions with EVAL_MODEL, tracking Mean Signed Bias (especially Coherence).' },
+      { cat: 'Avoid', title: 'Zero-shot LLM grading or floating -latest model aliases', body: 'Zero-shot GPT-4 failed to beat a character-length classifier; silent version updates shifted severity up to 133/1,000 points.' },
+      { cat: 'Avoid', title: 'Streak-only Mistake Memory & blanket cosine <0.85', body: 'Consecutive streaks track massed monitoring; blanket similarity blocking breaks compression repeats and Mirror Tasks.' },
+      { cat: 'Avoid', title: 'Length-sensitive prompts or sycophantic praise templates', body: 'Strip "Great job!" openers and reward tight, accurate B2 responses over rambling B1 answers.' }
+    ]
+  },
+  roadmap: [
+    {
+      rank: 1, title: '250ms VAD Fluency Engine + Micro-4/3/2 Compression Drill', module: 'Speaking',
+      effortLabel: 'Low–Medium', weeksMin: 1.5, weeksMax: 2.0, impactLabel: 'Extreme', impactY: 9.5,
+      mechanism: 'Waveform VAD (>= 250ms) + mid/end-clause tagging, Speech Rate, MLR & PTR; remove linear filler penalties; add 90s→60s→45s compression (zero mid-drill correction), 45s retry, and iOS Safari audio/mp4 timeslice fix.',
+      impact: 'Eliminates the B1/B2 pause blind spot (500–540ms), aligns rubrics with CEFR/IELTS validity, and ships the strongest solo proceduralization drill (4-week transfer).'
+    },
+    {
+      rank: 2, title: 'Active-Uptake Writing Gate + Delayed Chunk Re-Elicitation', module: 'Writing',
+      effortLabel: 'Low', weeksMin: 1.0, weeksMax: 1.0, impactLabel: 'Very High', impactY: 8.7,
+      mechanism: 'Cap inline diff to top 2–3 transfer/clarity fixes (Tone Toggles in Tab 2). Mandatory Blind Micro-Rewrite before CEFR score reveal. Queue pinned collocations in active_chunks for 3–8 day contextual reuse.',
+      impact: 'Breaks passive diff skimming, activates revision-based transfer (Shintani et al., 2014), and captures +15.3% to +23.3% ILH+ gains with zero flashcards.'
+    },
+    {
+      rank: 3, title: 'Input–Output–Input Listening, 3–8s Micro-Decoding & Caption Lock', module: 'Listening',
+      effortLabel: 'Low–Medium', weeksMin: 1.5, weeksMax: 2.0, impactLabel: 'Very High', impactY: 8.5,
+      mechanism: '10s Prediction → Blind Play 1 → 30s Ungraded Spoken Retell → Blind Play 2 → Implicit Questions → 3–8s Window on Speech loop. Harden youtube-nocookie.com + controls=0 + disablekb=1 and upgrade FR-08 to SPM + coverage + speaker count.',
+      impact: 'Almost doubles incidental vocabulary recall (Nguyen & Boers, 2019), actively trains bottom-up connected-speech decoding, and closes the cc_load_policy=0 leak.'
+    },
+    {
+      rank: 4, title: 'EVAL_MODEL Anchors, Rationale-First Schema & Time-Gated Retention', module: 'Retention & Assessment',
+      effortLabel: 'Medium', weeksMin: 2.0, weeksMax: 2.0, impactLabel: 'High (Integrity)', impactY: 7.5,
+      mechanism: 'Prompt-cached 1-shot-per-band (A1–C2) anchors, evidence_quotes→rationale→scores Zod order, immutable snapshots, CEFR ceiling caps, 3-pass boundary averaging, 24-sample CI canary, B1.1–B2.2 plus-levels + readiness gating, and 1d→3d→10d→30d/90d probes.',
+      impact: 'Lifts CEFR grading toward human-grade QWK (~0.81), prevents version drift and outlier demotions, and replaces streak illusions with durable retention.'
+    },
+    {
+      rank: 5, title: 'Trilingual Maghrebi Interference Engine + CV Latency Tracking', module: 'Thinking in English',
+      effortLabel: 'Medium–High', weeksMin: 2.0, weeksMax: 3.0, impactLabel: 'High (Moat)', impactY: 7.8,
+      mechanism: 'Non-verbal visual cues (over/on/at/by, since/for), audio reaction stems, and taboo-cognate circumlocution in interleaved 6–8 item bursts tagging Darja/MSA vs. French separately. VAD voice-onset + CV tracking with adaptive p75 timers.',
+      impact: 'Directly dismantles fossilized Arabic/Darja + French transfer without panic anxiety or MCQ masking, measuring genuine cognitive restructuring (CV).'
+    }
+  ]
+};
+
+function wrapLabel(str, maxLen = 16) {
+  if (!str || str.length <= maxLen) return str;
+  const words = str.split(' ');
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? cur + ' ' + w : w;
+    if (next.length > maxLen && cur) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+Chart.defaults.font.size = 11;
+Chart.defaults.color = '#57534E';
+
+const PALETTE = {
+  teal: '#13505B',
+  tealSoft: 'rgba(19, 80, 91, 0.16)',
+  sage: '#2E6F4E',
+  ochre: '#9A4D09',
+  terra: '#A63D2F',
+  stone: '#9C958B',
+  grid: '#EBE6DE'
+};
+
+const state = {
+  activeTab: 'overview',
+  ovView: 'flaws',
+  lisFlow: 'new',
+  lisChartMode: 'rate',
+  spkChartMode: 'pauses',
+  thkFilter: 'All',
+  thkSelected: 'darija-fuq',
+  thkCvMode: 'both',
+  wriTone: 'conversational',
+  wriPinned: false,
+  retSchema: 'good',
+  rmSelected: 1,
+  rmChecked: new Set([1, 2, 3]),
+  matrixFilter: { listening: 'All', speaking: 'All', thinking: 'All', writing: 'All', retention: 'All' }
+};
+
+const charts = {};
+
+function destroyChart(id) {
+  if (charts[id]) {
+    charts[id].destroy();
+    delete charts[id];
+  }
+}
+
+function renderOverview() {
+  const thesisGrid = document.getElementById('ov-thesis-grid');
+  const items = state.ovView === 'flaws' ? REPORT_DATA.flaws : REPORT_DATA.principles;
+  const accentBorder = state.ovView === 'flaws' ? 'border-l-terra' : 'border-l-sage';
+  const badgeCls = state.ovView === 'flaws' ? 'bg-terralight text-terra' : 'bg-sagelight text-sage';
+  thesisGrid.innerHTML = items.map(it => `
+    <div class="bg-paper border border-stoneborder border-l-4 ${accentBorder} rounded-xl p-4 flex flex-col justify-between">
+      <div>
+        <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded ${badgeCls} font-semibold">${it.tag}</span>
+        <h4 class="font-semibold text-sm text-ink mt-2">${it.title}</h4>
+        <p class="text-xs text-muted mt-1 leading-relaxed">${it.desc}</p>
+      </div>
+      ${it.id ? `<button data-jump="${it.id}" class="mt-3 text-left text-[11px] font-mono font-medium text-tealbrand hover:underline">Inspect module →</button>` : ''}
+    </div>
+  `).join('');
+
+  thesisGrid.querySelectorAll('[data-jump]').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.getAttribute('data-jump')));
+  });
+
+  const modGrid = document.getElementById('ov-modules-grid');
+  modGrid.innerHTML = REPORT_DATA.modules.map(m => `
+    <button data-jump="${m.key}" class="text-left bg-card border border-stoneborder hover:border-tealbrand/60 rounded-2xl p-5 shadow-sm transition group flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="font-mono text-xs text-muted">${m.num} · ${m.fr}</span>
+          <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-teallight text-tealbrand">${m.metric}</span>
+        </div>
+        <h4 class="font-serif text-xl font-semibold text-ink group-hover:text-tealbrand transition">${m.name}</h4>
+        <p class="text-xs font-medium text-ink/90 mt-1.5">${m.headline}</p>
+        <p class="text-xs text-muted mt-1.5 leading-relaxed">${m.summary}</p>
+      </div>
+      <div class="mt-4 text-xs font-mono text-tealbrand flex items-center gap-1">Explore findings &amp; tools <span class="group-hover:translate-x-0.5 transition">→</span></div>
+    </button>
+  `).join('');
+
+  modGrid.querySelectorAll('[data-jump]').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.getAttribute('data-jump')));
+  });
+}
+
+function renderMatrix(modKey) {
+  const filterWrap = document.getElementById('filter-' + modKey);
+  const outWrap = document.getElementById('matrix-' + modKey);
+  if (!filterWrap || !outWrap) return;
+
+  const cats = [
+    { id: 'All', label: 'All (12)' },
+    { id: 'Keep', label: '✓ Keep as-is' },
+    { id: 'Modify', label: '▲ Modify' },
+    { id: 'Add', label: '◆ High-Impact Add' },
+    { id: 'Avoid', label: '✕ Avoid' }
+  ];
+  const cur = state.matrixFilter[modKey];
+
+  filterWrap.innerHTML = cats.map(c => {
+    const active = cur === c.id;
+    return `<button data-mod="${modKey}" data-cat="${c.id}" class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${active ? 'bg-tealbrand text-white border-tealbrand' : 'bg-paper text-muted border-stoneborder hover:text-ink'}">${c.label}</button>`;
+  }).join('');
+
+  filterWrap.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.matrixFilter[modKey] = btn.getAttribute('data-cat');
+      renderMatrix(modKey);
+    });
+  });
+
+  const rows = REPORT_DATA.matrices[modKey].filter(r => cur === 'All' || r.cat === cur);
+  const meta = {
+    Keep: { label: 'Keep as-is', cls: 'bg-sagelight text-sage border-sage/20', bar: 'border-l-sage' },
+    Modify: { label: 'Modify', cls: 'bg-ochrelight text-ochre border-ochre/20', bar: 'border-l-ochre' },
+    Add: { label: 'High-impact addition', cls: 'bg-teallight text-tealbrand border-tealbrand/20', bar: 'border-l-tealbrand' },
+    Avoid: { label: 'Anti-pattern to avoid', cls: 'bg-terralight text-terra border-terra/20', bar: 'border-l-terra' }
+  };
+
+  if (cur === 'All') {
+    const cols = ['Keep', 'Modify', 'Add', 'Avoid'];
+    outWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">` +
+      cols.map(c => {
+        const items = rows.filter(r => r.cat === c);
+        return `<div class="bg-paper/60 rounded-xl p-3 border border-stoneborder space-y-2.5">
+          <div class="inline-flex text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded border font-semibold ${meta[c].cls}">${meta[c].label}</div>
+          ${items.map(it => `
+            <div class="bg-card rounded-lg p-3 border border-stoneborder border-l-4 ${meta[c].bar}">
+              <div class="text-xs font-semibold text-ink leading-snug">${it.title}</div>
+              <p class="text-[11px] text-muted mt-1 leading-relaxed">${it.body}</p>
+            </div>
+          `).join('')}
+        </div>`;
+      }).join('') + `</div>`;
+  } else {
+    outWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-3 gap-3">` +
+      rows.map(it => `
+        <div class="bg-paper rounded-xl p-4 border border-stoneborder border-l-4 ${meta[it.cat].bar}">
+          <span class="inline-flex text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded border font-semibold ${meta[it.cat].cls}">${meta[it.cat].label}</span>
+          <div class="text-sm font-semibold text-ink mt-2 leading-snug">${it.title}</div>
+          <p class="text-xs text-muted mt-1.5 leading-relaxed">${it.body}</p>
+        </div>
+      `).join('') + `</div>`;
+  }
+}
+
+function renderListeningUI() {
+  const wrap = document.getElementById('lis-flow-steps');
+  const data = REPORT_DATA.listeningFlow[state.lisFlow];
+  wrap.innerHTML = data.map(s => `
+    <div class="flex items-start gap-3 p-3 rounded-xl bg-paper border border-stoneborder">
+      <span class="w-7 h-7 rounded-lg ${s.color} text-white font-mono text-xs font-semibold flex items-center justify-center shrink-0">${s.step}</span>
+      <div>
+        <div class="text-xs sm:text-sm font-semibold text-ink">${s.title}</div>
+        <div class="text-[11px] text-muted mt-0.5">${s.meta}</div>
+      </div>
+    </div>
+  `).join('');
+
+  const pGrid = document.getElementById('lis-phon-grid');
+  pGrid.innerHTML = REPORT_DATA.phoneticItems.map((it, idx) => `
+    <button data-pidx="${idx}" class="phon-card text-left p-3.5 rounded-xl bg-paper border border-stoneborder hover:border-tealbrand transition">
+      <div class="text-[10px] font-mono uppercase text-muted">${it.type}</div>
+      <div class="text-sm font-semibold text-ink mt-1">"${it.written}"</div>
+      <div class="phon-rev hidden mt-2 pt-2 border-t border-stoneborder font-mono text-xs font-semibold text-tealbrand">${it.reduced}</div>
+      <div class="phon-hint mt-2 text-[11px] text-ochre font-mono">Tap to decode →</div>
+    </button>
+  `).join('');
+  pGrid.querySelectorAll('.phon-card').forEach(card => {
+    card.addEventListener('click', () => {
+      card.querySelector('.phon-rev').classList.toggle('hidden');
+      card.querySelector('.phon-hint').classList.toggle('hidden');
+    });
+  });
+}
+
+function buildListeningChart() {
+  destroyChart('listening');
+  const ctx = document.getElementById('chart-listening');
+  if (!ctx) return;
+  const caption = document.getElementById('lis-chart-caption');
+
+  if (state.lisChartMode === 'rate') {
+    caption.textContent = 'Contemporary UK broadcast speech rose +17% from 1990 to 2021 (Tauroza & Allison replication), far outpacing academic lectures.';
+    charts.listening = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Academic Lectures', 'UK Broadcast (1990)', 'UK Broadcast (2021)', 'UK Broadcast SPM (2021)'].map(l => wrapLabel(l, 15)),
+        datasets: [{
+          label: 'Units per minute',
+          data: [142, 170, 198, 265],
+          backgroundColor: [PALETTE.stone, '#6C8E96', PALETTE.teal, PALETTE.ochre],
+          borderRadius: 6,
+          maxBarThickness: 56
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => c.dataIndex === 3 ? `${c.parsed.y} syllables/min (recommended FR-08 metric)` : `${c.parsed.y} words/min`
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 300, grid: { color: PALETTE.grid }, title: { display: true, text: 'Rate / min' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  } else {
+    caption.textContent = 'Spoken lexical coverage thresholds needed for informal listening comprehension (van Zeeland & Schmitt, 2013).';
+    charts.listening = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Adequate Min', 'Adequate Target', 'Strong Min', 'Strong Optimal'].map(l => wrapLabel(l, 15)),
+        datasets: [{
+          label: 'Known word coverage (%)',
+          data: [90, 95, 95, 98],
+          backgroundColor: [PALETTE.ochre, PALETTE.teal, PALETTE.sage, '#1E563B'],
+          borderRadius: 6,
+          maxBarThickness: 56
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `${c.parsed.y}% known words (~4,000 word families for 95% of TED Talks)`
+            }
+          }
+        },
+        scales: {
+          y: { min: 80, max: 100, grid: { color: PALETTE.grid }, title: { display: true, text: 'Coverage (%)' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+function updateSpeakingSimulator(thresh) {
+  document.getElementById('spk-thresh-label').textContent = `${thresh} ms`;
+  const strip = document.getElementById('spk-utterance-strip');
+  let total = 0, detected = 0, midTot = 0, midDet = 0, endTot = 0, endDet = 0;
+
+  strip.innerHTML = REPORT_DATA.speakingPauses.map(seg => {
+    if (!seg.pause) {
+      return `<span class="text-ink">${seg.text}</span>`;
+    }
+    total++;
+    const isMid = seg.pause.kind === 'mid';
+    if (isMid) midTot++; else endTot++;
+    const caught = seg.pause.ms >= thresh;
+    if (caught) {
+      detected++;
+      if (isMid) midDet++; else endDet++;
+    }
+    const cls = caught
+      ? (isMid ? 'bg-terra text-white border-terra' : 'bg-tealbrand text-white border-tealbrand')
+      : 'bg-stoneborder/60 text-muted border-stoneborder line-through';
+    return `<span class="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold border ${cls}" title="${isMid ? 'Mid-clause' : 'End-clause'} pause">${seg.pause.ms}ms</span>`;
+  }).join('');
+
+  document.getElementById('spk-stat-detected').textContent = `${detected} / ${total}`;
+  document.getElementById('spk-stat-mid').textContent = `${midDet} / ${midTot}`;
+  document.getElementById('spk-stat-end').textContent = `${endDet} / ${endTot}`;
+}
+
+function buildSpeakingMainChart() {
+  destroyChart('speakingMain');
+  const ctx = document.getElementById('chart-speaking-main');
+  if (!ctx) return;
+  const caption = document.getElementById('spk-chart1-caption');
+  const note = document.getElementById('spk-chart1-note');
+
+  if (state.spkChartMode === 'pauses') {
+    caption.textContent = 'Mean silent pause lengths (Aptis corpus, Tavakoli et al., 2020) vs Cadence thresholds.';
+    note.innerHTML = '<strong>Speed plateau &amp; filler warning:</strong> Aptis B2 (172.06 syl/min) and C1 (172.18 syl/min) tie on speed; C1 speakers produce <em>more</em> filled pauses (8.61/min) than B2 (5.29/min).';
+    charts.speakingMain = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['A2', 'B1', 'B2'],
+        datasets: [
+          { label: 'Mid-clause pause (ms)', data: [1250, 540, 500], backgroundColor: PALETTE.terra, borderRadius: 5 },
+          { label: 'End-clause pause (ms)', data: [1550, 680, 600], backgroundColor: PALETTE.teal, borderRadius: 5 },
+          { label: 'Old 700ms Cutoff', type: 'line', data: [700, 700, 700], borderColor: PALETTE.ochre, borderDash: [6, 4], borderWidth: 2, pointRadius: 0, fill: false },
+          { label: 'SLA 250ms VAD', type: 'line', data: [250, 250, 250], borderColor: PALETTE.sage, borderWidth: 2, pointRadius: 0, fill: false }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10 } },
+          tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y} ms` } }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 1700, grid: { color: PALETTE.grid }, title: { display: true, text: 'Duration (ms)' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  } else if (state.spkChartMode === 'variance') {
+    caption.textContent = 'Variance explained across CEFR speaking levels (Vasu, 2025). Overall filled pauses and repairs did not differentiate levels.';
+    note.innerHTML = '<strong>Perceived fluency correlation (Kahng, 2012):</strong> Mid-clause silent pause rate (<span class="font-mono">r = -0.745</span>) dwarfs between-clause rate (<span class="font-mono">-0.447</span>) and pause duration (<span class="font-mono">-0.339</span>).';
+    charts.speakingMain = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Speech Rate', 'Silent Pause Len', 'Articulation Rate', 'Mean Len of Run', 'Mid-Clause Freq'].map(l => wrapLabel(l, 14)),
+        datasets: [{
+          label: 'CEFR Variance Explained (%)',
+          data: [43, 28, 22, 19, 11],
+          backgroundColor: [PALETTE.teal, PALETTE.terra, '#3B7A85', '#6C8E96', PALETTE.ochre],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => `${c.parsed.x}% of variance explained (Vasu, 2025)` } }
+        },
+        scales: {
+          x: { beginAtZero: true, max: 50, grid: { color: PALETTE.grid }, title: { display: true, text: 'Variance Explained (%)' } },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+  } else {
+    caption.textContent = 'Non-native English Match Error Rate (2,400 samples, lower better) vs. ≤50ms spontaneous timestamp accuracy (Perit.ai*).';
+    note.innerHTML = '<strong>Why use waveform VAD:</strong> WhisperX averages <span class="font-mono">110.9ms</span> edge error (~150ms two-edge noise). CrisperWhisper reached <span class="font-mono">84.7 F1</span> synthetic / <span class="font-mono">79.5 F1</span> noisy word segmentation.';
+    charts.speakingMain = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Whisper', 'AssemblyAI', 'Speechmatics', 'Deepgram', 'RevAI'],
+        datasets: [{
+          label: 'Match Error Rate (MER %)',
+          data: [5.4, 5.6, 7.4, 8.0, 8.6],
+          backgroundColor: [PALETTE.sage, PALETTE.teal, '#6C8E96', PALETTE.ochre, PALETTE.terra],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              afterLabel: c => {
+                if (c.label === 'Whisper') return 'Timestamp ≤50ms: 15.7% (v1) / 25.8% (large-v3)*';
+                if (c.label === 'Deepgram') return 'Timestamp ≤50ms: 13.1% (nova-3)*';
+                return 'Enable verbatim filler flags for disfluencies';
+              },
+              label: c => `MER: ${(c.parsed.y / 100).toFixed(3)} (${c.parsed.y}%)`
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 10, grid: { color: PALETTE.grid }, title: { display: true, text: 'Match Error Rate (%)' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+function buildSpeakingEffectsChart() {
+  destroyChart('speakingEffects');
+  const ctx = document.getElementById('chart-speaking-effects');
+  if (!ctx) return;
+  charts.speakingEffects = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['4/3/2 Final-Clause Pause', '4/3/2 Articulation Rate', 'TTS Shadowing (N=45)*', '4/3/2 Mid-Clause Pause'].map(l => wrapLabel(l, 15)),
+      datasets: [{
+        label: "Cohen's d effect size",
+        data: [2.35, 1.54, 1.28, 0.96],
+        backgroundColor: [PALETTE.sage, PALETTE.teal, PALETTE.ochre, '#3B7A85'],
+        borderRadius: 6,
+        maxBarThickness: 54
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: c => `Cohen's d = ${c.parsed.y} (large effect; p ≤ .004)`
+          }
+        }
+      },
+      scales: {
+        y: { beginAtZero: true, max: 2.7, grid: { color: PALETTE.grid }, title: { display: true, text: "Effect Size (Cohen's d)" } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+function renderTrilingualVisual(trap) {
+  if (trap.visualType === 'spatial') {
+    const mode = trap.visualData.mode;
+    let scene = '';
+    if (mode === 'over') {
+      scene = `<div class="relative h-24 flex flex-col items-center justify-end pb-2">
+        <div class="w-8 h-8 rounded-full bg-tealbrand text-white text-[10px] font-mono flex items-center justify-center mb-5 shadow">?</div>
+        <div class="border-t-2 border-dashed border-terra w-24 -mt-3 mb-2"></div>
+        <div class="w-24 h-8 rounded bg-stoneborder border border-muted/40 flex items-center justify-center text-[10px] font-mono text-muted">BRIDGE / BOX</div>
+      </div>`;
+    } else if (mode === 'at') {
+      scene = `<div class="relative h-24 flex items-center justify-center gap-6">
+        <div class="flex flex-col items-center">
+          <div class="w-4 h-4 rounded-full bg-terra mb-1"></div>
+          <div class="w-0.5 h-8 bg-terra"></div>
+          <div class="text-[10px] font-mono text-ink mt-1">Exact Pin (at)</div>
+        </div>
+        <div class="w-20 h-16 rounded-xl border-2 border-dashed border-tealbrand bg-teallight/50 flex items-center justify-center text-[10px] font-mono text-tealbrand">Inside (in)</div>
+      </div>`;
+    } else {
+      scene = `<div class="relative h-24 flex items-center justify-center gap-3">
+        <div class="w-14 h-12 rounded-lg bg-stoneborder flex items-center justify-center text-[10px] font-mono text-muted">REF</div>
+        <div class="text-xs font-mono text-terra font-bold">←→</div>
+        <div class="w-10 h-10 rounded-full bg-tealbrand text-white text-[10px] font-mono flex items-center justify-center">?</div>
+      </div>`;
+    }
+    return `<div class="bg-card rounded-xl border border-stoneborder p-3">${scene}<div class="text-[11px] text-muted text-center mt-1">${trap.visualData.caption}</div></div>`;
+  }
+  if (trap.visualType === 'timeline') {
+    return `<div class="bg-card rounded-xl border border-stoneborder p-4 space-y-3">
+      <div>
+        <div class="flex justify-between text-[10px] font-mono text-muted mb-1"><span>2021 (point)</span><span>NOW</span></div>
+        <div class="h-2.5 bg-paper rounded-full border border-stoneborder relative"><div class="absolute left-0 top-0 bottom-0 w-full bg-tealbrand rounded-full"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-[10px] font-mono text-muted mb-1"><span>← 5 years duration →</span><span>NOW</span></div>
+        <div class="h-2.5 bg-paper rounded-full border border-stoneborder relative"><div class="absolute left-[25%] right-0 top-0 bottom-0 bg-sage rounded-full"></div></div>
+      </div>
+      <div class="text-[11px] text-muted">${trap.visualData.caption}</div>
+    </div>`;
+  }
+  if (trap.visualType === 'taboo') {
+    return `<div class="bg-card rounded-xl border border-stoneborder p-4 text-center space-y-2">
+      <div class="inline-block text-[10px] font-mono px-2 py-0.5 rounded bg-terralight text-terra font-semibold">${trap.visualData.banned}</div>
+      <div class="text-xs text-ink font-medium">${trap.visualData.concept}</div>
+    </div>`;
+  }
+  return `<div class="bg-card rounded-xl border border-stoneborder p-4 text-center space-y-2">
+    <div class="font-mono text-xs text-tealbrand font-semibold bg-teallight rounded-lg py-2 px-3">${trap.visualData.stem}</div>
+    <div class="text-[11px] text-muted">${trap.visualData.note}</div>
+  </div>`;
+}
+
+function renderThinkingExplorer() {
+  const filters = ['All', 'Darija (L1)', 'Arabic / MSA', 'French (L2)', 'Co-Interference'];
+  const fWrap = document.getElementById('thk-filters');
+  fWrap.innerHTML = filters.map(f => {
+    const active = state.thkFilter === f;
+    return `<button data-tf="${f}" class="px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${active ? 'bg-tealbrand text-white border-tealbrand' : 'bg-paper text-muted border-stoneborder hover:text-ink'}">${f}</button>`;
+  }).join('');
+  fWrap.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.thkFilter = btn.getAttribute('data-tf');
+      const list = REPORT_DATA.trilingualTraps.filter(t => state.thkFilter === 'All' || t.engine === state.thkFilter);
+      if (!list.find(x => x.id === state.thkSelected) && list[0]) state.thkSelected = list[0].id;
+      renderThinkingExplorer();
+    });
+  });
+
+  const list = REPORT_DATA.trilingualTraps.filter(t => state.thkFilter === 'All' || t.engine === state.thkFilter);
+  const cWrap = document.getElementById('thk-cards');
+  cWrap.innerHTML = list.map(t => {
+    const sel = state.thkSelected === t.id;
+    return `<button data-tid="${t.id}" class="text-left p-3.5 rounded-xl border transition ${sel ? 'bg-card border-tealbrand shadow-sm ring-1 ring-tealbrand/30' : 'bg-paper border-stoneborder hover:border-tealbrand/50'}">
+      <div class="text-[10px] font-mono uppercase tracking-wider text-ochre font-semibold">${t.badge}</div>
+      <div class="text-xs sm:text-sm font-semibold text-ink mt-1">${t.title}</div>
+      <div class="text-[11px] text-terra font-mono mt-1 truncate">${t.error}</div>
+    </button>`;
+  }).join('');
+  cWrap.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.thkSelected = btn.getAttribute('data-tid');
+      renderThinkingExplorer();
+    });
+  });
+
+  const activeTrap = REPORT_DATA.trilingualTraps.find(t => t.id === state.thkSelected) || list[0];
+  document.getElementById('thk-detail').innerHTML = `
+    <div class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-ochrelight text-ochre font-semibold">${activeTrap.badge}</span>
+        <span class="text-[10px] font-mono text-muted">Zero L1→L2 Translation</span>
+      </div>
+      <h4 class="font-serif text-lg font-semibold text-ink">${activeTrap.title}</h4>
+      <div class="space-y-1.5 text-xs">
+        <div class="p-2 rounded bg-terralight text-terra"><span class="font-mono font-semibold">✕ Calque:</span> ${activeTrap.error}</div>
+        <div class="p-2 rounded bg-sagelight text-sage"><span class="font-mono font-semibold">✓ Target:</span> ${activeTrap.target}</div>
+      </div>
+      <p class="text-xs text-muted leading-relaxed">${activeTrap.why}</p>
+    </div>
+    <div class="mt-4">
+      <div class="text-[10px] font-mono uppercase text-muted mb-1.5">Recommended Non-Verbal Impulse Cue</div>
+      ${renderTrilingualVisual(activeTrap)}
+    </div>
+  `;
+}
+
+function buildThinkingPrepChart() {
+  destroyChart('thinkingPrep');
+  const ctx = document.getElementById('chart-thinking-prep');
+  if (!ctx) return;
+  charts.thinkingPrep = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['"over" (Uncued Production)', '"at" (Uncued Production)'],
+      datasets: [{
+        label: 'Error Rate (%)',
+        data: [64, 11],
+        backgroundColor: [PALETTE.terra, PALETTE.sage],
+        borderRadius: 6,
+        maxBarThickness: 72
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: c => `${c.parsed.y}% error rate (Razza et al., 2026; free production χ²(6) = 30.47, p < .001)`
+          }
+        }
+      },
+      scales: {
+        y: { beginAtZero: true, max: 80, grid: { color: PALETTE.grid }, title: { display: true, text: 'Error Rate (%)' } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+function buildThinkingCvChart() {
+  destroyChart('thinkingCv');
+  const ctx = document.getElementById('chart-thinking-cv');
+  if (!ctx) return;
+  const datasets = [];
+  if (state.thkCvMode === 'both' || state.thkCvMode === 'fast') {
+    datasets.push({
+      label: 'Translating Faster (CV ≈ 0.41)',
+      data: [1.1, 2.4, 0.9, 2.7, 1.0, 2.2, 1.2, 2.5],
+      borderColor: PALETTE.terra,
+      backgroundColor: PALETTE.terra,
+      borderDash: [5, 4],
+      tension: 0.3
+    });
+  }
+  if (state.thkCvMode === 'both' || state.thkCvMode === 'direct') {
+    datasets.push({
+      label: 'Direct L2 Access (CV ≈ 0.14)',
+      data: [1.2, 1.4, 1.1, 1.3, 1.0, 1.2, 1.1, 1.2],
+      borderColor: PALETTE.sage,
+      backgroundColor: PALETTE.sage,
+      tension: 0.3
+    });
+  }
+  charts.thinkingCv = new Chart(ctx, {
+    type: 'line',
+    data: { labels: ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8'], datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12 } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y}s voice onset (illustrative)` } }
+      },
+      scales: {
+        y: { beginAtZero: true, max: 3.2, grid: { color: PALETTE.grid }, title: { display: true, text: 'Onset RT (s)' } },
+        x: { grid: { display: false }, title: { display: true, text: '8-Item Interleaved Burst' } }
+      }
+    }
+  });
+}
+
+function renderWritingTone() {
+  const data = REPORT_DATA.writingTones[state.wriTone];
+  document.getElementById('wri-tone-output').innerHTML = data.text.replace(
+    data.chunk,
+    `<span class="bg-sagelight text-sage font-semibold px-1.5 py-0.5 rounded border border-sage/30">${data.chunk}</span>`
+  );
+  const pinBtn = document.getElementById('wri-pin-btn');
+  pinBtn.textContent = state.wriPinned ? `★ Pinned: "${data.chunk}"` : `☆ Pin "${data.chunk}"`;
+  document.getElementById('wri-pin-status').classList.toggle('hidden', !state.wriPinned);
+  document.querySelectorAll('.wri-tone-btn').forEach(b => {
+    const active = b.getAttribute('data-tone') === state.wriTone;
+    b.className = active
+      ? 'wri-tone-btn px-2.5 py-1 rounded-md bg-card border border-tealbrand text-tealbrand font-medium'
+      : 'wri-tone-btn px-2.5 py-1 rounded-md bg-paper border border-stoneborder text-muted hover:text-ink';
+  });
+}
+
+function buildWritingCharts() {
+  destroyChart('writingIlh');
+  const ctx1 = document.getElementById('chart-writing-ilh');
+  if (ctx1) {
+    charts.writingIlh = new Chart(ctx1, {
+      type: 'bar',
+      data: {
+        labels: ['Passive Evaluation', 'Sentence Varied Use', 'Communicative Need', 'Composition Varied Use'].map(l => wrapLabel(l, 16)),
+        datasets: [{
+          label: 'Mean Gain (+%)',
+          data: [8.3, 15.3, 20.9, 23.3],
+          backgroundColor: [PALETTE.stone, PALETTE.teal, PALETTE.ochre, PALETTE.sage],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `+${c.parsed.x}% (Yanagisawa & Webb, 2021/2022, p ≤ .024)`
+            }
+          }
+        },
+        scales: {
+          x: { beginAtZero: true, max: 28, grid: { color: PALETTE.grid }, title: { display: true, text: 'Mean Learning Gain (+%)' } },
+          y: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  destroyChart('writingWcf');
+  const ctx2 = document.getElementById('chart-writing-wcf');
+  if (ctx2) {
+    charts.writingWcf = new Chart(ctx2, {
+      type: 'bar',
+      data: {
+        labels: ['Direct Error Correction', 'Holistic Reformulation'].map(l => wrapLabel(l, 16)),
+        datasets: [{
+          label: 'T-Unit Accuracy (%)',
+          data: [91.66, 84.15],
+          backgroundColor: [PALETTE.sage, PALETTE.ochre],
+          borderRadius: 6,
+          maxBarThickness: 72
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `${c.parsed.y}% T-unit accuracy (Santos et al., 2010; error uptake Z = -2.380, p = .017)`
+            }
+          }
+        },
+        scales: {
+          y: { min: 70, max: 100, grid: { color: PALETTE.grid }, title: { display: true, text: 'T-Unit Accuracy (%)' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+function buildRetentionCharts() {
+  destroyChart('retHours');
+  const c1 = document.getElementById('chart-ret-hours');
+  if (c1) {
+    charts.retHours = new Chart(c1, {
+      type: 'bar',
+      data: {
+        labels: ['FR-03: 12 Sessions', 'B1 → B2 Jump', 'B2 → C1 Jump', 'C1 → C2 Jump'].map(l => wrapLabel(l, 14)),
+        datasets: [{
+          label: 'Incremental Guided Hours (midpoint)',
+          data: [3.5, 175, 200, 350],
+          backgroundColor: [PALETTE.terra, PALETTE.teal, '#3B7A85', PALETTE.ochre],
+          borderRadius: 6,
+          maxBarThickness: 58
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => {
+                const ranges = ['3–4 hrs (~2% of B1→B2)', '150–200 incremental hrs', '~200 incremental hrs', '300–400 incremental hrs'];
+                return ranges[c.dataIndex];
+              }
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 400, grid: { color: PALETTE.grid }, title: { display: true, text: 'Hours' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  destroyChart('retQwk');
+  const c2 = document.getElementById('chart-ret-qwk');
+  if (c2) {
+    charts.retQwk = new Chart(c2, {
+      type: 'bar',
+      data: {
+        labels: ['1-Shot GPT-4 (CEFR)', 'Hybrid Speaking (RANLP)', 'XGBoost 85-feat', 'Human–Human Raters'].map(l => wrapLabel(l, 15)),
+        datasets: [{
+          label: 'QWK Agreement',
+          data: [0.81, 0.84, 0.84, 0.87],
+          backgroundColor: [PALETTE.teal, PALETTE.ochre, '#6C8E96', PALETTE.sage],
+          borderRadius: 6,
+          maxBarThickness: 58
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `QWK = ${c.parsed.y.toFixed(2)} (zero-shot GPT-4 failed to beat char-length baseline)`
+            }
+          }
+        },
+        scales: {
+          y: { min: 0.65, max: 0.95, grid: { color: PALETTE.grid }, title: { display: true, text: 'Quadratic Weighted Kappa' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  destroyChart('retSpacing');
+  const c3 = document.getElementById('chart-ret-spacing');
+  if (c3) {
+    charts.retSpacing = new Chart(c3, {
+      type: 'line',
+      data: {
+        labels: ['7d Target', '35d Target', '70d Target', '350d Target'],
+        datasets: [
+          {
+            label: 'Optimal Lag (days)',
+            data: [3, 8, 12, 27],
+            borderColor: PALETTE.teal,
+            backgroundColor: PALETTE.tealSoft,
+            fill: true,
+            tension: 0.3,
+            yAxisID: 'y'
+          },
+          {
+            label: 'Lag % of Test Delay',
+            data: [43, 23, 17, 8],
+            borderColor: PALETTE.ochre,
+            backgroundColor: PALETTE.ochre,
+            borderDash: [5, 4],
+            tension: 0.3,
+            yAxisID: 'y1'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { boxWidth: 12 } }
+        },
+        scales: {
+          y: { beginAtZero: true, max: 32, grid: { color: PALETTE.grid }, title: { display: true, text: 'Lag (days)' } },
+          y1: { position: 'right', beginAtZero: true, max: 50, grid: { display: false }, title: { display: true, text: '% of Delay' } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+}
+
+function updateHlr() {
+  const delta = Number(document.getElementById('hlr-delta').value);
+  const h = Number(document.getElementById('hlr-h').value);
+  document.getElementById('hlr-delta-val').textContent = `${delta} day${delta === 1 ? '' : 's'}`;
+  document.getElementById('hlr-h-val').textContent = `${h} day${h === 1 ? '' : 's'}`;
+  const p = Math.pow(2, -delta / h) * 100;
+  const pEl = document.getElementById('hlr-prob');
+  pEl.textContent = `${p.toFixed(1)}%`;
+  const statusEl = document.getElementById('hlr-status');
+  if (p < 50) {
+    pEl.className = 'text-3xl font-serif font-semibold text-terra';
+    statusEl.textContent = 'Below 50%: silent obligatory-context probe overdue to prevent relapse.';
+  } else if (p < 75) {
+    pEl.className = 'text-3xl font-serif font-semibold text-ochre';
+    statusEl.textContent = 'Optimal review window: high retrieval effort strengthens retention.';
+  } else {
+    pEl.className = 'text-3xl font-serif font-semibold text-sage';
+    statusEl.textContent = 'Strong recall: defer probe to preserve spacing efficiency.';
+  }
+}
+
+function renderSchemaBox() {
+  const box = document.getElementById('ret-schema-box');
+  if (state.retSchema === 'good') {
+    box.textContent = `{
+  "evidence_quotes": [
+    "I assisted to the seminar...",
+    "freedom to focus [mid-clause 560ms]"
+  ],
+  "criterion_rationales": {
+    "range": "Uses B2 connectors, lacks C1 idiomatic precision.",
+    "fluency": "2 mid-clause pauses >250ms; strong MLR."
+  },
+  "c1_marker_count": 0,
+  "scores": {
+    "cefr_band": "B1.2",
+    "overall": 74,
+    "sub_scores": { "fluency": 72, "phrasing": 70, "range": 78 }
+  }
+}`;
+  } else {
+    box.textContent = `{
+  "overall": 82,
+  "cefr_band": "B2",
+  "sub_scores": { "fluency": 84, "phrasing": 80, "range": 82 },
+  "reason": "Good effort overall! Nice vocabulary..."
+}
+
+RISK (Tam et al., 2024, EMNLP):
+100% of GPT-3.5 Turbo JSON outputs emitted answer
+keys BEFORE rationale, collapsing chain-of-thought
+and causing severe grade drift.`;
+  }
+}
+
+function buildRoadmapChart() {
+  destroyChart('roadmap');
+  const ctx = document.getElementById('chart-roadmap');
+  if (!ctx) return;
+  const points = REPORT_DATA.roadmap.map(r => ({
+    x: (r.weeksMin + r.weeksMax) / 2,
+    y: r.impactY,
+    r: state.rmSelected === r.rank ? 18 : 13,
+    meta: r
+  }));
+  charts.roadmap = new Chart(ctx, {
+    type: 'bubble',
+    data: {
+      datasets: [{
+        label: 'Top-5 Upgrades',
+        data: points,
+        backgroundColor: points.map(p =>
+          p.meta.rank <= 3
+            ? (state.rmSelected === p.meta.rank ? PALETTE.teal : 'rgba(19, 80, 91, 0.72)')
+            : (state.rmSelected === p.meta.rank ? PALETTE.ochre : 'rgba(154, 77, 9, 0.65)')
+        ),
+        borderColor: '#FFFFFF',
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      onClick: (_, els) => {
+        if (els.length > 0) {
+          state.rmSelected = points[els[0].index].meta.rank;
+          renderRoadmapUI();
+          buildRoadmapChart();
+        }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => `Rank ${items[0].raw.meta.rank}: ${items[0].raw.meta.module}`,
+            label: item => {
+              const m = item.raw.meta;
+              return [`${m.title}`, `Effort: ${m.weeksMin}–${m.weeksMax} wks (${m.effortLabel})`, `Impact Tier: ${m.impactLabel}`];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { min: 0.5, max: 3.1, grid: { color: PALETTE.grid }, title: { display: true, text: 'Indicative Effort (Weeks Midpoint)' } },
+        y: {
+          min: 6.8, max: 10.2,
+          grid: { color: PALETTE.grid },
+          title: { display: true, text: 'Fluency Impact Tier' },
+          ticks: {
+            callback: v => v === 9.5 ? 'Extreme' : v === 8.5 ? 'Very High' : v === 7.5 ? 'High' : ''
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderRoadmapUI() {
+  const sel = REPORT_DATA.roadmap.find(r => r.rank === state.rmSelected);
+  document.getElementById('rm-spotlight').innerHTML = `
+    <div class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-full ${sel.rank <= 3 ? 'bg-teallight text-tealbrand' : 'bg-ochrelight text-ochre'}">Rank #${sel.rank} · ${sel.module}</span>
+        <span class="text-xs font-mono text-muted">${sel.weeksMin}–${sel.weeksMax} wks</span>
+      </div>
+      <h4 class="font-serif text-xl font-semibold text-ink leading-tight">${sel.title}</h4>
+      <div class="p-3 rounded-xl bg-paper border border-stoneborder text-xs">
+        <div class="font-semibold text-ink mb-1">Core Mechanism</div>
+        <p class="text-muted leading-relaxed">${sel.mechanism}</p>
+      </div>
+      <div class="p-3 rounded-xl bg-sagelight border border-sage/20 text-xs">
+        <div class="font-semibold text-sage mb-1">SLA &amp; Psychometric Impact (${sel.impactLabel})</div>
+        <p class="text-ink/80 leading-relaxed">${sel.impact}</p>
+      </div>
+    </div>
+    <div class="mt-4 pt-3 border-t border-stoneborder text-[11px] text-muted flex justify-between font-mono">
+      <span>Effort: ${sel.effortLabel}</span>
+      <span>${sel.rank <= 3 ? 'Phase 1 · Immediate Fluency' : 'Phase 2 · Integrity & Moat'}</span>
+    </div>
+  `;
+
+  const listWrap = document.getElementById('rm-list');
+  listWrap.innerHTML = REPORT_DATA.roadmap.map(r => {
+    const checked = state.rmChecked.has(r.rank);
+    const active = state.rmSelected === r.rank;
+    return `<div class="flex items-start gap-3 p-3.5 rounded-xl border transition ${active ? 'bg-card border-tealbrand shadow-sm' : 'bg-paper border-stoneborder'}">
+      <input type="checkbox" data-rmchk="${r.rank}" ${checked ? 'checked' : ''} class="mt-1 w-4 h-4 accent-[#13505B] cursor-pointer shrink-0">
+      <button data-rmsel="${r.rank}" class="flex-1 text-left">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm font-semibold text-ink"><span class="font-mono text-tealbrand mr-1.5">#${r.rank}</span>${r.title}</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-card border border-stoneborder text-muted">${r.weeksMin}–${r.weeksMax} wks</span>
+        </div>
+        <div class="mt-1 flex flex-wrap gap-2 text-[11px] text-muted">
+          <span>Module: <strong class="text-ink">${r.module}</strong></span>
+          <span>·</span>
+          <span>Effort: ${r.effortLabel}</span>
+          <span>·</span>
+          <span>Impact: <strong class="${r.rank <= 3 ? 'text-sage' : 'text-ochre'}">${r.impactLabel}</strong></span>
+        </div>
+      </button>
+    </div>`;
+  }).join('');
+
+  listWrap.querySelectorAll('[data-rmchk]').forEach(chk => {
+    chk.addEventListener('change', () => {
+      const rank = Number(chk.getAttribute('data-rmchk'));
+      if (chk.checked) state.rmChecked.add(rank); else state.rmChecked.delete(rank);
+      updateRoadmapTotals();
+    });
+  });
+
+  listWrap.querySelectorAll('[data-rmsel]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.rmSelected = Number(btn.getAttribute('data-rmsel'));
+      renderRoadmapUI();
+      buildRoadmapChart();
+    });
+  });
+
+  updateRoadmapTotals();
+}
+
+function updateRoadmapTotals() {
+  let min = 0, max = 0;
+  REPORT_DATA.roadmap.forEach(r => {
+    if (state.rmChecked.has(r.rank)) {
+      min += r.weeksMin;
+      max += r.weeksMax;
+    }
+  });
+  document.getElementById('rm-total-weeks').textContent = min === 0 ? '0 weeks selected' : `${min.toFixed(1)}–${max.toFixed(1)} engineering weeks`;
+  const note = document.getElementById('rm-total-note');
+  if (state.rmChecked.size === 3 && state.rmChecked.has(1) && state.rmChecked.has(2) && state.rmChecked.has(3)) {
+    note.textContent = 'Shipping Ranks 1–3 first delivers an immediate jump in active fluency without adding external vendors or inflating token budgets.';
+  } else if (state.rmChecked.size === 5) {
+    note.textContent = 'Full roadmap locks in strict two-year CEFR calibration plus a defensible Arabic/Darja + French SLA product moat.';
+  } else {
+    note.textContent = `${state.rmChecked.size} of 5 workstreams selected for a lean full-stack team.`;
+  }
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    const active = btn.getAttribute('data-tab') === tab;
+    btn.className = active
+      ? 'nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors bg-tealbrand text-white'
+      : 'nav-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-muted hover:text-ink hover:bg-stoneborder/40';
+  });
+
+  if (tab === 'listening') {
+    setTimeout(buildListeningChart, 40);
+  } else if (tab === 'speaking') {
+    setTimeout(() => { buildSpeakingMainChart(); buildSpeakingEffectsChart(); }, 40);
+  } else if (tab === 'thinking') {
+    setTimeout(() => { buildThinkingPrepChart(); buildThinkingCvChart(); }, 40);
+  } else if (tab === 'writing') {
+    setTimeout(buildWritingCharts, 40);
+  } else if (tab === 'retention') {
+    setTimeout(buildRetentionCharts, 40);
+  } else if (tab === 'roadmap') {
+    setTimeout(buildRoadmapChart, 40);
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+  });
+
+  document.getElementById('ov-btn-flaws').addEventListener('click', () => {
+    state.ovView = 'flaws';
+    document.getElementById('ov-btn-flaws').className = 'px-3 py-1.5 rounded-md text-xs font-medium bg-card text-terra shadow-sm transition';
+    document.getElementById('ov-btn-principles').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink transition';
+    renderOverview();
+  });
+  document.getElementById('ov-btn-principles').addEventListener('click', () => {
+    state.ovView = 'principles';
+    document.getElementById('ov-btn-principles').className = 'px-3 py-1.5 rounded-md text-xs font-medium bg-card text-sage shadow-sm transition';
+    document.getElementById('ov-btn-flaws').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink transition';
+    renderOverview();
+  });
+
+  document.getElementById('lis-flow-new').addEventListener('click', () => {
+    state.lisFlow = 'new';
+    document.getElementById('lis-flow-new').className = 'px-3 py-1 rounded-md text-xs font-medium bg-tealbrand text-white shadow-sm';
+    document.getElementById('lis-flow-old').className = 'px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink';
+    renderListeningUI();
+  });
+  document.getElementById('lis-flow-old').addEventListener('click', () => {
+    state.lisFlow = 'old';
+    document.getElementById('lis-flow-old').className = 'px-3 py-1 rounded-md text-xs font-medium bg-terra text-white shadow-sm';
+    document.getElementById('lis-flow-new').className = 'px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink';
+    renderListeningUI();
+  });
+  document.getElementById('lis-chart-rate').addEventListener('click', () => {
+    state.lisChartMode = 'rate';
+    document.getElementById('lis-chart-rate').className = 'px-2.5 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm';
+    document.getElementById('lis-chart-cov').className = 'px-2.5 py-1 rounded-md font-medium text-muted hover:text-ink';
+    buildListeningChart();
+  });
+  document.getElementById('lis-chart-cov').addEventListener('click', () => {
+    state.lisChartMode = 'coverage';
+    document.getElementById('lis-chart-cov').className = 'px-2.5 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm';
+    document.getElementById('lis-chart-rate').className = 'px-2.5 py-1 rounded-md font-medium text-muted hover:text-ink';
+    buildListeningChart();
+  });
+  document.getElementById('lis-toggle-all-phon').addEventListener('click', () => {
+    document.querySelectorAll('.phon-rev').forEach(el => el.classList.remove('hidden'));
+    document.querySelectorAll('.phon-hint').forEach(el => el.classList.add('hidden'));
+  });
+
+  const spkSlider = document.getElementById('spk-thresh-slider');
+  spkSlider.addEventListener('input', () => updateSpeakingSimulator(Number(spkSlider.value)));
+  document.getElementById('spk-preset-250').addEventListener('click', () => { spkSlider.value = 250; updateSpeakingSimulator(250); });
+  document.getElementById('spk-preset-700').addEventListener('click', () => { spkSlider.value = 700; updateSpeakingSimulator(700); });
+  document.querySelectorAll('.spk-view-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.spkChartMode = btn.getAttribute('data-spkview');
+      document.querySelectorAll('.spk-view-btn').forEach(b => {
+        b.className = b === btn
+          ? 'spk-view-btn px-2 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm'
+          : 'spk-view-btn px-2 py-1 rounded-md font-medium text-muted hover:text-ink';
+      });
+      buildSpeakingMainChart();
+    });
+  });
+
+  document.getElementById('thk-cv-both').addEventListener('click', e => {
+    state.thkCvMode = 'both';
+    setCvActive(e.target);
+    buildThinkingCvChart();
+  });
+  document.getElementById('thk-cv-fast').addEventListener('click', e => {
+    state.thkCvMode = 'fast';
+    setCvActive(e.target);
+    buildThinkingCvChart();
+  });
+  document.getElementById('thk-cv-direct').addEventListener('click', e => {
+    state.thkCvMode = 'direct';
+    setCvActive(e.target);
+    buildThinkingCvChart();
+  });
+  function setCvActive(target) {
+    ['thk-cv-both', 'thk-cv-fast', 'thk-cv-direct'].forEach(id => {
+      const el = document.getElementById(id);
+      el.className = el === target
+        ? 'px-2 py-1 rounded-md font-medium bg-card text-tealbrand shadow-sm'
+        : 'px-2 py-1 rounded-md font-medium text-muted hover:text-ink';
+    });
+  }
+
+  document.getElementById('wri-tab-repair').addEventListener('click', () => {
+    document.getElementById('wri-pane-repair').classList.remove('hidden');
+    document.getElementById('wri-pane-tone').classList.add('hidden');
+    document.getElementById('wri-tab-repair').className = 'px-3 py-1.5 rounded-md text-xs font-medium bg-tealbrand text-white shadow-sm';
+    document.getElementById('wri-tab-tone').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink';
+  });
+  document.getElementById('wri-tab-tone').addEventListener('click', () => {
+    document.getElementById('wri-pane-tone').classList.remove('hidden');
+    document.getElementById('wri-pane-repair').classList.add('hidden');
+    document.getElementById('wri-tab-tone').className = 'px-3 py-1.5 rounded-md text-xs font-medium bg-tealbrand text-white shadow-sm';
+    document.getElementById('wri-tab-repair').className = 'px-3 py-1.5 rounded-md text-xs font-medium text-muted hover:text-ink';
+  });
+  document.querySelectorAll('.wri-tone-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      state.wriTone = b.getAttribute('data-tone');
+      state.wriPinned = false;
+      renderWritingTone();
+    });
+  });
+  document.getElementById('wri-pin-btn').addEventListener('click', () => {
+    state.wriPinned = !state.wriPinned;
+    renderWritingTone();
+  });
+  document.getElementById('wri-lock-btn').addEventListener('click', () => {
+    document.getElementById('wri-step-inspect').classList.add('hidden');
+    document.getElementById('wri-step-rewrite').classList.remove('hidden');
+    const chunk = REPORT_DATA.writingTones[state.wriTone].chunk;
+    document.getElementById('wri-target-chunk-hint').textContent = state.wriPinned ? `, and "${chunk}"` : '';
+  });
+  document.getElementById('wri-back-btn').addEventListener('click', () => {
+    document.getElementById('wri-step-rewrite').classList.add('hidden');
+    document.getElementById('wri-step-inspect').classList.remove('hidden');
+  });
+  document.getElementById('wri-autofill-btn').addEventListener('click', () => {
+    const chunk = REPORT_DATA.writingTones[state.wriTone].chunk;
+    document.getElementById('wri-rewrite-input').value =
+      `Last week I attended a tech meetup in Oran. I really like this field and I have been working on it for three years. Our team plans to ${chunk} soon.`;
+  });
+  document.getElementById('wri-submit-btn').addEventListener('click', () => {
+    const txt = document.getElementById('wri-rewrite-input').value.toLowerCase();
+    const hits = [];
+    if (txt.includes('attended')) hits.push('attended');
+    if (txt.includes('really like this')) hits.push('really like this');
+    if (txt.includes('for three years')) hits.push('for three years');
+    const chunk = REPORT_DATA.writingTones[state.wriTone].chunk;
+    const chunkHit = state.wriPinned && txt.includes(chunk.toLowerCase());
+    document.getElementById('wri-step-rewrite').classList.add('hidden');
+    document.getElementById('wri-step-result').classList.remove('hidden');
+    const grade = hits.length === 3 ? 'B1.2 (Strict Calibrated)' : 'B1.1 (Partial Uptake)';
+    document.getElementById('wri-score-card').innerHTML = `
+      <div>
+        <div class="text-[10px] font-mono uppercase text-sage font-semibold">CEFR Score Unlocked Post-Rewrite</div>
+        <div class="font-serif text-2xl font-semibold text-ink mt-0.5">${grade}</div>
+        <p class="text-xs text-muted mt-1">Repairs reconstructed from memory: <strong>${hits.length} / 3</strong>${state.wriPinned ? ` · Pinned chunk used: <strong>${chunkHit ? 'Yes' : 'No (still queued)'}</strong>` : ''}</p>
+      </div>
+      <div class="text-xs font-mono text-tealbrand bg-card px-3 py-2 rounded-lg border border-stoneborder">
+        Next step: Active chunks re-elicited in 3–8 days
+      </div>
+    `;
+  });
+  document.getElementById('wri-reset').addEventListener('click', () => {
+    document.getElementById('wri-step-inspect').classList.remove('hidden');
+    document.getElementById('wri-step-rewrite').classList.add('hidden');
+    document.getElementById('wri-step-result').classList.add('hidden');
+    document.getElementById('wri-rewrite-input').value = '';
+  });
+
+  document.getElementById('hlr-delta').addEventListener('input', updateHlr);
+  document.getElementById('hlr-h').addEventListener('input', updateHlr);
+  document.getElementById('ret-schema-good').addEventListener('click', () => {
+    state.retSchema = 'good';
+    document.getElementById('ret-schema-good').className = 'px-3 py-1 rounded-md text-xs font-medium bg-sage text-white shadow-sm';
+    document.getElementById('ret-schema-bad').className = 'px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink';
+    renderSchemaBox();
+  });
+  document.getElementById('ret-schema-bad').addEventListener('click', () => {
+    state.retSchema = 'bad';
+    document.getElementById('ret-schema-bad').className = 'px-3 py-1 rounded-md text-xs font-medium bg-terra text-white shadow-sm';
+    document.getElementById('ret-schema-good').className = 'px-3 py-1 rounded-md text-xs font-medium text-muted hover:text-ink';
+    renderSchemaBox();
+  });
+
+  document.getElementById('rm-phase1').addEventListener('click', () => {
+    state.rmChecked = new Set([1, 2, 3]);
+    renderRoadmapUI();
+  });
+  document.getElementById('rm-all').addEventListener('click', () => {
+    state.rmChecked = new Set([1, 2, 3, 4, 5]);
+    renderRoadmapUI();
+  });
+
+  renderOverview();
+  renderListeningUI();
+  updateSpeakingSimulator(700);
+  renderThinkingExplorer();
+  renderWritingTone();
+  updateHlr();
+  renderSchemaBox();
+  renderRoadmapUI();
+  ['listening', 'speaking', 'thinking', 'writing', 'retention'].forEach(renderMatrix);
+});
+</script>
+</body>
+</html>
