@@ -561,6 +561,8 @@ export function PlacementFlow() {
                   title={clip.title}
                   startSec={clip.startSec}
                   endSec={clip.endSec}
+                  sourceDurationSec={clip.sourceDurationSec ?? null}
+                  defaultFullVideo={false}
                   speakerLabel={clip.speakerLabel}
                   accentRegion={clip.accentRegion}
                   offlineMode={isOfflineMode}

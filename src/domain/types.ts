@@ -228,6 +228,7 @@ export interface ListeningClip {
   endSec: number;
   durationSec: number;
   sourceDurationSec?: number | null;
+  publishedAt?: string | null;
   playlistId?: string | null;
   playlistTitle?: string | null;
   transcriptText: string;

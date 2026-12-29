@@ -7,6 +7,8 @@ export interface SeededYouTubeSource {
   accentRegion: string;
   topicTags: string[];
   cefrHint: CefrLevel;
+  sourceDurationSec: number;
+  publishedAt: string;
   segments: TranscriptSegment[];
 }
 
@@ -34,6 +36,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'international',
     topicTags: ['career', 'psychology', 'habits'],
     cefrHint: 'A2',
+    sourceDurationSec: 480,
+    publishedAt: '2025-04-12T10:00:00Z',
     segments: makeTimedSegments([
       'Most people try to change their whole morning on Monday morning.',
       'By Wednesday, they feel tired and go back to old habits.',
@@ -56,6 +60,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'north_american',
     topicTags: ['design', 'technology', 'product'],
     cefrHint: 'B1',
+    sourceDurationSec: 420,
+    publishedAt: '2025-06-18T12:00:00Z',
     segments: makeTimedSegments([
       'Whenever users open a new screen, they quietly ask what happens next.',
       'If they see six buttons that look equally loud, they hesitate and close the tab.',
@@ -78,6 +84,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'british',
     topicTags: ['entrepreneurship', 'technology', 'career'],
     cefrHint: 'B2',
+    sourceDurationSec: 720,
+    publishedAt: '2026-02-10T14:00:00Z',
     segments: makeTimedSegments([
       'Early adopters love being polite, which is honestly a dangerous trap for new teams.',
       'They will praise your prototype in a meeting and never open it again the following week.',
@@ -100,6 +108,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'european_english',
     topicTags: ['psychology', 'science', 'career'],
     cefrHint: 'B2',
+    sourceDurationSec: 600,
+    publishedAt: '2025-11-04T09:00:00Z',
     segments: makeTimedSegments([
       'People call procrastination a time management failure, yet the trigger is usually emotional.',
       'When a task feels ambiguous or threatens your self-image, your brain seeks instant relief.',
@@ -122,6 +132,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'north_american',
     topicTags: ['technology', 'career', 'entrepreneurship'],
     cefrHint: 'C1',
+    sourceDurationSec: 840,
+    publishedAt: '2026-03-22T16:00:00Z',
     segments: makeTimedSegments([
       'Every engineering lead hits that fork where the deadline looms and morale starts fraying.',
       'You can cut corners and ship a fragile patch, or bite the bullet and slip a week.',
@@ -144,6 +156,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'international',
     topicTags: ['cinema', 'design', 'psychology'],
     cefrHint: 'B2',
+    sourceDurationSec: 540,
+    publishedAt: '2024-09-14T11:00:00Z',
     segments: makeTimedSegments([
       'Amateur scripts often explain every feeling aloud because writers fear losing the viewer.',
       'Seasoned directors know silence invites the audience to lean forward and fill the gap.',
@@ -166,6 +180,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'irish',
     topicTags: ['football', 'psychology', 'science'],
     cefrHint: 'B2',
+    sourceDurationSec: 660,
+    publishedAt: '2026-01-19T15:00:00Z',
     segments: makeTimedSegments([
       'Watching a match on television tricks you into following only the player holding the ball.',
       'The real chess match happens twenty yards behind, where forwards quietly block passing lanes.',
@@ -188,6 +204,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'international',
     topicTags: ['science', 'psychology', 'technology'],
     cefrHint: 'C1',
+    sourceDurationSec: 780,
+    publishedAt: '2025-08-30T13:00:00Z',
     segments: makeTimedSegments([
       'Headlines love framing scientific breakthroughs as overnight lightning bolts out of nowhere.',
       'In reality, incremental skepticism is what stops flimsy claims from poisoning the literature.',
@@ -210,6 +228,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'north_american',
     topicTags: ['career', 'entrepreneurship', 'psychology'],
     cefrHint: 'B1',
+    sourceDurationSec: 450,
+    publishedAt: '2024-12-03T10:00:00Z',
     segments: makeTimedSegments([
       'Many candidates treat salary conversations like a personal argument instead of a scope check.',
       'When you tie your number to concrete market data, the tension drops right away.',
@@ -232,6 +252,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'international',
     topicTags: ['technology', 'design', 'entrepreneurship'],
     cefrHint: 'B1',
+    sourceDurationSec: 510,
+    publishedAt: '2025-02-26T17:00:00Z',
     segments: makeTimedSegments([
       'Teams can argue over slides for three weeks without testing a single real assumption.',
       'The moment someone clicks a rough prototype, ten invisible problems jump off the screen.',
@@ -254,6 +276,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'british',
     topicTags: ['career', 'psychology', 'cinema'],
     cefrHint: 'C2',
+    sourceDurationSec: 960,
+    publishedAt: '2026-05-09T14:00:00Z',
     segments: makeTimedSegments([
       'If a colleague grins and says brave choice, chances are they are not handing out a medal.',
       'Understatement is the Swiss Army knife of dry humor — it pulls punches while making them sting.',
@@ -276,6 +300,8 @@ export const SEEDED_YOUTUBE_SOURCES: readonly SeededYouTubeSource[] = [
     accentRegion: 'north_american',
     topicTags: ['career', 'technology'],
     cefrHint: 'A2',
+    sourceDurationSec: 360,
+    publishedAt: '2024-07-11T08:00:00Z',
     segments: makeTimedSegments([
       'Good meeting summaries save everyone time and prevent silly confusion later.',
       'Start with the single decision the group agreed on today.',

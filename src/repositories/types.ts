@@ -96,6 +96,7 @@ export interface CoachRepository {
     topicTags: string[],
     limit?: number,
   ): Promise<ListeningClip[]>;
+  markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void>;
   getListeningClipByHash(contentHash: string): Promise<ListeningClip | null>;
   upsertListeningClip(clip: ListeningClip): Promise<ListeningClip>;
   getListeningQuestionsByHash(cacheHash: string): Promise<ListeningQuestion | null>;

@@ -136,6 +136,7 @@ function mapListeningClip(row: Record<string, unknown>): ListeningClip {
       row.source_duration_sec !== null && row.source_duration_sec !== undefined
         ? Number(row.source_duration_sec)
         : null,
+    publishedAt: (row.published_at as string | null) ?? null,
     playlistId: (row.playlist_id as string | null) ?? null,
     transcriptText: row.transcript_text as string,
     transcriptSegments: (row.transcript_segments as ListeningClip['transcriptSegments']) ?? [],
@@ -682,6 +683,22 @@ export class SupabaseCoachRepository implements CoachRepository {
       throw new RepositoryError('getUnseenListeningClips', error.message, { cause: error });
     }
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapListeningClip);
+  }
+
+  public async markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void> {
+    const { error } = await this.client.from('user_watched_videos').upsert(
+      {
+        user_id: userId,
+        youtube_video_id: clip.youtubeVideoId,
+        cefr_level: clip.verifiedCefr,
+        is_watched: true,
+        watched_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,youtube_video_id' },
+    );
+    if (error) {
+      throw new RepositoryError('markListeningVideoWatched', error.message, { cause: error });
+    }
   }
 
   public async getListeningClipByHash(contentHash: string): Promise<ListeningClip | null> {

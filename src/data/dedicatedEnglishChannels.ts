@@ -40,7 +40,8 @@ export const DEDICATED_ENGLISH_CHANNELS: readonly YouTubeChannel[] = [
     topicTags: ['listening', 'news', 'science', 'career', 'culture'],
     accentRegion: 'british',
     baseCefrHint: 'B1',
-    focusSummary: 'Real Easy English, 6 Minute English, and news breakdowns in crisp British English.',
+    focusSummary:
+      'Real Easy English, 6 Minute English, and news breakdowns in crisp British English.',
   },
   {
     id: 'ch-bob-the-canadian',
@@ -58,7 +59,8 @@ export const DEDICATED_ENGLISH_CHANNELS: readonly YouTubeChannel[] = [
     topicTags: ['listening', 'cinema', 'connected_speech', 'slang', 'podcast'],
     accentRegion: 'international',
     baseCefrHint: 'B2',
-    focusSummary: 'Movie, TV, and podcast scene breakdowns teaching fast connected speech and slang.',
+    focusSummary:
+      'Movie, TV, and podcast scene breakdowns teaching fast connected speech and slang.',
   },
   {
     id: 'ch-speak-english-vanessa',
@@ -85,7 +87,8 @@ export const DEDICATED_ENGLISH_CHANNELS: readonly YouTubeChannel[] = [
     topicTags: ['listening', 'pronunciation', 'connected_speech', 'conversation'],
     accentRegion: 'north_american',
     baseCefrHint: 'C1',
-    focusSummary: 'Deep dives into linking, reductions, and stress patterns in fast American speech.',
+    focusSummary:
+      'Deep dives into linking, reductions, and stress patterns in fast American speech.',
   },
   {
     id: 'ch-ted-talks',

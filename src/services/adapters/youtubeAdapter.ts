@@ -16,6 +16,8 @@ export interface YouTubeCandidate {
   accentRegion: string;
   topicTags: string[];
   cefrHint: CefrLevel;
+  sourceDurationSec?: number | null;
+  publishedAt?: string | null;
 }
 
 export interface LiveClipIngestParams {
@@ -76,7 +78,7 @@ async function callYoutubePipelineIngest(
   }
 
   const controller = new AbortController();
-  const timeoutId = globalThis.setTimeout(() => controller.abort(), 25_000);
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), 35_000);
   let res: Response;
   try {
     res = await fetch(`${env.edgeFunctionBaseUrl}/youtube-pipeline`, {
@@ -235,6 +237,8 @@ export class MockYouTubeTranscriptProvider implements TranscriptProvider {
       accentRegion: src.accentRegion,
       topicTags: [...src.topicTags],
       cefrHint: src.cefrHint,
+      sourceDurationSec: src.sourceDurationSec,
+      publishedAt: src.publishedAt,
     }));
   }
 }

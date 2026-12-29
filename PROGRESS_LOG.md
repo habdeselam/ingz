@@ -190,3 +190,17 @@ Autonomous build log updated after every sprint before merging `--no-ff` to `mai
   - **Checks:** `format:check` PASS, `typecheck` PASS, `lint` PASS, `npm test` **95/95 PASS (18 files)**, `npm run build` + PWA PASS, post-build `securityAudit.test.ts` **6/6 PASS**.
 - **Pending (awaiting go-ahead):** Smoke-test live YouTube clip fetch in browser (update `LLM_FAST_MODEL`/`LLM_BASE_URL` in Supabase Secrets if the new diagnostic error names a retired model) and merge `feat/sla-upgrades-v1` to `main` when approved.
 - **Status:** Cloud-Synced & Verified — Ready for Live Smoke Test
+
+## Listening Overhaul v2 (2023+ Only, >= 5 Min, Curated 11 Channels & Weekly `playlistItems.list` Sync)
+- **Branch:** `feat/listening-catalog-v2` (branched from `feat/sla-upgrades-v1` `5986a92`)
+- **Database & Catalog (`20261229000013_listening_v2_resources.sql`):**
+  - Replaced legacy listening channels/playlists/clips with **11 curated channels**, **31 playlists** (`PL...` and `UU...`), and **333 RSS + oEmbed-verified videos** strictly `>= 2023-01-01` and `300–2100s` (5–35 min), 0 under 5 min, 0 pre-2023 (`A1: 35, A2: 42, B1: 59, B2: 63, C1: 67, C2: 67`).
+  - Added `published_at`, `verified_embeddable_at`, DB CHECK constraints (`300..2100s`, `>= 2023-01-01`), `public.user_watched_videos` with strict RLS, and upgraded `get_unseen_listening_clips` RPC.
+  - Note: Replaced VOA *Let's Learn English Level 1* (2016) with VOA *Learning English Podcast* (2025) and omitted BBC *English in a Minute* (~60s) in favor of BBC *Real Easy English* (`>= 5 min`, 2026) to satisfy both strict recency and minimum-duration filters.
+- **Edge Function (`youtube-pipeline` v24, `ACTIVE`, `verify_jwt: true`):**
+  - Removed `youtube/v3/search` (100 quota units/call); added weekly `playlistItems.list` + `videos.list` sync (1 unit/call) with `action: 'sync_playlists'` and auto-refresh of up to 2 stale playlists (`>= 7d`).
+  - Switched LLM question generation to full-video transcript coverage (`buildFullVideoQuestionTranscript`), versioned cache key (`lq:v2:`), refused to serve cached `deterministic-fallback` permanently, and excluded per-user `user_watched_videos`.
+- **Frontend & Tests:**
+  - `YouTubeClipPlayer` defaults `>= 5m` videos to full-video mode (captions locked off) with `-15s`/`+15s` controls and slice toggle; `PlacementFlow` retains `defaultFullVideo={false}` for crisp 45–90s diagnostics.
+  - `ListeningStudio` clears stale clip/questions on load, displays playlist/year/duration badges and explicit AI question provenance, and persists watched videos on submit.
+- **Security Advisors:** 0 DB/RLS advisories (only external `auth_leaked_password_protection` warning).

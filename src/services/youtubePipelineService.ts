@@ -328,6 +328,8 @@ export class YouTubePipelineService {
       startSec: slice.startSec,
       endSec: slice.endSec,
       durationSec: slice.durationSec,
+      sourceDurationSec: candidate.sourceDurationSec ?? null,
+      publishedAt: candidate.publishedAt ?? null,
       transcriptText: slice.text,
       transcriptSegments: slice.segments,
       transcriptSource: this.transcriptProvider.source,
@@ -373,7 +375,7 @@ export class YouTubePipelineService {
     targetCefr: CefrLevel,
   ): Promise<{ data: ListeningQuestion; fromCache: boolean }> {
     const cacheHash = await sha256Hex(
-      `lq:${clip.youtubeVideoId}:${clip.startSec}:${clip.endSec}:${clip.verifiedCefr}:${targetCefr}`,
+      `lq:v2:${clip.youtubeVideoId}:${clip.startSec}:${clip.endSec}:${clip.verifiedCefr}:${targetCefr}`,
     );
     const cached = await this.repository.getListeningQuestionsByHash(cacheHash);
     if (cached) {

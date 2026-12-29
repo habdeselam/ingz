@@ -92,6 +92,8 @@ export function ListeningStudio() {
     async function loadClip() {
       setLoading(true);
       setErrorMsg(null);
+      setClip(null);
+      setQuestionSet(null);
       setSubmitted(false);
       setTranscriptOpen(false);
       setAnswers({});
@@ -218,6 +220,11 @@ export function ListeningStudio() {
       setSummaryScore(combined);
       setSubmitted(true);
       await runtime.repository.recordSkillSessionCompletion(profile.id, 'listening', combined);
+      try {
+        await runtime.repository.markListeningVideoWatched(profile.id, clip);
+      } catch {
+        // Best-effort watched tracking so grading UI never breaks offline.
+      }
       await refreshSkills();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to grade summary right now.');
@@ -283,8 +290,8 @@ export function ListeningStudio() {
           Listening studio
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-[58ch]">
-          Curated {learnerCefr} English-listening playlists (including long-form lessons and
-          podcasts) with focused 45–90s comprehension checks and captions locked off.
+          Curated 2023+ {learnerCefr} videos (5–35 min) with AI questions generated from each
+          video&apos;s transcript and captions locked off.
         </p>
       </header>
 
@@ -393,9 +400,19 @@ export function ListeningStudio() {
             <Badge variant="outline" className="font-sans font-semibold">
               {clip.speakerLabel}
             </Badge>
+            {clip.playlistTitle ? (
+              <Badge variant="outline" className="font-sans">
+                {clip.playlistTitle}
+              </Badge>
+            ) : null}
+            {clip.publishedAt && Number.isFinite(Date.parse(clip.publishedAt)) ? (
+              <Badge variant="secondary" className="font-mono-metric">
+                {new Date(clip.publishedAt).getUTCFullYear()}
+              </Badge>
+            ) : null}
             <Badge variant="secondary" className="font-mono-metric">
-              {clip.sourceDurationSec && clip.sourceDurationSec > clip.durationSec + 30
-                ? `Full ${Math.round(clip.sourceDurationSec / 60)}m · ${clip.durationSec}s slice`
+              {clip.sourceDurationSec && clip.sourceDurationSec >= 300
+                ? `${Math.round(clip.sourceDurationSec / 60)} min`
                 : `${clip.durationSec}s`}
             </Badge>
             <Badge variant="secondary" className="font-mono-metric">
@@ -477,6 +494,7 @@ export function ListeningStudio() {
             startSec={clip.startSec}
             endSec={clip.endSec}
             sourceDurationSec={clip.sourceDurationSec ?? null}
+            defaultFullVideo={true}
             speakerLabel={clip.speakerLabel}
             accentRegion={clip.accentRegion}
             offlineMode={isOfflineMode}
@@ -513,6 +531,18 @@ export function ListeningStudio() {
                   </h2>
                   <p className="text-xs text-[var(--ink-secondary)]">
                     {questionSet.questions.length} checks from tone, pacing, and implication
+                  </p>
+                  <p
+                    className={cn(
+                      'font-mono-metric text-[11px] pt-0.5',
+                      questionSet.modelUsed === 'deterministic-fallback'
+                        ? 'text-[var(--on-warning-soft)] font-semibold'
+                        : 'text-[var(--ink-tertiary)]',
+                    )}
+                  >
+                    {questionSet.modelUsed === 'deterministic-fallback'
+                      ? 'Fallback questions used while AI was temporarily busy — click Next clip or retry for video-specific AI questions'
+                      : `Generated for this video's transcript · ${questionSet.modelUsed} · ${cacheHit ? 'Cached for this video' : 'Freshly generated'}`}
                   </p>
                 </div>
 

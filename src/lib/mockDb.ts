@@ -27,6 +27,7 @@ export interface MockDbSnapshot {
   userSeenItems: UserSeenItem[];
   listeningClips: ListeningClip[];
   listeningQuestions: ListeningQuestion[];
+  watchedVideoIds: Record<string, string[]>;
   ttsAudioCache: Record<string, TTSCacheEntry>;
   activeUserId: string | null;
 }
@@ -42,6 +43,7 @@ function emptySnapshot(): MockDbSnapshot {
     userSeenItems: [],
     listeningClips: [],
     listeningQuestions: [],
+    watchedVideoIds: {},
     ttsAudioCache: {},
     activeUserId: null,
   };
@@ -449,6 +451,18 @@ class LocalMockDatabase {
     }
     this.persist();
     return entry;
+  }
+
+  public getWatchedVideoIds(userId: string): Set<string> {
+    return new Set(this.state.watchedVideoIds[userId] ?? []);
+  }
+
+  public markVideoWatched(userId: string, youtubeVideoId: string): void {
+    const existing = this.state.watchedVideoIds[userId] ?? [];
+    if (!existing.includes(youtubeVideoId)) {
+      this.state.watchedVideoIds[userId] = [...existing, youtubeVideoId];
+      this.persist();
+    }
   }
 
   public getTtsCache(cacheHash: string): TTSCacheEntry | null {

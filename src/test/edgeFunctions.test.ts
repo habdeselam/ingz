@@ -19,9 +19,12 @@ import {
 } from '../../supabase/functions/_shared/schemas';
 import {
   buildFallbackListeningQuestions,
+  buildFullVideoQuestionTranscript,
   buildTranscriptJobStatusRequest,
   buildTranscriptRequest,
+  filterEligibleYoutubeVideos,
   isWatchHtmlEmbeddable,
+  parseIso8601DurationSec,
   parseTranscriptSegments,
   parseYoutubeVideoStatusEmbeddable,
   rankDedicatedChannels,
@@ -85,7 +88,11 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     expect(src).toContain('buildChatCompletionsUrl');
     expect(src).toContain('transcript_rate_limited');
     expect(src).toContain('429');
-    expect(src).toContain('rankDedicatedChannels');
+    expect(src).toContain('youtube/v3/playlistItems');
+    expect(src).toContain('filterEligibleYoutubeVideos');
+    expect(src).toContain('buildFullVideoQuestionTranscript');
+    expect(src).toContain('user_watched_videos');
+    expect(src).not.toContain('youtube/v3/search');
     expect(src).toContain('last_fetched_at');
     expect(src).not.toContain('Math.random');
     expect(src).not.toContain('runSearch(undefined');
@@ -413,6 +420,7 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         accent_region: 'north_american',
         cefr_level: 'B2',
         duration_sec: 1800,
+        published_at: '2025-05-10T12:00:00Z',
         playlist_position: 0,
         topic_tags: ['listening'],
         is_active: true,
@@ -430,7 +438,8 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         channel_title: 'Greg',
         accent_region: 'british',
         cefr_level: 'B2',
-        duration_sec: 2400,
+        duration_sec: 1900,
+        published_at: '2026-01-12T12:00:00Z',
         playlist_position: 0,
         topic_tags: ['listening'],
         is_active: true,
@@ -449,6 +458,7 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         accent_region: 'north_american',
         cefr_level: 'B2',
         duration_sec: 1200,
+        published_at: '2024-08-20T12:00:00Z',
         playlist_position: 1,
         topic_tags: ['listening'],
         is_active: true,
@@ -467,6 +477,7 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
         accent_region: 'north_american',
         cefr_level: 'A1',
         duration_sec: 600,
+        published_at: '2025-04-01T12:00:00Z',
         playlist_position: 0,
         topic_tags: ['listening'],
         is_active: true,
@@ -583,5 +594,181 @@ describe('Round 3 — Edge Functions (embed, stt, tts, youtube-pipeline)', () =>
     const ytSrc = readEdge('youtube-pipeline/index.ts');
     expect(ytSrc).toContain('filterEmbeddableVideoIds');
     expect(ytSrc).toContain('deactivateBlockedVideos');
+  });
+
+  it('enforces 2023+ and 5-35 min filters, parses ISO durations, and builds full-video transcripts', () => {
+    expect(parseIso8601DurationSec('PT6M14S')).toBe(374);
+    expect(parseIso8601DurationSec('PT1H2M3S')).toBe(3723);
+    expect(parseIso8601DurationSec('PT45S')).toBe(45);
+    expect(parseIso8601DurationSec('invalid')).toBeNull();
+
+    const filtered = filterEligibleYoutubeVideos({
+      items: [
+        {
+          id: 'okVideo1234',
+          snippet: {
+            title: 'Modern AI Discussion',
+            channelTitle: 'BBC Learning English',
+            publishedAt: '2025-06-15T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT6M30S' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'tooShort123',
+          snippet: {
+            title: 'Quick Tip',
+            channelTitle: 'BBC',
+            publishedAt: '2025-06-15T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT4M59S' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'tooLong1234',
+          snippet: {
+            title: 'Marathon Video',
+            channelTitle: 'EC101',
+            publishedAt: '2025-06-15T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT90M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'tooOld12345',
+          snippet: {
+            title: 'Legacy 2016 Lesson',
+            channelTitle: 'VOA',
+            publishedAt: '2016-05-01T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT7M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'liveNow1234',
+          snippet: {
+            title: 'Live English Chat',
+            channelTitle: 'EC101',
+            publishedAt: '2026-01-01T10:00:00Z',
+            liveBroadcastContent: 'live',
+          },
+          contentDetails: { duration: 'PT10M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'shorts12345',
+          snippet: {
+            title: 'Fast pronunciation tip #shorts',
+            channelTitle: 'Rachel',
+            publishedAt: '2026-01-01T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT6M' },
+          status: { embeddable: true, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+        {
+          id: 'noEmbed1234',
+          snippet: {
+            title: 'Blocked Embed',
+            channelTitle: 'TED',
+            publishedAt: '2026-01-01T10:00:00Z',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT12M' },
+          status: { embeddable: false, privacyStatus: 'public', uploadStatus: 'processed' },
+        },
+      ],
+    });
+    expect(filtered.map((v) => v.videoId)).toEqual(['okVideo1234']);
+
+    // selectCatalogCandidates also rejects < 300s and pre-2023 rows
+    const strictRows: CatalogVideoRow[] = [
+      {
+        id: 'short-row',
+        playlist_uuid: 'pu1',
+        playlist_external_id: 'PLaaaaaaaaaaaaaaaaaa',
+        playlist_title: 'Test',
+        channel_uuid: 'cu1',
+        youtube_video_id: 'vidShort001',
+        title: 'Under 5m',
+        channel_title: 'Host',
+        accent_region: 'british',
+        cefr_level: 'B2',
+        duration_sec: 240,
+        published_at: '2025-05-01T00:00:00Z',
+        playlist_position: 0,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+      {
+        id: 'old-row',
+        playlist_uuid: 'pu1',
+        playlist_external_id: 'PLaaaaaaaaaaaaaaaaaa',
+        playlist_title: 'Test',
+        channel_uuid: 'cu1',
+        youtube_video_id: 'vidOld00001',
+        title: 'Pre 2023',
+        channel_title: 'Host',
+        accent_region: 'british',
+        cefr_level: 'B2',
+        duration_sec: 600,
+        published_at: '2022-12-31T23:59:59Z',
+        playlist_position: 1,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+      {
+        id: 'good-row',
+        playlist_uuid: 'pu1',
+        playlist_external_id: 'PLaaaaaaaaaaaaaaaaaa',
+        playlist_title: 'Test',
+        channel_uuid: 'cu1',
+        youtube_video_id: 'vidGood0001',
+        title: 'Valid 2025 10m',
+        channel_title: 'Host',
+        accent_region: 'british',
+        cefr_level: 'B2',
+        duration_sec: 600,
+        published_at: '2025-01-02T00:00:00Z',
+        playlist_position: 2,
+        topic_tags: ['listening'],
+        is_active: true,
+        transcript_unavailable: false,
+        last_served_at: null,
+      },
+    ];
+    expect(
+      selectCatalogCandidates(strictRows, { targetCefr: 'B2' }).map((r) => r.youtube_video_id),
+    ).toEqual(['vidGood0001']);
+
+    const longSegments = [
+      { text: '[Music] Opening statement about sleep cycles.', startSec: 0, durationSec: 10 },
+      { text: 'Middle nuance covering caffeine half-life.', startSec: 200, durationSec: 10 },
+      { text: 'Closing recommendation to dim screens early.', startSec: 400, durationSec: 10 },
+    ];
+    const fullShort = buildFullVideoQuestionTranscript(longSegments, 500);
+    expect(fullShort).not.toContain('[Music]');
+    expect(fullShort).toContain('Opening statement');
+    expect(fullShort).toContain('Middle nuance');
+    expect(fullShort).toContain('Closing recommendation');
+
+    const veryLong = Array.from({ length: 120 }, (_, idx) => ({
+      text: `Sentence ${idx} discussing real-world tradeoffs and nuanced examples in modern English speech.`,
+      startSec: idx * 8,
+      durationSec: 8,
+    }));
+    const sampled = buildFullVideoQuestionTranscript(veryLong, 600);
+    expect(sampled.length).toBeLessThanOrEqual(610);
+    expect(sampled).toContain(' ... ');
+    expect(sampled).toContain('Sentence 0 ');
+    expect(sampled).toContain('Sentence 119 ');
   });
 });

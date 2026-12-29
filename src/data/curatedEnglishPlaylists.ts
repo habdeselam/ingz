@@ -299,11 +299,12 @@ export const CURATED_ENGLISH_PLAYLISTS: readonly YouTubePlaylist[] = [
     playlistId: 'PLrqHrGoMJdTRceuok5qNUsiI86nI0vWrc',
     channelId: 'UCvn_XCl_mgQmt3sD753zdJA',
     title: 'English in Real Life & Pronunciation',
-    channelTitle: 'Rachel\'s English',
+    channelTitle: "Rachel's English",
     cefrLevel: 'C1',
     accentRegion: 'north_american',
     topicTags: ['listening', 'pronunciation', 'connected_speech'],
-    focusSummary: 'Deep dives into linking, reductions, and stress patterns in fast American speech.',
+    focusSummary:
+      'Deep dives into linking, reductions, and stress patterns in fast American speech.',
     videoCount: 8,
   },
   {

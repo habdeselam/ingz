@@ -179,16 +179,26 @@ export class MockCoachRepository implements CoachRepository {
         .filter((i) => i.itemKind === 'clip' && i.clipId)
         .map((i) => i.clipId as string),
     );
+    const watchedVideoIds = mockDb.getWatchedVideoIds(userId);
     const interestSet = new Set(topicTags.map((t) => t.toLowerCase()));
     return mockDb
       .getSnapshot()
-      .listeningClips.filter((clip) => !seenClipIds.has(clip.id) && clip.verifiedCefr === cefr)
+      .listeningClips.filter(
+        (clip) =>
+          !seenClipIds.has(clip.id) &&
+          !watchedVideoIds.has(clip.youtubeVideoId) &&
+          clip.verifiedCefr === cefr,
+      )
       .sort((a, b) => {
         const aHits = a.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         const bHits = b.topicTags.filter((t) => interestSet.has(t.toLowerCase())).length;
         return bHits - aHits;
       })
       .slice(0, limit);
+  }
+
+  public async markListeningVideoWatched(userId: string, clip: ListeningClip): Promise<void> {
+    mockDb.markVideoWatched(userId, clip.youtubeVideoId);
   }
 
   public async getListeningClipByHash(contentHash: string): Promise<ListeningClip | null> {

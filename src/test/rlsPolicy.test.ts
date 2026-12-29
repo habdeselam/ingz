@@ -136,4 +136,32 @@ describe('PostgreSQL schema & RLS policy assertions', () => {
       expect(p).toMatch(/to authenticated/i);
     }
   });
+
+  it('hardens migration 000013 (2023+ & 5-35m catalog checks, PL/UU playlists, user_watched_videos RLS, RPC filters)', () => {
+    const sql = readSql('supabase/migrations/20261229000013_listening_v2_resources.sql');
+    expect(sql).not.toMatch(/auth\.role\s*\(\)/i);
+    expect(sql).toContain("check (playlist_id ~ '^(PL|UU)[A-Za-z0-9_-]{10,48}$')");
+    expect(sql).toContain('check (duration_sec between 300 and 2100)');
+    expect(sql).toContain("check (published_at >= '2023-01-01T00:00:00Z'::timestamptz)");
+    expect(sql).toContain('create table if not exists public.user_watched_videos');
+    expect(sql).toContain('alter table public.user_watched_videos enable row level security;');
+    expect(sql).toContain('alter table public.user_watched_videos force row level security;');
+    expect(sql).toContain(
+      'grant select, insert, update on public.user_watched_videos to authenticated;',
+    );
+    expect(sql).toContain("set search_path = ''");
+    expect(sql).toContain("c.published_at >= '2023-01-01T00:00:00Z'::timestamptz");
+    expect(sql).toContain('c.source_duration_sec between 300 and 2100');
+    expect(sql).toContain('from public.user_watched_videos w');
+    const policies = sql.match(/create policy[\s\S]*?;/gi) ?? [];
+    expect(policies.length).toBeGreaterThanOrEqual(3);
+    for (const p of policies) {
+      expect(p).toMatch(/to authenticated/i);
+      expect(p).toContain('(select auth.uid()) = user_id');
+      if (/for update/i.test(p)) {
+        expect(p).toMatch(/using\s*\(/i);
+        expect(p).toMatch(/with check\s*\(/i);
+      }
+    }
+  });
 });

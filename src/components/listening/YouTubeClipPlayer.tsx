@@ -8,6 +8,7 @@ interface YouTubeClipPlayerProps {
   startSec: number;
   endSec: number;
   sourceDurationSec?: number | null;
+  defaultFullVideo?: boolean;
   speakerLabel: string;
   accentRegion: string;
   offlineMode?: boolean;
@@ -34,6 +35,7 @@ export function YouTubeClipPlayer({
   startSec,
   endSec,
   sourceDurationSec = null,
+  defaultFullVideo,
   speakerLabel,
   accentRegion,
   offlineMode = true,
@@ -45,8 +47,11 @@ export function YouTubeClipPlayer({
   const sliceDurationSec = Math.max(1, activeEnd - activeStart);
   const canToggleFullVideo =
     Boolean(sourceDurationSec && sourceDurationSec > sliceDurationSec + 30) && !windowOverride;
+  const initialFullVideo =
+    (defaultFullVideo ?? Boolean(sourceDurationSec && sourceDurationSec >= 300)) &&
+    canToggleFullVideo;
   const [embedKey, setEmbedKey] = useState(0);
-  const [fullVideoMode, setFullVideoMode] = useState(false);
+  const [fullVideoMode, setFullVideoMode] = useState(initialFullVideo);
   const [simPlaying, setSimPlaying] = useState(false);
   const [simElapsed, setSimElapsed] = useState(0);
   const [iframePlaying, setIframePlaying] = useState(false);
@@ -74,14 +79,23 @@ export function YouTubeClipPlayer({
     }
   };
 
+  const handleSeekRelative = (deltaSec: number) => {
+    const nextElapsed = Math.max(0, Math.min(durationSec, simElapsed + deltaSec));
+    setSimElapsed(nextElapsed);
+    if (!offlineMode) {
+      const targetAbsolute = useFullVideo ? nextElapsed : activeStart + nextElapsed;
+      postPlayerCommand('seekTo', [targetAbsolute, true]);
+    }
+  };
+
   useEffect(() => {
     setSimElapsed(0);
     setSimPlaying(false);
     setIframePlaying(false);
-    setFullVideoMode(false);
+    setFullVideoMode(initialFullVideo);
     setUnavailableError(null);
     reportedVideoIdRef.current = null;
-  }, [videoId, activeStart, activeEnd]);
+  }, [videoId, activeStart, activeEnd, initialFullVideo]);
 
   useEffect(() => {
     if (offlineMode) return;
@@ -307,6 +321,22 @@ export function YouTubeClipPlayer({
           <span className="text-[var(--ink-tertiary)]">
             {useFullVideo ? 'Full' : 'Slice'} {formatClock(simElapsed)} / {formatClock(durationSec)}
           </span>
+          <button
+            type="button"
+            aria-label="Rewind 15 seconds"
+            onClick={() => handleSeekRelative(-15)}
+            className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
+          >
+            -15s
+          </button>
+          <button
+            type="button"
+            aria-label="Forward 15 seconds"
+            onClick={() => handleSeekRelative(15)}
+            className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 cursor-pointer"
+          >
+            +15s
+          </button>
           {canToggleFullVideo && sourceDurationSec ? (
             <button
               type="button"

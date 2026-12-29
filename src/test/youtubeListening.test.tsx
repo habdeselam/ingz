@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ListeningStudio } from '../components/listening/ListeningStudio';
@@ -260,20 +260,35 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     expect(screen.getByText(/step 6 · 3–8s window on speech/i)).toBeInTheDocument();
   });
 
-  it('provides 12 unique verified dedicated English-learning channels covering A1-C2 and multiple accents', () => {
-    expect(DEDICATED_ENGLISH_CHANNELS).toHaveLength(12);
+  it('provides 11 unique curated channels covering A1-C2 and 4+ accents', () => {
+    expect(DEDICATED_ENGLISH_CHANNELS).toHaveLength(11);
     const ids = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.channelId));
-    expect(ids.size).toBe(12);
+    expect(ids.size).toBe(11);
     for (const ch of DEDICATED_ENGLISH_CHANNELS) {
       expect(ch.channelId).toMatch(/^UC[A-Za-z0-9_-]{22}$/);
     }
+    expect(ids).toEqual(
+      new Set([
+        'UCKyTokYo0nK2OA-az-sDijA', // VOA Learning English
+        'UCvgLaFuTGGRXl0eyvBRCifA', // Easy English (Easy Languages)
+        'UCeTVoczn9NOZA9blls3YgUg', // EnglishClass101
+        'UCHaHD477h-FeBbVh9Sh7syA', // BBC Learning English
+        'UCZJJTxA36ZPNTJ1WFIByaeA', // Bob the Canadian
+        'UCKgpamMlm872zkGDcBJHYDg', // Learn English with TV Series
+        'UCxJGMJbjokfnr2-s4_RXPxQ', // Speak English with Vanessa
+        'UCsooa4yRKGN_zEE8iknghZA', // TED-Ed
+        'UCvn_XCl_mgQmt3sD753zdJA', // Rachel's English
+        'UCAuUUnT6oDeKwE6v1NGQxug', // TED Talks
+        'UCX6b17PVsYBQ0ip5gyeme-Q', // Crash Course
+      ]),
+    );
     const levels = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.baseCefrHint));
     expect(levels).toEqual(new Set(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']));
     const accents = new Set(DEDICATED_ENGLISH_CHANNELS.map((ch) => ch.accentRegion));
     expect(accents.size).toBeGreaterThanOrEqual(4);
   });
 
-  it('renders ONLY CEFR-matched English listening playlists inside ListeningStudio', async () => {
+  it('renders ONLY CEFR-matched playlists, duration/year badges, and question provenance inside ListeningStudio', async () => {
     mockDb.ensureDemoUser('Amine'); // Default mock listening level is B2
     const user = userEvent.setup();
 
@@ -284,17 +299,24 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
     );
 
     expect(await screen.findByRole('button', { name: /auto · b2 track/i })).toBeInTheDocument();
-    const b2Btn = await screen.findByRole('button', { name: /english listening lessons/i });
+    const b2Btn = await screen.findByRole('button', {
+      name: /learn english with podcasts & interviews/i,
+    });
     expect(b2Btn).toHaveAttribute('aria-pressed', 'false');
     await user.click(b2Btn);
     expect(b2Btn).toHaveAttribute('aria-pressed', 'true');
 
     // Playlists belonging to A1 or C2 must NEVER be rendered for a B2 learner.
-    expect(screen.queryByRole('button', { name: /let's learn english level 1/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /unscripted rambling/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /super easy english/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /crash course: geology/i })).toBeNull();
+
+    // Provenance line and >= 5 min duration / 2023+ year badges are shown clearly.
+    expect(await screen.findByText(/generated for this video's transcript/i)).toBeInTheDocument();
+    expect(screen.getByText(/\b(5|6|7|8|9|10|11|12|13|14|15|16) min\b/i)).toBeInTheDocument();
+    expect(screen.getByText(/^(2024|2025|2026)$/)).toBeInTheDocument();
   });
 
-  it('shows full-video toggle on YouTubeClipPlayer for long videos while keeping captions locked off', async () => {
+  it('defaults long videos (>= 5m) to full-video mode with -15s/+15s controls and slice toggle', async () => {
     const user = userEvent.setup();
     render(
       <YouTubeClipPlayer
@@ -311,15 +333,22 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
 
     const iframe = screen.getByTitle('Long podcast lesson');
     expect(iframe.getAttribute('src')).toContain('cc_load_policy=0');
-    expect(iframe.getAttribute('src')).toContain('end=100');
+    expect(iframe.getAttribute('src')).not.toContain('end=');
 
-    const toggleBtn = screen.getByRole('button', { name: /full video \(30m\)/i });
-    await user.click(toggleBtn);
+    const fwdBtn = screen.getByRole('button', { name: /forward 15 seconds/i });
+    const rwdBtn = screen.getByRole('button', { name: /rewind 15 seconds/i });
+    await user.click(fwdBtn);
+    expect(screen.getByText(/full 00:15 \/ 30:00/i)).toBeInTheDocument();
+    await user.click(rwdBtn);
+    expect(screen.getByText(/full 00:00 \/ 30:00/i)).toBeInTheDocument();
 
-    const updatedIframe = screen.getByTitle('Long podcast lesson');
-    expect(updatedIframe.getAttribute('src')).toContain('cc_load_policy=0');
-    expect(updatedIframe.getAttribute('src')).not.toContain('end=');
-    expect(screen.getByRole('button', { name: /practice slice \(60s\)/i })).toBeInTheDocument();
+    const toggleToSliceBtn = screen.getByRole('button', { name: /practice slice \(60s\)/i });
+    await user.click(toggleToSliceBtn);
+
+    const sliceIframe = screen.getByTitle('Long podcast lesson');
+    expect(sliceIframe.getAttribute('src')).toContain('cc_load_policy=0');
+    expect(sliceIframe.getAttribute('src')).toContain('end=100');
+    expect(screen.getByRole('button', { name: /full video \(30m\)/i })).toBeInTheDocument();
   });
 
   it('detects YouTube IFrame error 150 and calls onVideoUnavailable once with fallback overlay', async () => {
@@ -337,18 +366,20 @@ describe('Sprint 5 — YouTube Listening Pipeline & Subtitle-Free Studio', () =>
       />,
     );
 
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        origin: 'https://www.youtube-nocookie.com',
-        data: JSON.stringify({ event: 'onError', info: 150 }),
-      }),
-    );
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        origin: 'https://www.youtube-nocookie.com',
-        data: JSON.stringify({ event: 'onError', info: 150 }),
-      }),
-    );
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://www.youtube-nocookie.com',
+          data: JSON.stringify({ event: 'onError', info: 150 }),
+        }),
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://www.youtube-nocookie.com',
+          data: JSON.stringify({ event: 'onError', info: 150 }),
+        }),
+      );
+    });
 
     expect(await screen.findByText(/video unavailable for embedded playback/i)).toBeInTheDocument();
     expect(onUnavailable).toHaveBeenCalledTimes(1);
