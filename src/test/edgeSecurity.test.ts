@@ -124,4 +124,23 @@ describe('Round 2 — Edge Function Security Layer & grade-attempt Hardening', (
       ).ok,
     ).toBe(false);
   });
+
+  it('verifies client systemPrompt is ignored, internal model names are redacted, and fetch calls use timeouts', () => {
+    expect(gradeSrc).toContain('[examinerPrompt, buildSchemaPromptAppendix(task)]');
+    expect(gradeSrc).not.toMatch(/\[examinerPrompt,\s*systemPrompt,/);
+    expect(gradeSrc).not.toContain('for model "${activeModel}"');
+    expect(gradeSrc).toContain('AbortSignal.timeout(');
+
+    const embedSrc = readEdge('embed/index.ts');
+    const sttSrc = readEdge('stt-transcribe/index.ts');
+    const ttsSrc = readEdge('tts-synthesize/index.ts');
+    const ytSrc = readEdge('youtube-pipeline/index.ts');
+
+    expect(embedSrc).toContain('AbortSignal.timeout(');
+    expect(sttSrc).toContain('AbortSignal.timeout(');
+    expect(sttSrc).toContain('ownerSegment !== user.id');
+    expect(ttsSrc).toContain('AbortSignal.timeout(');
+    expect(ttsSrc).toContain('MAX_TTS_AUDIO_BYTES');
+    expect(ytSrc).toContain('SYNC_ADMIN_TOKEN');
+  });
 });

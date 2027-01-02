@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, 'invalid_request', 'Request body failed schema validation.');
     }
 
-    const { task, sessionType, systemPrompt, userPrompt } = parsedRequest.data;
+    const { task, sessionType, userPrompt } = parsedRequest.data;
     // Server-side model routing — never accepts a client-supplied model name.
     const tier = resolveServerTier(task, sessionType);
     let activeModel = resolveModelName(tier);
@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
 
     const chatUrl = buildChatCompletionsUrl();
     const examinerPrompt = buildStrictExaminerPrompt(task);
-    const schemaSystemPrompt = [examinerPrompt, systemPrompt, buildSchemaPromptAppendix(task)]
+    const schemaSystemPrompt = [examinerPrompt, buildSchemaPromptAppendix(task)]
       .filter((part) => part.trim().length > 0)
       .join('\n\n');
 
@@ -61,6 +61,7 @@ Deno.serve(async (req: Request) => {
     while (attempt < 2) {
       const upstream = await fetch(chatUrl, {
         method: 'POST',
+        signal: AbortSignal.timeout(25_000),
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
@@ -109,7 +110,7 @@ Deno.serve(async (req: Request) => {
         throw new HttpError(
           502,
           'upstream_llm_error',
-          `Grading provider failed (HTTP ${upstream.status} for model "${activeModel}").`,
+          'Grading provider temporarily unavailable.',
         );
       }
 
@@ -149,6 +150,7 @@ Deno.serve(async (req: Request) => {
               for (let extra = 0; extra < 2; extra += 1) {
                 const extraUpstream = await fetch(chatUrl, {
                   method: 'POST',
+                  signal: AbortSignal.timeout(25_000),
                   headers: {
                     Authorization: `Bearer ${apiKey}`,
                     'Content-Type': 'application/json',

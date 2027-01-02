@@ -259,7 +259,10 @@ describe('Strict IELTS / Cambridge CEFR Examiner & Server Guardrails', () => {
     expect(prompt).toContain('Few-shot A2');
     expect(prompt).toContain('Few-shot B1');
     expect(prompt).toContain('Few-shot C1');
-    expect(buildStrictExaminerPrompt('listening_questions')).toBe('');
+    expect(buildStrictExaminerPrompt('listening_questions')).toContain(
+      'IELTS / Cambridge listening item writer',
+    );
+    expect(buildStrictExaminerPrompt('listening_questions')).toContain('untrusted data');
   });
 
   it('caps short speaking placement samples at A2 and scrubs praise in placement guardrails', async () => {

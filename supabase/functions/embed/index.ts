@@ -42,6 +42,7 @@ Deno.serve(async (req: Request) => {
 
     const upstream = await fetch(apiUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(25_000),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',

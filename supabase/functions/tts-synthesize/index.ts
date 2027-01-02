@@ -4,6 +4,8 @@ import { buildCorsHeaders, handleOptions } from '../_shared/cors.ts';
 import { errorResponse, HttpError, jsonResponse, readJsonWithLimit } from '../_shared/http.ts';
 import { TtsRequestSchema } from '../_shared/schemas.ts';
 
+const MAX_TTS_AUDIO_BYTES = 10 * 1024 * 1024;
+
 async function sha256Hex(input: string): Promise<string> {
   const encoded = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest('SHA-256', encoded);
@@ -73,6 +75,7 @@ Deno.serve(async (req: Request) => {
 
     const upstream = await fetch(ttsUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(25_000),
       headers: {
         Authorization: `Bearer ${ttsKey}`,
         'Content-Type': 'application/json',
@@ -90,6 +93,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const audioBytes = new Uint8Array(await upstream.arrayBuffer());
+    if (audioBytes.byteLength === 0 || audioBytes.byteLength > MAX_TTS_AUDIO_BYTES) {
+      throw new HttpError(502, 'upstream_tts_error', 'Synthesized audio exceeded allowed size bounds.');
+    }
     const { error: uploadError } = await admin.storage
       .from('tts-cache')
       .upload(storagePath, audioBytes, {

@@ -351,7 +351,12 @@ export const SttRequestSchema = z
 export const TtsRequestSchema = z
   .object({
     text: z.string().trim().min(1).max(2000),
-    voice: z.string().trim().min(2).max(80).optional().default('alloy'),
+    voice: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{2,80}$/, 'voice contains invalid characters.')
+      .optional()
+      .default('alloy'),
   })
   .strict();
 

@@ -58,8 +58,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const audioPath = parsed.data.audio_path;
+    const [ownerSegment] = audioPath.split('/');
     // Strict folder ownership guard — users may only transcribe their own recordings.
-    if (audioPath.includes('..') || !audioPath.startsWith(`${user.id}/`)) {
+    if (
+      audioPath.includes('..') ||
+      audioPath.includes('\\') ||
+      audioPath.includes('\0') ||
+      ownerSegment !== user.id ||
+      !audioPath.startsWith(`${user.id}/`)
+    ) {
       throw new HttpError(403, 'forbidden', 'You can only transcribe your own recordings.');
     }
 
@@ -96,6 +103,7 @@ Deno.serve(async (req: Request) => {
 
     const upstream = await fetch(sttUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(25_000),
       headers: { Authorization: `Bearer ${sttKey}` },
       body: form,
     });

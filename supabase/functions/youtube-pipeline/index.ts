@@ -847,12 +847,34 @@ Deno.serve(async (req: Request) => {
       }
 
       const allPlaylists = (syncRows ?? []) as PlaylistMetaRow[];
-      const targetPlaylists = parsed.data.force_sync
-        ? allPlaylists
-        : allPlaylists.filter((pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS));
+      const adminToken = (Deno.env.get('SYNC_ADMIN_TOKEN') ?? '').trim();
+      const providedToken = (req.headers.get('x-sync-admin-token') ?? '').trim();
+      const hasAdminToken =
+        adminToken.length >= 16 &&
+        providedToken.length === adminToken.length &&
+        (() => {
+          let diff = 0;
+          for (let i = 0; i < adminToken.length; i += 1) {
+            diff |= adminToken.charCodeAt(i) ^ providedToken.charCodeAt(i);
+          }
+          return diff === 0;
+        })();
+
+      if (parsed.data.force_sync && !hasAdminToken) {
+        throw new HttpError(403, 'forbidden', 'force_sync requires an admin sync token.');
+      }
+
+      const stalePlaylists = allPlaylists.filter(
+        (pl) => !isFreshTimestamp(pl.last_fetched_at, PLAYLIST_SYNC_TTL_MS),
+      );
+      const targetPlaylists = hasAdminToken
+        ? parsed.data.force_sync
+          ? allPlaylists
+          : stalePlaylists
+        : stalePlaylists.slice(0, 2);
 
       const stats = await syncPlaylistsFromYouTubeApi(admin, targetPlaylists, youtubeApiKey, {
-        maxPagesPerPlaylist: 2,
+        maxPagesPerPlaylist: hasAdminToken ? 2 : 1,
       });
       return jsonResponse(stats, 200, corsHeaders);
     }
